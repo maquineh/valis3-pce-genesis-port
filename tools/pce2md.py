@@ -4,7 +4,7 @@
 PCE BG tile (8x8, 4bpp, 32 B):
     p0=byte[2r], p1=byte[2r+1], p2=byte[16+2r], p3=byte[16+2r+1]
 Mega Drive tile (8x8, 4bpp, 32 B):
-    row r: byte[4r]=p0, byte[4r+1]=p1, byte[4r+2]=p2, byte[4r+3]=p3
+    row r: 4 bytes; high nibble is the left pixel of each pair.
 
 PCE VCE colour word: B | (R<<3) | (G<<6)          (B,R,G are 3-bit)
 Mega Drive CRAM word: (R<<1) | (G<<5) | (B<<9)    (same bit order per channel)
@@ -17,12 +17,14 @@ import sys
 
 
 def pce_tile_to_md(t32):
+    if len(t32) != 32:
+        raise ValueError("a PCE background tile is 32 bytes")
     out = bytearray(32)
     for r in range(8):
-        out[r * 4 + 0] = t32[r * 2]
-        out[r * 4 + 1] = t32[r * 2 + 1]
-        out[r * 4 + 2] = t32[16 + r * 2]
-        out[r * 4 + 3] = t32[16 + r * 2 + 1]
+        planes = [t32[2 * r + offset] for offset in (0, 1, 16, 17)]
+        for x in range(8):
+            pixel = sum(((v >> (7-x)) & 1) << n for n, v in enumerate(planes))
+            out[4 * r + x // 2] |= pixel << (4 if x % 2 == 0 else 0)
     return bytes(out)
 
 
@@ -42,7 +44,7 @@ def cmd_tiles(src, off, count, out, tile_base=0, pal_off=None, pal_count=16):
             break
         res += pce_tile_to_md(data[base:base + 32])
     open(out, "wb").write(res)
-    print("%s: %d tiles (%d bytes) [PCE %s +$%X -> MD green order]"
+    print("%s: %d tiles (%d bytes) [PCE %s +$%X -> MD packed pixels]"
           % (out, count, len(res), src, off))
 
 
@@ -52,7 +54,7 @@ def cmd_pal(src, off, count, out):
     for i in range(count):
         w = data[off + i * 2] | (data[off + i * 2 + 1] << 8)
         m = pce_color_to_md(w)
-        res += bytes([m & 0xFF, (m >> 8) & 0xFF])
+        res += m.to_bytes(2, 'big')
     open(out, "wb").write(res)
     print("%s: %d colours" % (out, count))
 
@@ -72,7 +74,7 @@ def cmd_bat(src, off, w, h, out, tile_base=256, tile_offset=0, pal_shift=True):
         tile = (word & 0xFFF) - tile_base + tile_offset
         mdpal = pal & 3  # Mega Drive has 4 palette lines
         entry = (tile & 0x7FF) | (mdpal << 13)
-        res += bytes([entry & 0xFF, (entry >> 8) & 0xFF])
+        res += entry.to_bytes(2, 'big')
     open(out, "wb").write(res)
     print("%s: %dx%d plane entries (%d bytes)" % (out, w, h, len(res)))
 
@@ -87,7 +89,7 @@ def cmd_ramp(out, ramp_type="gray"):
                 m = (v << 1) | (v << 5) | (v << 9)
             else:
                 m = (i << 1)
-            res += bytes([m & 0xFF, (m >> 8) & 0xFF])
+            res += m.to_bytes(2, 'big')
     open(out, "wb").write(res)
     print("%s: 64-colour ramp written" % out)
 

@@ -34,6 +34,7 @@ MEGADEV_PATH?=/opt/megadev
 include $(MEGADEV_PATH)/megadev.make
 
 all: \
+	$(DISC_PATH)/spx.smd \
 	$(DISC_PATH)/ipx.mmd \
 	$(DISC_PATH)/game.mmd \
 	$(DISC_PATH)/stage1.mmd \
@@ -45,6 +46,8 @@ all: \
 	$(DISC_PATH)/stage4a.mmd \
 	$(DISC_PATH)/stage1a.mmd \
 	$(PROJECT_ID).iso
+
+$(DISC_PATH)/spx.smd: spx_layout.s std_init.s spx.c $(BUILD_PATH)/sp.bin
 
 clean:
 	@rm -f $(PROJECT_ID).iso $(DISC_PATH)/*.mmd $(DISC_PATH)/*.smd $(BUILD_PATH)/* > /dev/null 2>&1

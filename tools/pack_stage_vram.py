@@ -9,7 +9,7 @@ keeps the Mega Drive VRAM budget at one 48 KiB block (1536 tiles).
 Usage: pack_stage_vram.py <track> <first_map> <screens> <tile_off> <pal_off> \
        <name> <vram_tile_base> <block_tiles>
 """
-import struct
+from pce2md import pce_tile_to_md
 import sys
 
 GRID = 0x600
@@ -34,7 +34,7 @@ def main():
         if src + 32 > len(b):
             tiles += bytes(32)
         else:
-            tiles += md_tile(b[src:src + 32])
+            tiles += pce_tile_to_md(b[src:src + 32])
     open("game/res/gfx/%s_tiles.bin" % name, "wb").write(bytes(tiles))
 
     maps = bytearray()
@@ -49,7 +49,7 @@ def main():
                 t = 0
                 out_range += 1
             entry = (t & 0x7FF) | ((pal & 3) << 13)
-            maps += bytes([entry & 0xFF, (entry >> 8) & 0xFF])
+            maps += entry.to_bytes(2, 'big')
     open("game/res/gfx/%s_maps.bin" % name, "wb").write(bytes(maps))
 
     out_pal = bytearray()
@@ -59,21 +59,11 @@ def main():
         r = (w >> 3) & 7
         g = (w >> 6) & 7
         m = (r << 1) | (g << 5) | (bl << 9)
-        out_pal += bytes([m & 0xFF, (m >> 8) & 0xFF])
+        out_pal += m.to_bytes(2, 'big')
     open("game/res/gfx/%s_pal.bin" % name, "wb").write(bytes(out_pal))
 
     print("%s: %d screens, block %d tiles (%d bytes) at MD tile %d, maps %d bytes, %d out-of-range cells clamped"
           % (name, n, ntiles, len(tiles), base, len(maps), out_range))
-
-
-def md_tile(t32):
-    out = bytearray(32)
-    for r in range(8):
-        out[r * 4 + 0] = t32[r * 2]
-        out[r * 4 + 1] = t32[r * 2 + 1]
-        out[r * 4 + 2] = t32[16 + r * 2]
-        out[r * 4 + 3] = t32[16 + r * 2 + 1]
-    return bytes(out)
 
 
 if __name__ == "__main__":

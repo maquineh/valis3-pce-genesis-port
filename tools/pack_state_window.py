@@ -86,14 +86,14 @@ def main():
     for row in screens:
         for idx, pal in row:
             e = (idx & 0x7FF) | ((pal & 3) << 13)
-            maps += bytes([e & 0xFF, (e >> 8) & 0xFF])
+            maps += e.to_bytes(2, 'big')
     open('game/res/gfx/%s_maps.bin' % name, 'wb').write(bytes(maps))
 
     pal = bytearray()
     for pce_pal in top:
         for i in range(16):
             m = pce_color_to_md(cw[pce_pal * 16 + i])
-            pal += bytes([m & 0xFF, (m >> 8) & 0xFF])
+            pal += m.to_bytes(2, 'big')
     open('game/res/gfx/%s_pal.bin' % name, 'wb').write(bytes(pal))
 
     info = {'source': state, 'screens': len(screens), 'rows': rows,

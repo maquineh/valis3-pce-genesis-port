@@ -50,6 +50,7 @@ for c, mn, md, cyc in [
     (0x5E, "LSR", ABX, 7), (0x60, "RTS", IMP, 6), (0x61, "ADC", IZX, 6),
     (0x65, "ADC", ZP, 3), (0x66, "ROR", ZP, 5), (0x68, "PLA", IMP, 4),
     (0x69, "ADC", IMM, 2), (0x6A, "ROR", ACC, 2), (0x6C, "JMP", IND, 5),
+    (0x7C, "JMP", ABX_IND, 7),
     (0x6D, "ADC", ABS, 4), (0x6E, "ROR", ABS, 6), (0x70, "BVS", REL, 2),
     (0x71, "ADC", IZY, 5), (0x72, "ADC", IZP, 5), (0x75, "ADC", ZPX, 4),
     (0x76, "ROR", ZPX, 6), (0x78, "SEI", IMP, 2), (0x79, "ADC", ABY, 4),
@@ -301,8 +302,10 @@ class HuC6280(object):
             addr = (a + self.y) & 0xFFFF if md == IZY else a
         elif md == REL or md == BBR_MODE:
             pass
-        elif md == IND:
+        elif md in (IND, ABX_IND):
             p = absa()
+            if md == ABX_IND:
+                p = (p + self.x) & 0xFFFF
             lo = read(p)
             hi = read((p + 1) & 0xFFFF)
             addr = (lo | (hi << 8)) & 0xFFFF

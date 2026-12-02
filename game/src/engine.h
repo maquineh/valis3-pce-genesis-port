@@ -17,7 +17,8 @@
  * original PC Engine soundtrack tracks (see docs/findings.md). */
 static inline void engine_play_cdda(u8 disc_track)
 {
-  grant_2m();
+  /* The audio command uses only communication registers. Modules executing
+   * in Word RAM must retain ownership throughout playback control. */
   *ga_reg_comcmd1 = disc_track;
   *ga_reg_comcmd0 = CMD_PLAY_CDDA;
   do
@@ -29,12 +30,20 @@ static inline void engine_play_cdda(u8 disc_track)
   {
     asm("nop");
   } while (*ga_reg_comstat0 != 0);
-  wait_2m();
 }
 
 static inline void engine_stop_cdda(void)
 {
   engine_play_cdda(0);
+}
+
+static inline void engine_play_sfx(u8 effect)
+{
+  *ga_reg_comcmd1 = effect;
+  *ga_reg_comcmd0 = CMD_PLAY_SFX;
+  do { asm("nop"); } while (*ga_reg_comstat0 == 0);
+  *ga_reg_comcmd0 = 0;
+  do { asm("nop"); } while (*ga_reg_comstat0 != 0);
 }
 
 #endif

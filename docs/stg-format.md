@@ -1,5 +1,7 @@
 # STG stage-block format and the real Stage 2 snapshot
 
+The notes below describe an earlier stage of the investigation. The verified normalized tile offset is `0x6000`, and the page table and metatile decoder now cover all ten stages. See [the executable-backed terrain layout and checks](terrain-decoder.md).
+
 ## Disc layout
 
 `Valis III (Japan).cue` is a per-track cue with 72 tracks.  Tracks 2, 6, 8,

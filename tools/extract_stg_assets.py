@@ -3,10 +3,7 @@
 Verified layout (from the real Stage 2 save state and STG2A):
     +0x000  header ('STG1A'..'STG5A')
     +0x200  palette / colour tables (the live CRAM words appear from $264)
-    +0x800  compressed stream (BAT / tilemap)
-    +0xC00  Shift-JIS stage text
-    +0x1000 object/level records
-    +0x6E40 raw 4bpp tile graphics (tile index 0x100 upward, 32 bytes/tile)
+    +0x6000 captured STG2A background pattern bank start (logical bytes)
 Every block is exactly 40 user sectors (81920 bytes).
 
 Outputs (build/stg_extract/):
@@ -28,24 +25,22 @@ TRACK = 'build/extracted/data/track_02.bin'
 STATE = 'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc0'
 OUT = 'build/stg_extract'
 
-BLOCKS = [
-    (304, 'STG1A'), (344, 'STG2A'), (384, 'STG2B'), (424, 'STG2C'),
-    (464, 'STG3A'), (504, 'STG3B'), (544, 'STG4A'), (584, 'STG4B'),
-    (624, 'STG4C'), (664, 'STG5A'),
-]
+from rom_provenance import RomProvenance as R, track2_source
+from pathlib import Path
+from hashlib import sha256
 
-HEADER = 0x200
-PAL = 0x200
+BLOCKS = [(sector, name) for name, sector in R.STAGE_SECTORS.items()]
+HEADER = PAL = 0x200
 TEXT = 0xC00
 OBJECTS = 0x1000
-TILES = 0x6E40
-BLOCK = 0x14000
+TILES = R.TILES
+BLOCK = R.STAGE_BYTES
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    disc = open(TRACK, 'rb').read()
-    manifest = {'source': TRACK, 'block_bytes': BLOCK, 'tile_base': 0x100,
+    path, index01 = track2_source(Path('.'))
+    manifest = {'source': path.as_posix(), 'track': 2, 'index01_file_sector': index01, 'block_bytes': BLOCK, 'tile_base': 0x100,
                 'tile_offset': TILES, 'stages': []}
 
     # live Stage 2 VRAM for verification
@@ -56,9 +51,8 @@ def main():
             vram = v['VRAM'][2]
 
     for sector, name in BLOCKS:
-        off = sector * 2352 + 16
-        blk = disc[off:off + BLOCK]
-        assert blk[:5] == name.encode(), (name, blk[:5])
+        with path.open('rb') as disc:
+            blk = R.read_stage(disc, name, index01)
         open(os.path.join(OUT, '%s_header.bin' % name), 'wb').write(blk[:HEADER])
         open(os.path.join(OUT, '%s_pal.bin' % name), 'wb').write(blk[PAL:PAL + 0x400])
         open(os.path.join(OUT, '%s_text.bin' % name), 'wb').write(blk[TEXT:TEXT + 0x400])
@@ -76,7 +70,8 @@ def main():
                     matched += 1
 
         manifest['stages'].append({
-            'name': name, 'sector': sector, 'tiles': count,
+            'name': name, 'sector': sector, 'user_data_sha256': sha256(blk).hexdigest(),
+            'pattern_sized_units': count,
             'tile_bytes': len(tiles), 'vram_matched_tiles': matched,
         })
         print('%s sector %3d: %4d tiles  vram_match=%s' %

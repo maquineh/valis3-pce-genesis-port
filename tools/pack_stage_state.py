@@ -71,7 +71,7 @@ def main():
     for row in entries:
         for idx, pal in row:
             e = (idx & 0x7FF) | ((pal & 3) << 13)
-            maps += bytes([e & 0xFF, (e >> 8) & 0xFF])
+            maps += e.to_bytes(2, 'big')
     open(os.path.join(OUT, 'stage2_state_maps.bin'), 'wb').write(bytes(maps))
 
     # 4 MD palettes: source PCE palettes 15,0,14,5
@@ -80,7 +80,7 @@ def main():
         for i in range(16):
             w = cw[pce_pal * 16 + i]
             m = pce_color_to_md(w)
-            pal += bytes([m & 0xFF, (m >> 8) & 0xFF])
+            pal += m.to_bytes(2, 'big')
     open(os.path.join(OUT, 'stage2_state_pal.bin'), 'wb').write(bytes(pal))
 
     info = {

@@ -1,4 +1,6 @@
-# STG BAT generator notes (negative results)
+# Historical STG BAT generator experiments
+
+The terrain decoder is now implemented and checked against both the executable and captured VRAM. See [Terrain from the PC Engine executable](terrain-decoder.md). The unsuccessful experiments below explain the earlier hypotheses.
 
 The ten STG blocks contain raw 4bpp tiles at `+0x6E40` and a word region at
 `+0x27C8`, but the BAT is **generated** by the game, not copied:

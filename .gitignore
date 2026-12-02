@@ -27,3 +27,7 @@ __pycache__/
 .idea/
 build/track_02_payload.bin
 build/track_06_payload.bin
+build/pce_parity/
+build/sgdk_scenes/
+build/sgdk_cd/
+build/character_banks/

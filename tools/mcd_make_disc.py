@@ -1,98 +1,72 @@
-#!/usr/bin/env python3
-"""Assemble the final Sega Mega CD disc image.
-
-Takes the data ISO produced by the Mega CD build and appends the original
-PC Engine CD-DA soundtrack tracks as audio tracks, then writes a .cue in the
-format emulators expect:
-
-    FILE "valis3_mcd.iso" BINARY
-      TRACK 01 MODE1/2048
-        INDEX 01 00:00:00
-    FILE "valis3_mcd_audio/track_01.wav" WAVE
-      TRACK 02 AUDIO
-        INDEX 00 mm:ss
-        INDEX 01 mm:ss
-
-and a JSON manifest mapping disc track numbers to the original PC Engine
-track numbers (so the game code can play the right music).
-
-Usage:
-    python3 tools/mcd_make_disc.py <data.iso> <out_prefix> [all|1,3,5,...]
-"""
+"""Package a MODE1/2048 Sega CD data track and separate Red Book WAV files."""
+import argparse
 import json
 import os
+from pathlib import Path
 import shutil
-import sys
+import tempfile
 import wave
-
-AUDIO_SRC = "build/extracted/audio"
-PREGAP_SEC = 2
 
 
 def msf(frames):
-    f = int(frames % 75)
-    s = int((frames // 75) % 60)
-    m = int((frames // 75) // 60)
-    return m, s, f
+    return "%02d:%02d:%02d" % (frames // 4500, frames // 75 % 60, frames % 75)
 
 
-def wav_info(path):
-    w = wave.open(path, "rb")
-    frames = w.getnframes()
-    w.close()
-    return frames, frames / 44100.0
-
-
-def main():
-    iso = sys.argv[1]
-    out = sys.argv[2]
-    tracks = sys.argv[3].split(",") if len(sys.argv) > 3 else ["all"]
-    dest = out
-    destdir = os.path.dirname(dest)
-    if destdir:
-        os.makedirs(destdir, exist_ok=True)
-    shutil.copy(iso, dest + ".iso")
-    os.makedirs(dest + "_audio", exist_ok=True)
-
-    if tracks == ["all"]:
-        nums = sorted(int(f[6:8]) for f in os.listdir(AUDIO_SRC)
-                      if f.endswith(".wav"))
-    else:
-        nums = [int(t) for t in tracks]
-
-    data_frames = os.path.getsize(iso) // 2048
-    cursor = data_frames + PREGAP_SEC * 75   # first audio track index 01
-    cue = ['FILE "%s.iso" BINARY' % os.path.basename(dest),
-           "  TRACK 01 MODE1/2048",
-           "    INDEX 01 00:00:00"]
-    manifest = {"data_tracks": 1, "audio_tracks": [], "source_iso": iso}
-    for i, n in enumerate(nums):
-        src = os.path.join(AUDIO_SRC, "track_%02d.wav" % n)
-        dst = os.path.join(dest + "_audio", "track_%02d.wav" % n)
-        shutil.copy(src, dst)
-        frames, dur = wav_info(src)
-        cd_frames = int(round(dur * 75))   # CD frames = seconds * 75
-        m, s, f = msf(cursor)
-        cue.append('FILE "%s_audio/track_%02d.wav" WAVE' %
-                   (os.path.basename(dest), n))
-        cue.append("  TRACK %02d AUDIO" % (i + 2))
-        mm, ss, ff = msf(cursor - PREGAP_SEC * 75)
-        cue.append("    INDEX 00 %02d:%02d:%02d" % (mm, ss, ff))
-        cue.append("    INDEX 01 %02d:%02d:%02d" % (m, s, f))
-        manifest["audio_tracks"].append({
-            "disc_track": i + 2, "pce_track": n, "seconds": round(dur, 1),
-            "index01": "%02d:%02d:%02d" % (m, s, f), "wav": dst})
-        cursor += cd_frames + PREGAP_SEC * 75
-        print("disc track %02d <- PCE track %02d (%5.1fs) index01 %02d:%02d:%02d"
-              % (i + 2, n, dur, m, s, f))
-
-    with open(dest + ".cue", "w", encoding="ascii", newline="\r\n") as fh:
-        fh.write("\n".join(cue) + "\n")
-    with open(dest + ".json", "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2)
-    print("wrote %s .cue/.json/.iso + %d audio WAVs"
-          % (dest, len(nums)))
+def package(iso, out, audio_source, tracks):
+    with iso.open("rb") as stream:
+        header = stream.read(16)
+    if iso.stat().st_size % 2048 or header != b"SEGADISCSYSTEM  ":
+        raise ValueError("Expected a sector-aligned Sega CD data image")
+    available = {int(p.stem[6:]): p for p in audio_source.glob("track_[0-9][0-9].wav")}
+    nums = sorted(available) if tracks == "all" else [int(n) for n in tracks.split(",")]
+    if not nums or len(nums) > 98 or len(set(nums)) != len(nums):
+        raise ValueError("Invalid audio track selection")
+    validated = []
+    for number in nums:
+        path = available[number]
+        with wave.open(str(path), "rb") as wav:
+            samples = wav.getnframes()
+            if (wav.getnchannels(), wav.getframerate(), wav.getsampwidth(), wav.getcomptype()) != (2, 44100, 2, "NONE") or not samples or samples % 588:
+                raise ValueError(f"{path}: expected sector-aligned 44.1 kHz stereo CD-DA PCM")
+        validated.append((number, path, samples))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    target_iso = out.with_suffix(".iso")
+    if iso.resolve() != target_iso.resolve():
+        shutil.copyfile(iso, target_iso)
+    cue = [f'FILE "{target_iso.name}" BINARY', "  TRACK 01 MODE1/2048", "    INDEX 01 00:00:00"]
+    manifest = {"source_iso": str(iso), "data_tracks": 1, "audio_tracks": []}
+    cursor = iso.stat().st_size // 2048
+    for disc_track, (number, source, samples) in enumerate(validated, 2):
+        # Some drives/cores resolve the next FILE relative to the previously
+        # opened track. Basenames in one directory work with both CUE parsers.
+        wav = out.parent / f"{out.name}_track_{number:02}.wav"
+        if not wav.exists() or not os.path.samefile(source, wav):
+            # Write through a temporary file so repackaging cannot overwrite
+            # an existing hard-linked source file.
+            with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as temp:
+                temp_path = Path(temp.name)
+            try:
+                shutil.copyfile(source, temp_path)
+                os.replace(temp_path, wav)
+            finally:
+                temp_path.unlink(missing_ok=True)
+        relative = wav.relative_to(out.parent).as_posix()
+        cue += [f'FILE "{relative}" WAVE', f"  TRACK {disc_track:02d} AUDIO",
+                "    PREGAP 00:02:00", "    INDEX 01 00:00:00"]
+        cursor += 150
+        manifest["audio_tracks"].append(dict(disc_track=disc_track, pce_track=number,
+            seconds=round(samples / 44100, 3), index01="00:00:00", disc_lba=cursor, wav=relative))
+        cursor += samples // 588
+    out.with_suffix(".cue").write_bytes(("\r\n".join(cue) + "\r\n").encode("ascii"))
+    out.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"{out.with_suffix('.cue')} contains 1 data track and {len(nums)} audio tracks")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("tracks", default="all", nargs="?")
+    parser.add_argument("--audio-dir", type=Path, default=Path("build/extracted/retail_audio/wav"))
+    args = parser.parse_args()
+    package(args.iso, args.out, args.audio_dir, args.tracks)

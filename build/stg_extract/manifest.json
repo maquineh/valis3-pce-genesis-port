@@ -1,77 +1,89 @@
 {
-  "source": "build/extracted/data/track_02.bin",
+  "source": "Valis_3_(NTSC-J)_[TJCD0009].iso",
+  "track": 2,
+  "index01_file_sector": 3365,
   "block_bytes": 81920,
   "tile_base": 256,
-  "tile_offset": 28224,
+  "tile_offset": 24576,
   "stages": [
     {
       "name": "STG1A",
       "sector": 304,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "f4e340bca748e51e6b392f2e9ca3a8a0c384319ba3a3b29908e1a9f4449edb6e",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG2A",
       "sector": 344,
-      "tiles": 1678,
-      "tile_bytes": 53696,
-      "vram_matched_tiles": 65
+      "user_data_sha256": "33f7dc1bf01e5d1a20e5705c27690f7b12f97bce9a6975e3657772465a8b41d4",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
+      "vram_matched_tiles": 1063
     },
     {
       "name": "STG2B",
       "sector": 384,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "e6bdbd22374cbd80cd2b581667e38eb2203fb26fb8c64fcbd45a934c85bb6103",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG2C",
       "sector": 424,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "a405238a73865cd44888e2d2e2df887fc7254ea55417cc46482fb42de688b571",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG3A",
       "sector": 464,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "2509ae19b18bd8d96d78c907b4456f60a48c12fb7442e467c33e3ded390b47e0",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG3B",
       "sector": 504,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "ba4085e765d3e80361533e13de89e23b3d39f2355f4e8a94e70094087b4f77c2",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG4A",
       "sector": 544,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "baa534d495d141a3160217f620066a59e8e7da454090e999305850c166d3a0a5",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG4B",
       "sector": 584,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "1a902e9a968bf45abfbbef3fc487707ba9d6e595aadf4b36ebfa9876952edc02",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG4C",
       "sector": 624,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "8b889b9da72aeaa6080f98980fdf2f1f8ce7ebff9f972fe46c7281af5a2c2d57",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     },
     {
       "name": "STG5A",
       "sector": 664,
-      "tiles": 1678,
-      "tile_bytes": 53696,
+      "user_data_sha256": "852ecccb32f6d70a218da8f4d8369561cf718d31d70bb0e20e75a2f71f46ddc3",
+      "pattern_sized_units": 1792,
+      "tile_bytes": 57344,
       "vram_matched_tiles": null
     }
   ]

@@ -31,6 +31,7 @@ GLABEL sp_init
   // Clear out RAM
   moveq    #0, d0
   move.l   #_BSS_LENGTH, d1
+  lsr.l    #2, d1
   lea      _BSS_ORIGIN, a0
   bra 1f
 0:move.l   d0, (a0)+
