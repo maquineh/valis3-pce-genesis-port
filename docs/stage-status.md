@@ -323,12 +323,12 @@ the normal route and still use the small placeholder actor.
 
 ## Dungeon boss
 
-`STG2BOSS.MMD` is the twelfth title-menu scene (one LEFT from CITY) and is
-also the normal exit from STAGE2C. It uses the one-screen STG2C corridor
-capture, the captured STG2A player frames and the 32x32 blue-knight pair plus
-16x16 fireball extracted from the STG2C save state by
-`tools/pack_stage2_boss.py`. The pair and the player share the captured line-3
-palette; the corridor's lines 0-2 are not modified. The boss has 16 hit points,
+`STG2BOSS.MMD` is one LEFT from CITY on the title menu and is also the normal
+exit from STAGE2C. It uses the one-screen corridor from the root `.mc3` and
+the captured STG2A player frames. `tools/pack_stage2_boss.py` reads the other
+capture (`states/.mc3`) to assemble the blue-robed figure's four pieces into
+one 48×64 pose and extract the 16×16 flame. Their original colors occupy
+spare corridor palette slots; the player keeps line 3. The boss has 16 hit points,
 floats between x=160 and x=208, fires projectiles and keeps its remaining hit
 points across player retries. The scene plays the PCE encounter conversation
 (track 23) for 17 seconds and then repeats the PCE boss track (track 27).

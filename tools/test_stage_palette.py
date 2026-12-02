@@ -63,6 +63,20 @@ class StagePaletteTests(unittest.TestCase):
                 tiles = (GFX / (stage + '_tiles.bin')).read_bytes()
                 self.assertTrue(any(index for _, index, _ in palette_pixels(tiles, maps)))
 
+    def test_boss_palette_keeps_corridor_and_player_colors(self):
+        import struct
+        corridor = struct.unpack('>64H', (GFX / 'stage2c_b_state_pal.bin').read_bytes())
+        arena = struct.unpack('>64H', (GFX / 'stage2_boss_pal.bin').read_bytes())
+        player = struct.unpack('>64H', (GFX / 'stage2_state_pal.bin').read_bytes())
+        tiles = (GFX / 'stage2c_b_state_tiles.bin').read_bytes()
+        maps = (GFX / 'stage2c_b_state_maps.bin').read_bytes()
+        # Transparent plane pixels expose the color-0 backdrop on both builds.
+        used = {16 * line + index if index else 0
+                for line, index, _ in palette_pixels(tiles, maps)}
+        for i in used:
+            self.assertEqual(arena[i], corridor[i], ('corridor color', i))
+        self.assertEqual(arena[48:], player[48:])
+
     def test_reserved_color_conflict_fails_before_writing(self):
         state = ROOT / (STEM + '.mc4')
         with tempfile.TemporaryDirectory() as temp:

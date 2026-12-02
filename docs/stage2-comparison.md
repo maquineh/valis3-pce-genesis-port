@@ -13,7 +13,7 @@ Mednafen save states; it is not a port of an existing Genesis level.
 | STG2A room 2 (seaside) | `states/.mc1` | `STAGE2A2.MMD` | 2 | captured BAT windows at rows 7 and 20 | four-frame captured lance knight |
 | STG2B (forest) | root `.mc2` | `STAGE2B.MMD` | 2 | captured BAT windows at rows 0 and 8 | three-frame captured red-outlined figure |
 | STG2C (dungeon) | `states/.mc2` | `STAGE2C.MMD` | 4 | captured orange-brick dungeon BAT/VRAM/CRAM | four-frame captured player and two-frame captured fire patrol |
-| STG2C boss | root `.mc3` background | `STG2BOSS.MMD` | 1 | blue corridor capture | captured blue-knight pair plus captured fireball tiles |
+| STG2C boss | root `.mc3` background; `states/.mc3` actors | `STG2BOSS.MMD` | 1 | blue corridor capture | full blue-robed figure (48×64) and flame (16×16) |
 
 The normal flow is
 `STAGE2 -> STAGE2A2 -> STAGE2B -> STAGE2C -> STG2BOSS -> STAGE3A -> STAGE2`.
@@ -38,8 +38,13 @@ before the exit; the boss remains selectable from the title menu (save ID 20).
   original boss music (track 27).
 * Jump, sword and hit effects are the original PCM samples packed into
   `city_sfx.bin` and uploaded to Sub-CPU PCM RAM.
-* The captured boss pair and fireballs use the PCE shapes; the 16 HP bar and
-  attack timing are port gameplay.
+* The boss is one figure assembled from sprite-table entries 2–5 in
+  `states/.mc3`. The flame comes from entry 6. Both keep their PCE colors:
+  the boss uses palette line 1 and the flame uses slots 11–15 of line 2,
+  all unused by opaque corridor pixels. Line 3 holds the player's palette.
+  `tools/test_stage2_boss_integration.py` matches all 1,319 opaque boss pixels
+  and all 203 flame pixels in Genesis Plus GX (20 levels of tolerance per RGB
+  channel). The single corridor arena, 16 HP and attack timing are port adaptations.
 
 ## Slide (new)
 

@@ -1,0 +1,48 @@
+{
+  "id": "ev_fecb93bfeab3d2b71f52d967bf2536959bd698e7ad0d0687ca41b415776aa7f4",
+  "subject": {
+    "kind": "comparison",
+    "name": "screenshots"
+  },
+  "operation": "web_pixels_compare",
+  "params": {
+    "after_sha256": "87e2e7df0df408b37abae3cb65f938a884dd542318da5e089b72402fef2258fd",
+    "before_sha256": "a98d211859f0f937a5d6c6b5683434d82e77b66a79ef28f89157006125431b86",
+    "common_area": false,
+    "tolerance": 0
+  },
+  "result": {
+    "changed_bounding_box": {
+      "height": 166,
+      "width": 104,
+      "x": 144,
+      "y": 8
+    },
+    "comparable": true,
+    "difference_fraction": 0.004952566964285714,
+    "differing_pixels": 284,
+    "height": 224,
+    "identical": false,
+    "max_channel_delta": 238,
+    "tolerance": 0,
+    "total_pixels": 57344,
+    "width": 256
+  },
+  "summary": "284 of 57344 pixel(s) differ (max channel delta 238).",
+  "confidence": "derived",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": true,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "windows-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 1,
+    "total": 1
+  },
+  "locations": [],
+  "links": []
+}

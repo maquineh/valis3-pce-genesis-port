@@ -23,8 +23,11 @@ def main():
     for name in ('core', 'system', 'cue', 'artifacts', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--mode', choices=('progress', 'death'), required=True)
-    parser.add_argument('--frames', type=int, default=6500)
+    parser.add_argument('--frames', type=int, help='default: 10000 for progress, 6500 for death')
     args = parser.parse_args()
+    if args.frames is None:
+        # The full route returns from STAGE3A after frame 8000, including the boss intro.
+        args.frames = 10000 if args.mode == 'progress' else 6500
     args.output = args.output.resolve()
     if args.output.exists():
         parser.error('output must be a fresh directory (isolated backup RAM)')

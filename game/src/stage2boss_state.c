@@ -1,8 +1,7 @@
-/* STG2C dungeon boss: the captured blue-knight pair and its fireballs.
+/* STG2C dungeon boss: the blue-robed figure and flame from the .mc3 capture.
  *
- * The arena is the one-screen STG2C corridor capture (palettes 0..2), so the
- * captured STG2A player frames and the extracted boss can share line 3.  The
- * boss keeps the source sprite shape; its colours are quantised to that line.
+ * The arena uses the corridor background. Its unused colors accommodate the
+ * captured boss and fire palettes; line 3 belongs to the STG2A player.
  * Timing and attack patterns are port gameplay, like the city boss. */
 #include "shared.h"
 #include "stage_physics.h"
@@ -19,19 +18,19 @@
 
 extern u8 next_module;
 extern u8 res_stage2c_b_state_tiles[];
-extern u8 res_stage2c_b_state_pal[];
 extern u8 res_stage2c_b_state_maps[];
 extern u8 res_stage2_actors[];
-extern u8 res_stage2_state_pal[];
 extern u8 stage2_boss_tiles[];
-extern u8 stage2_boss_fire_tiles[];
+extern u8 stage2_boss_pal[];
 
 #define BG_TILES 80
 #define PLAYER_TILE 80
 #define PLAYER_FRAME_TILES 48
-#define BOSS_TILE 272
-#define FIRE_TILE 288
-#define SOLID_TILE 292
+#define BOSS_TILE (PLAYER_TILE + 4 * PLAYER_FRAME_TILES)
+#define BOSS_FRAME_TILES (6 * 8)  /* 48x64 pixels */
+#define FIRE_TILE (BOSS_TILE + BOSS_FRAME_TILES)
+#define SOLID_TILE (FIRE_TILE + 4)
+#define HEALTH_CELL (0x8000 | (2 << 13) | SOLID_TILE)
 #define BOSS_HP_MAX 16
 #define PLAYER_HP 3
 #define BOSS_VOICE_TICKS 1022
@@ -79,22 +78,14 @@ static void reset_player(void)
   for (u8 i=0;i<4;++i) fire[i].life=0;
 }
 
-static void make_solid_tiles(void)
-{
-  u8 tiles[64];
-  for (u8 i=0;i<32;++i) tiles[i]=0xcc;      /* red health cell */
-  for (u8 i=32;i<64;++i) tiles[i]=0x00;     /* empty cell */
-  bios_dma_xfer(to_vdp_addr(vram_addr_from_tileidx(SOLID_TILE)), tiles, 32);
-}
-
 static void draw_hud(void)
 {
   if (displayed_player_hp == player_hp && displayed_boss_hp == boss_hp) return;
-  for (u8 i=0;i<64;++i) hud[i]= (u16)(0x8000 | (3<<13) | (SOLID_TILE+1));
+  for (u8 i=0;i<64;++i) hud[i]=HEALTH_CELL+1;
   for (u8 i=0;i<PLAYER_HP;++i)
-    if (i < player_hp) hud[i]=(u16)(0x8000|(3<<13)|SOLID_TILE);
+    if (i < player_hp) hud[i]=HEALTH_CELL;
   for (u8 i=0;i<BOSS_HP_MAX;++i)
-    if (i < boss_hp) hud[16+i]=(u16)(0x8000|(3<<13)|SOLID_TILE);
+    if (i < boss_hp) hud[16+i]=HEALTH_CELL;
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW), (const u8 *)hud, 64);
   displayed_player_hp = player_hp;
   displayed_boss_hp = boss_hp;
@@ -222,37 +213,26 @@ static void draw(void)
              (s16)stage_player.x - (flip ? 40 : 8),
              (s16)stage_player.y - (sliding ? 24 : 32),
              64, 48, 3, flip,
-             !(invulnerable & 4) && !(hurt & 2), 8);
-  /* The captured sprite holds both knights; one 32x32 hardware sprite. */
-  bios_sprlist[4].pos_x = 128 + boss_x;
-  bios_sprlist[4].pos_y = 128 + boss_feet - 32 - boss_bob;
-  bios_sprlist[4].tile = BOSS_TILE;
-  bios_sprlist[4].width = 3;
-  bios_sprlist[4].height = 3;
-  bios_sprlist[4].palette = 3;
-  bios_sprlist[4].priority = 1;
-  bios_sprlist[4].h_flip = boss_x > (s16)stage_player.x;
-  bios_sprlist[4].v_flip = 0;
-  bios_sprlist[4].next = 5;
-  if (!boss_hp || (boss_flash & 2)) {
-    bios_sprlist[4].pos_x = 0;
-    bios_sprlist[4].pos_y = 0;
-  }
+             !(invulnerable & 4) && !(hurt & 2), 11);
+  /* Keep the wider pose centered on the existing 32-pixel combat body. */
+  draw_actor(4, BOSS_TILE, boss_x - 8, boss_feet - 64 - boss_bob,
+             48, 64, 1, boss_x > (s16)stage_player.x,
+             boss_hp && !(boss_flash & 2), 11);
   for (u8 i=0;i<4;++i) {
-    u8 slot = 5 + i;
+    u8 slot = 8 + i;
     bios_sprlist[slot].pos_x = 128 + fire[i].x;
     bios_sprlist[slot].pos_y = 128 + fire[i].y;
     bios_sprlist[slot].tile = FIRE_TILE;
     bios_sprlist[slot].width = 1;
     bios_sprlist[slot].height = 1;
-    bios_sprlist[slot].palette = 3;
+    bios_sprlist[slot].palette = 2;
     bios_sprlist[slot].priority = 1;
     bios_sprlist[slot].h_flip = fire[i].dx > 0;
     bios_sprlist[slot].v_flip = 0;
     bios_sprlist[slot].next = slot + 1;
     if (!fire[i].life) { bios_sprlist[slot].pos_x = 0; bios_sprlist[slot].pos_y = 0; }
   }
-  bios_sprlist[8].next = 0;
+  bios_sprlist[11].next = 0;
   bios_copy_sprlist();
   draw_hud();
 }
@@ -267,16 +247,9 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
                          res_stage2_actors, 4 * PLAYER_FRAME_TILES * 16);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(BOSS_TILE)),
-                         stage2_boss_tiles, 16 * 16);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(FIRE_TILE)),
-                         stage2_boss_fire_tiles, 4 * 16);
-  make_solid_tiles();
+                         stage2_boss_tiles, (SOLID_TILE + 2 - BOSS_TILE) * 16);
 
-  /* The corridor pack uses lines 0..2; line 3 comes from the captured player. */
-  bios_load_pal_update((Palette *)res_stage2c_b_state_pal);
-  for (u8 i=0;i<16;++i)
-    bios_palette[48+i] = ((const u16 *)res_stage2_state_pal)[48+i];
-  bios_vdp_update_flags |= BIOS_MASK_COPY_PALETTE;
+  bios_load_pal_update((Palette *)stage2_boss_pal);
 
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 63, 31, 0);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 63, 31, 0);

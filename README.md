@@ -11,7 +11,7 @@ to Yuko on the Mega Drive street. Cross the rooftops, hear the original boss
 conversation, and defeat the cloaked boss to see the PC Engine rescue and
 enter the playable STG2A coast. The coast, seaside room, forest and blue
 dungeon use the original PCE music and the extracted PCM sword, jump, hit and
-magic effects. The dungeon now ends with the captured blue-knight boss before
+magic effects. The dungeon ends with the captured blue-robed boss before
 the ice castle; the same boss is also selectable directly (one LEFT from CITY).
 The item icons in the city are the original PCE HUD motifs, not generated
 placeholders.
@@ -42,7 +42,7 @@ captured enemies and the remaining differences room by room.
 | STG2C captured actors | ✅ Four captured player poses and two captured fire patrol frames packed from the `.mc2` state; palette line 3 is the exact PCE player palette; `tools/test_stage2c_actors_integration.py` matches 539 player pixels and 401 pixels for each fire enemy in game |
 | Stage 2 slide (DOWN + B) | ✅ 18 frames at 3 px/frame in every phase-2 room and the boss; lowered body ignores contact and deals one hit per enemy; `tools/test_stage_slide_integration.py` and `tools/test_stage_physics_integration.py` pass |
 | Stage 2 PCE comparison | ✅ Room/asset table and remaining gaps in `docs/stage2-comparison.md` |
-| STG2C dungeon boss | ✅ Reached from STAGE2C and selectable as scene 11; captured knight pair + fireballs, 16 HP, voice then boss music; `tools/test_stage2_boss_integration.py` passes |
+| STG2C dungeon boss | ✅ Reached from STAGE2C or one LEFT from CITY; the full 48×64 boss pose and 16×16 flame use their captured PCE colors. `tools/test_stage2_boss_integration.py` checks both sprites and the 16-HP fight through to STAGE3A. |
 | Title screen | ✅ Original PC Engine logo and menu captures combined with an interactive selector; CONTINUE restores the last saved prototype scene (`docs/title-capture.md`) |
 | HuC6280 CPU core + VDC/VCE + CD BIOS shim | ✅ `tools/test_cpu.py` (16/16 PASS) |
 | **Real System Card v3.0 boot (unshimmed)** | ✅ New Game reaches and executes track-20 `ACT0`; the extended run stops at `$20D8` on opcode `$0B` before any `STG` read. See `docs/bios-boot-progress.md` for verified sector ranges. |

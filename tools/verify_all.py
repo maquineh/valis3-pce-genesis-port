@@ -97,7 +97,7 @@ def main():
               "stage2a2_state_tiles", "stage2a2_state_maps", "stage2a2_state_pal",
               "stage1a_state_tiles", "stage1a_state_maps", "stage1a_state_pal",
               "stage4a_state_tiles", "stage4a_state_maps", "stage4a_state_pal",
-              "stage2_boss_tiles", "stage2_boss_fire_tiles", "city_items",
+              "stage2_boss_tiles", "stage2_boss_fire_tiles", "stage2_boss_pal", "city_items",
               "player_spr"):
         p = "game/res/gfx/%s.bin" % f
         line(os.path.isfile(p), p, "%d bytes" % os.path.getsize(p) if os.path.isfile(p) else "")
