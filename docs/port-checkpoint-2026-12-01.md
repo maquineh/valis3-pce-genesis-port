@@ -1688,9 +1688,15 @@ as coordenadas/pose do Type 2 continuam exatas, mas a câmera ainda diverge até
 e aprimorada. Relatórios e CSVs estão registrados em `docs/stage-status.md` e
 sob `build/`; nenhuma experiência foi aplicada à fonte rastreada.
 
-Próxima ação: obter disassembly dos builds com chamada, guarda e sem leitura;
-o container `megacd-build` não inclui `m68k-elf-objdump`. Separar o efeito da
-leitura do campo do efeito da chamada, corrigir o loop e repetir comparação e
-dash na mesma ISO. Só então fechar o caminho pós-hit e retomar os itens
-restantes de STG1A. A alteração local de `dist/valis3_mcd.json` segue fora dos
-commits.
+Retomada supersedida pela seção `STG1A Type 2 knockback candidate integrated`
+em `docs/stage-status.md`: o disassembly está disponível no container de build,
+e a causa prática foi contornada pelo perfil de impulso cronometrado e pela
+remoção da dependência do bit `contact_active` para contato corporal. A fonte
+integrada foi comparada por 482 amostras PAL com o trace PCE e passou o fixture
+de contato/dash. O relatório ainda marca até 3 px de erro de HScroll/tela, até
+5 px em X de mundo e diferença de até 3 updates na terceira colisão.
+
+Próxima ação: capturar a paleta VCE ao vivo e resolver os limites de controle
+e spawn da área 3 com evidência PCE. Depois revisar a transição pelas quatro
+áreas de STG1A e seguir a ordem das fases do disco PCE. Preserve
+`dist/valis3_mcd.json`, que contém uma edição local do usuário.

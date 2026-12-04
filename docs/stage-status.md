@@ -1978,15 +1978,60 @@ normal Type 2 contact. It holds that speed for 31 updates, then decays it. The
 recorded player trajectory covers 34 px after the first hit at source update
 317.
 
-Every tested Mega CD implementation that writes knockback state stops the PAL
-Type 2 replay at source update 142, before the hit; the captured knockback
+Before the timer-based candidate documented below, every tested Mega CD
+implementation that wrote knockback state stopped the PAL Type 2 replay at
+source update 142, before the hit; the captured knockback
 bytes are zero after those frames. The comparison with the routine call
 disabled advances through updates 141–204 and keeps Type 2 world X/Y and pose
 exact for all 53 sampled frames. Its camera is within 4 px and player screen X
 within 3 px. Report:
 [`PAL isolation comparison`](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-isolated-20261204/report.json).
 
-STG1A remains open. Next, capture the first stalled frame's 68000 PC/stack,
-isolate one knockback state write, then compare through source update 317 before
-accepting a post-hit camera fix. Keep `dist/valis3_mcd.json` out of checkpoint
-commits and continue in PCE disc order only after the outstanding STG1A checks.
+At that checkpoint the next step was to capture the stalled frame's 68000
+PC/stack. The investigation below supersedes that step and records the
+timer-based implementation and its remaining fidelity limits. Keep
+`dist/valis3_mcd.json` out of checkpoint commits.
+
+## STG1A Type 2 knockback candidate integrated — 4 Dec 2026
+
+The disassembly and frame captures narrowed the regression to the earlier
+state-writing implementation, so the player response was rebuilt around the
+existing 90-update hurt timer. The source PCE route records normal contact at
+updates 317, 407, and 625. Its first impulse moves Valis 34 px: 31 one-pixel
+steps, followed by decay steps at hurt ages 33, 35, and 39. The Mega CD
+candidate stores the facing-derived impulse direction separately from that
+timer, clamps the player to the room bounds, and reproduces the same 34 px
+profile. The first comparison now retains the scroll behavior instead of the
+prior 45 px camera divergence.
+
+The Type 2 `contact_active` trace bit cannot gate body collision: the PCE
+damage events at updates 407 and 625 occur while that bit is clear. The target
+now checks active state, HP, enemy hit stun, and player invulnerability while
+allowing body contact independently of this animation/contact hint. This
+reproduces the natural replay's three hurt-timer starts. The PAL transitions
+appear at comparison updates 318, 408, and 622 versus PCE updates 317, 407,
+and 625. The mapped player world position stays within 5 px of PCE; the third
+contact is the largest timing residual and remains a review item rather than
+being presented as frame-exact.
+
+The full 3,200-frame PAL capture samples 482 frames across source updates
+141–716. Type 2 world X/Y and pose match in 482/482 samples. VDP HScroll,
+read directly from the serialized VDP table, stays within 3 px of the PCE
+camera; Valis screen X stays within 3 px and world X within 5 px. The comparator
+now reports direct HScroll as camera error and keeps the Type 2 SAT-derived
+camera estimate as a separate diagnostic because sprite origin/visibility can
+skew that estimate.
+The report and raw CSV are under
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-source-20261204/`.
+
+The combat fixture passes on the same PAL candidate: standing contact lowers
+HP 24→22, and dash defeats the 2-HP Type 2 and deals 3 damage at host frame
+2751. The packaged ISO used for these results is
+`build/stg1a-knockback-timerhit-pal.iso` (SHA-256
+`a839d9c2c83648d17c90b140ff7ca1f1bf5d1c8f586aeb8f4e4622295fe325f2`).
+
+This closes the knockback implementation regression, not STG1A. Still open:
+capture the live PCE VCE palette, resolve the room-3 control/spawn interval
+against PCE evidence, and complete the four-area transition and encounter
+review before starting STG2A. Keep `dist/valis3_mcd.json` outside commits and
+leave generated captures in `build/`.

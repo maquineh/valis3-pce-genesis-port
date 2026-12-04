@@ -3,6 +3,7 @@
 
 enum {
   STG1A_FLYER_SPAWN_AT = 239,
+  STG1A_FLYER_WALL_X = 248,
   STG1A_FLYER_HP = 2,
   STG1A_CONTACT_DAMAGE = 2,
   STG1A_DASH_DAMAGE = 3,
@@ -18,6 +19,7 @@ typedef struct {
   u16 trace_index;
   u8 active, frame_index, contact_active, hp;
   u8 hit_timer, player_hit_timer, path_started;
+  s8 player_knockback_direction;
 } Stage1AFlyer;
 
 typedef struct {
@@ -73,12 +75,26 @@ static void stage1a_flyer_apply_trace(Stage1AFlyer *enemy)
   enemy->contact_active = step->contact_active;
 }
 
-static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 player_x)
+static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
 {
   if (enemy->hit_timer) --enemy->hit_timer;
-  if (enemy->player_hit_timer) --enemy->player_hit_timer;
+  u8 hurt_ticks = enemy->player_hit_timer;
+  if (hurt_ticks) {
+    --hurt_ticks;
+    u8 age = STG1A_PLAYER_HURT_TICKS - hurt_ticks;
+    /* PCE trace: 31 held updates, then three Q4 decay steps at ages
+     * 33, 35 and 39. The hurt timer supplies the elapsed-update clock. */
+    if (age <= 31 || age == 33 || age == 35 || age == 39) {
+      if (enemy->player_knockback_direction < 0) {
+        if (*player_x) --*player_x;
+      } else if (*player_x < STG1A_FLYER_WALL_X) {
+        ++*player_x;
+      }
+    }
+    enemy->player_hit_timer = hurt_ticks;
+  }
   if (!enemy->path_started) {
-    if (player_x < STG1A_FLYER_SPAWN_AT) return;
+    if (*player_x < STG1A_FLYER_SPAWN_AT) return;
     enemy->path_started = 1;
     enemy->trace_index = 0;
     stage1a_flyer_apply_trace(enemy);
@@ -96,10 +112,11 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 player_x)
 /* Type 2's source centre is 12 px above its anchor. Whole-pixel overlap
  * limits come from the original $C23C routine and its 12.4 truncation. */
 static u8 stage1a_flyer_contact(Stage1AFlyer *enemy, u16 x, u16 feet,
-                               u8 crouch, u8 dash, u8 *hp)
+                               u8 crouch, u8 dash, u8 flip, u8 *hp)
 {
   if (!enemy->active || !enemy->hp || enemy->hit_timer) return 0;
-  if (!dash && (!enemy->contact_active || enemy->player_hit_timer)) return 0;
+  /* PCE body contact damages Valis independently of Type 2's contact flag. */
+  if (!dash && enemy->player_hit_timer) return 0;
   s16 dx = (s16)x - (enemy->x_q4 >> 4);
   s16 centre_offset = crouch ? 16 : dash ? 8 : 24;
   s16 dy_q4 = ((s16)feet - centre_offset + 12) * 16 - enemy->y_q4;
@@ -112,7 +129,9 @@ static u8 stage1a_flyer_contact(Stage1AFlyer *enemy, u16 x, u16 feet,
     return STG1A_FLYER_HIT;
   }
   *hp = *hp > STG1A_CONTACT_DAMAGE ? *hp - STG1A_CONTACT_DAMAGE : 0;
+  /* PCE direction bit: facing left (flip=1) produces +X impulse here. */
   enemy->player_hit_timer = STG1A_PLAYER_HURT_TICKS;
+  enemy->player_knockback_direction = flip ? 1 : -1;
   return STG1A_PLAYER_HIT;
 }
 

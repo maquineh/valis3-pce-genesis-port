@@ -156,12 +156,16 @@ def main():
             'delta_camera_x': (None if md_camera_x is None else
                                md_camera_x - pce_camera),
             'md_vdp_scroll_x': vdp_scroll_x,
+            'delta_vdp_scroll_x': vdp_scroll_x - pce_camera,
             'hscroll_vram_bytes': hscroll_bytes.hex().upper(),
             'pce_player_x': pce_player_x,
             'pce_player_screen_x': pce_player_x - pce_camera,
             'md_player_screen_x': player_screen_x,
             'delta_player_screen_x': player_screen_x -
                                      (pce_player_x - pce_camera),
+            'md_player_world_x': player_screen_x + vdp_scroll_x,
+            'delta_player_world_x': player_screen_x + vdp_scroll_x -
+                                    pce_player_x,
             'pce_type2_left': pce_type2_left,
             'md_type2_left': type2_sat_x,
             'delta_type2_left': (None if type2_sat_x is None else
@@ -207,8 +211,8 @@ def main():
 
     exact_xy = sum(row['delta_x'] == 0 and row['delta_y_screen'] == 0
                    for row in samples)
-    camera_samples = [row for row in samples
-                      if row['delta_camera_x'] is not None]
+    inferred_camera_samples = [row for row in samples
+                               if row['delta_camera_x'] is not None]
     actor_screen_samples = [row for row in samples
                             if row['delta_type2_left'] is not None]
     player_screen_samples = samples
@@ -229,25 +233,30 @@ def main():
         'actor_xy_exact_frames': exact_xy,
         'type2_visible_frames': len(actor_screen_samples),
         'type2_offscreen_frames': len(samples) - len(actor_screen_samples),
-        'camera_exact_frames': sum(row['delta_camera_x'] == 0
-                                   for row in camera_samples),
+        'camera_exact_frames': sum(row['delta_vdp_scroll_x'] == 0
+                                   for row in samples),
         'actor_screen_x_exact_frames': sum(row['delta_type2_left'] == 0
                                            for row in actor_screen_samples),
         'player_screen_x_exact_frames': sum(
             row['delta_player_screen_x'] == 0 for row in player_screen_samples),
         'vdp_scroll_exact_frames': sum(row['md_vdp_scroll_x'] ==
                                        row['pce_camera_x'] for row in samples),
+        'max_abs_camera_dx': max(abs(row['delta_vdp_scroll_x'])
+                                 for row in samples),
+        'max_abs_sprite_inferred_camera_dx': max(
+            (abs(row['delta_camera_x']) for row in inferred_camera_samples),
+            default=None),
         'pose_exact_frames': sum(row['pose_match'] for row in samples),
         'max_abs_actor_dx': max(abs(row['delta_x']) for row in samples),
         'max_abs_actor_dy_screen': max(abs(row['delta_y_screen'])
                                        for row in samples),
-        'max_abs_camera_dx': max((abs(row['delta_camera_x'])
-                                  for row in camera_samples), default=None),
         'max_abs_actor_screen_dx': max(
             (abs(row['delta_type2_left']) for row in actor_screen_samples),
             default=None),
         'max_abs_player_screen_dx': max(
             abs(row['delta_player_screen_x']) for row in player_screen_samples),
+        'max_abs_player_world_dx': max(
+            abs(row['delta_player_world_x']) for row in player_screen_samples),
         'sampled_hscroll_values': sorted({row['hscroll_vram_bytes']
                                           for row in samples}),
         'comparison_csv': str(csv_path),

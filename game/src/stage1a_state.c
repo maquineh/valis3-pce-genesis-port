@@ -1117,9 +1117,10 @@ void main(void)
                            &grounded, &jump_hold_updates, pad,
                            update == 0 && (bios_joy1_hit & PAD_B), &flip);
       if (room == 3) {
-        stage1a_flyer_step(&stage1a_type2, x);
-        u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y, grounded && (pad & PAD_DOWN),
-                                         dash_this_update, &player_hp);
+        stage1a_flyer_step(&stage1a_type2, &x);
+        u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
+                                         grounded && (pad & PAD_DOWN),
+                                         dash_this_update, flip, &player_hp);
         impact |= stage1a_wave_step(&stage1a_wave, &stage1a_type2);
         if (impact)
           engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
