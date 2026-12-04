@@ -24,7 +24,14 @@ OBJECTS = (22, 19, 20)
 TYPE22_FRAME = 125
 ROOM2_EVENT_TILE_BASE = 1109
 PRELOADED_FRAME_BANKS = {(19, 50): 226, (19, 51): 630, (20, 52): 490}
-EARLY_TYPE20_FRAME_BANK = (437, 8)
+EARLY_TYPE20_FRAME_BANK = (1920, 8)
+VDP_BUFFER_BASES = {22: ROOM2_EVENT_TILE_BASE, 19: 1664, 20: 1920}
+RESERVED_VRAM_BYTE_RANGES = (
+    ('SAT', 0xB800, 0xBA80),
+    ('HScroll', 0xBC00, 0xBC04),
+    ('PlaneA', 0xC000, 0xD000),
+    ('PlaneB', 0xE000, 0xF000),
+)
 
 
 def md_rgb(color):
@@ -286,18 +293,27 @@ def pack_frames(frames, mappings, palette):
                 'mean_absolute_rgb_error_8bit': round(error / (opaque * 3), 3),
             })
 
-    vdp_bases = {}
-    cursor = ROOM2_EVENT_TILE_BASE
+    vdp_bases = dict(VDP_BUFFER_BASES)
+    vdp_end = max(vdp_bases[object_type] + capacities[object_type]
+                  for object_type in OBJECTS)
+    buffers = []
     for object_type in OBJECTS:
-        vdp_bases[object_type] = cursor
-        cursor += capacities[object_type]
-    vdp_end = cursor
-    # The default Plane A table begins at VRAM $C000 (tile 1536). Keep the
-    # streaming sprite banks below it, as the active room maps reference data
-    # in the following VRAM range.
-    if vdp_end > 1536:
-        raise ValueError(f'late room-2 sprites need VDP tile {vdp_end - 1}; '
-                         'pattern-data limit is 1535')
+        start = vdp_bases[object_type] * 32
+        end = (vdp_bases[object_type] + capacities[object_type]) * 32
+        if vdp_bases[object_type] < 0 or end > 0x10000:
+            raise ValueError(f'Type {object_type} VDP buffer exceeds VRAM')
+        for name, table_start, table_end in RESERVED_VRAM_BYTE_RANGES:
+            if start < table_end and table_start < end:
+                raise ValueError(
+                    f'Type {object_type} VDP buffer overlaps {name}: '
+                    f'${max(start, table_start):04X}-'
+                    f'${min(end, table_end) - 1:04X}')
+        buffers.append((start, end, object_type))
+    buffers.sort()
+    for left, right in zip(buffers, buffers[1:]):
+        if left[1] > right[0]:
+            raise ValueError(
+                f'Type {left[2]} and {right[2]} VDP buffers overlap')
     # Map-free pattern intervals keep the fast Type19 animation resident
     # before the palette switch, avoiding repeated large DMA uploads.
     used_tiles = room2_map_tile_ids()

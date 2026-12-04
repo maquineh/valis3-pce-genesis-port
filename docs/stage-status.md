@@ -1849,14 +1849,14 @@ screen positions and animation IDs instead of the earlier constant-velocity
 approximation. Type 19 frame 72 is included in the extracted asset set.
 
 The late room-2 art pack contains 1,548 ROM tiles and a 64-color palette. The
-weighted exact-RGB match across its actor frames is 74.48%. The VDP layout keeps
-Type 22 at 1109–1360, Type 19 at 1361–1488 and Type 20 at 1489–1520. Type 19
-frames 50/51 and Type 20 frame 52 are preloaded at 226–353, 630–757 and
-490–521. The packer checks these banks against all 23 room-2 maps and the HUD
-BAT before emitting them. Before the palette switch, Type 20's current eight
-tiles are copied into the additional map-free bank 437–444; its original atlas
-offset would overlap Plane A at tile 1536. The actor banks remain below that
-boundary, and the fast 50/51 animation avoids repeated full-frame transfers.
+weighted exact-RGB match across its actor frames is 74.48%. Its first VDP
+assignment put Type 22 at 1109–1360, Type 19 at 1361–1488 and Type 20 at
+1489–1520; that contiguous layout was later replaced because the full static
+event bank crossed live VDP tables. Type 19 frames 50/51 and Type 20 frame 52
+remain preloaded at 226–353, 630–757 and 490–521. The packer checks these
+resident banks against all 23 room-2 maps and the HUD BAT. The earlier
+pre-palette Type 20 copy at 437–444 is superseded by per-frame streaming into
+the dedicated buffers documented below.
 
 The latest EU/PAL build is
 [`stg1a-room2-early-type20-final-pal.iso`](../build/stg1a-room2-early-type20-final-pal.iso)
@@ -2281,17 +2281,73 @@ pattern IDs, below the 2,048-pattern VRAM limit. The layout check passes:
 py -3 tools/check_vdp_vram_layout.py --tiles base:0:837 --tiles area2events:837:240 --table SAT:0xB800:640 --table HScroll:0xBC00:4 --table PlaneA:0xC000:4096 --table PlaneB:0xE000:4096
 ```
 
-Physical area 3 (C room 2) remains a separate allocation problem: its current
-576-pattern event bank at tiles 1109–1684 overlaps the SAT, HScroll and Plane
-A ranges. The next step is to stream the active area-3 frames into available
-VRAM ranges and compare the PCE and 320×240 PAL captures again. Keep STG1A
-open until all four areas and the STG2A handoff are verified.
+At the time of this area-2 audit, physical area 3 (C room 2) still uploaded a
+576-pattern event bank at tiles 1109–1684, overlapping SAT, HScroll and Plane
+A. That upload has since been removed; the corrected active-frame allocation
+and PAL comparison are recorded next. Keep STG1A open until all four areas and
+the STG2A handoff are verified.
+
+### Area 3 active-frame VDP streaming and PAL comparison — 4 Dec 2026
+
+Room 2 no longer DMA-copies the complete 576-tile static event atlas into
+VRAM. The 68000 loads the current frame for each source actor into a dedicated
+pattern buffer and replaces that buffer when its replay frame changes. Type
+22 uses tiles 1109–1360 (bytes $8AA0–$AA1F), Type 19 uses 1664–1791
+($D000–$DFFF), and Type 20 uses 1920–1951 ($F000–$F3FF). The intro Type 22
+frame occupies its full 252-tile buffer; Type 19 and Type 20 stay within their
+128- and 32-tile capacities. Early Type 19/20 frames now stream from the
+compacted source atlas instead of borrowing a pattern interval used by other
+assets.
+
+The ranges are clear of the PAL H40 SAT at $B800–$BA7F, HScroll at
+$BC00–$BC03, Plane A at $C000–$CFFF, and Plane B at $E000–$EFFF. The resident
+fast-animation frames remain at 226–353, 630–757 and 490–521; the packer
+checks them against every area-3 map and the HUD BAT. It also rejects
+streaming buffers that exceed VRAM, overlap one another, or intersect a live
+VDP table. The combined layout check passes:
+
+```powershell
+py -3 tools/check_vdp_vram_layout.py --tiles base:0:837 --tiles script:837:112 --tiles scriptsprites:949:160 --tiles type22:1109:252 --tiles type19:1664:128 --tiles type20:1920:32 --table SAT:0xB800:640 --table HScroll:0xBC00:4 --table PlaneA:0xC000:4096 --table PlaneB:0xE000:4096
+```
+
+The EU/PAL ISO built from this code runs at 49.701 fps and captures 320×240.
+The fresh and upgraded campaign routes pass the 1,027-update area-3 replay,
+the exit into area 4, the STG2A handoff and cold Continue checks. The first
+capture attempt used a CUE whose data-track path pointed to a nonexistent
+subfolder; the corrected CUE uses the ISO at the build root. The route report
+is in build/stg1a-vram-layout-20261204/pal-handoff-corrected-cue/.
+
+PCE frames were rendered from the static STG1A save through the original
+outer-loop routine. The comparison crops the target to 256×224, masks PCE HUD
+rows 0–44 and source SAT rectangles, and normalizes each source RGB to the
+most common same-position Mega Drive RGB. This measures scene alignment, not
+the hardware CRAM values.
+
+| PCE update | PAL host frame | Matching pixels | Match |
+|---:|---:|---:|---:|
+| 607 | 3518 | 39,665 / 39,936 | 99.32% |
+| 608, palette/map transition | 3519 | 38,885 / 39,936 | 97.37% |
+| 610 | 3520 | 38,446 / 39,936 | 96.27% |
+| 611 | 3521 | 38,902 / 39,936 | 97.41% |
+
+One mixed-color frame remains at update 608 during the map and palette swap.
+For the following area entry, the room-2 source replay changes its room index
+to 3 at update 1027 but still renders the room-2 BAT because that probe does
+not run the next room initializer. That frame is not a valid area-4 comparison.
+Initializing source room 3 separately and comparing its first update to PAL
+frame 3930 gives 37,703 / 44,288 matching pixels (85.13%). The comparison
+panels and JSON reports are kept under
+build/stg1a-vram-layout-20261204/comparisons/.
+
+This validates the scripted area-3 buffers and entry into area 4. It does not
+provide a native PCE gameplay save or a live VCE/CRAM capture. The area-3
+player-control gate, off-route actor states, the single palette transition
+frame, and full area-4 frame coverage remain open.
 
 ### Session handoff before area-2 VRAM correction — 4 Dec 2026
 
 That earlier handoff recorded commit `c2f823f`; the later audit is commit
 `57a94e9`. The System Card probe sequence did not produce a live STG1A frame.
-The current checkpoint and next task are recorded in
-`docs/port-checkpoint-2026-12-01.md`: stream physical area-3 event frames
-around the measured VDP tables, then continue PCE-to-PAL comparisons. Keep
-STG2A blocked until all four STG1A areas and the stage handoff are verified.
+The latest checkpoint and next tasks are recorded in
+`docs/port-checkpoint-2026-12-01.md`. Keep STG2A blocked until all four STG1A
+areas, combat and the stage handoff are verified.

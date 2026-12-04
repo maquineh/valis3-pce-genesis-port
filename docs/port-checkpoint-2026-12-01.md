@@ -1816,8 +1816,54 @@ Arquivos alterados para esta etapa: `tools/pack_stg1a_event_objects_md.py`,
 checkpoint. O artefato da comparação e `report.json` estão na pasta `build/`
 citada acima. A edição local de `dist/valis3_mcd.json` ficou fora da etapa.
 
-Próxima ação: mapear os intervalos de VRAM realmente vivos durante o replay da
-área física 3, considerando os mapas de fundo, tiles de script, SAT, scroll e
-os buffers de Type 22/19/20. Depois alterar o streaming dos quadros para áreas
-sem conflito e comparar os quadros PCE com as capturas PAL 320×240. Não liberar
-STG2A até validar as quatro áreas STG1A, combate e transição de fase.
+Próxima ação naquela retomada: mapear a VRAM da área física 3. Essa parte agora
+foi corrigida e o estado atual está registrado abaixo.
+
+## Retomada — streaming da área 3 — 4 de dezembro de 2026
+
+Branch checkpoint/2026-12-01-frames, sobre o commit de área 2 e deduplicação
+e7f0003. Preserve a edição do usuário em dist/valis3_mcd.json e todo o conteúdo
+não rastreado em build/, dist/ e .agents/. A captura e as comparações desta
+etapa ficam em build/stg1a-vram-layout-20261204/.
+
+Área 3 (C room 2): removi a transferência do atlas estático completo de 576
+tiles para VRAM. stage1a_state.c agora carrega o frame ativo de Type 22 no
+buffer 1109–1360, Type 19 em 1664–1791 e Type 20 em 1920–1951. Os frames
+anteriores à troca de paleta usam esses buffers de forma dinâmica. A rotina de
+empacotamento valida limites de 64 KiB, colisões entre buffers, SAT, HScroll e
+Plane A/B; os frames rápidos residentes continuam nas regiões sem tiles de
+mapa. O checker combinado passou.
+
+O build EU/PAL rodou a 49.701 fps em 320×240. O CUE corrigido aponta para o ISO
+na raiz de build/. As rotas nova e com save melhorado passaram: os itens da
+área 1, o replay de 1.027 updates da área 3, entrada da área 4, handoff para
+STG2A, Continue frio e restauração de save/posição. Relatório:
+build/stg1a-vram-layout-20261204/pal-handoff-corrected-cue/handoff.json.
+
+Comparação PCE→Mega CD, com crop 256×224 e máscara de HUD/SAT: update 607 para
+frame PAL 3518 = 99.32%; update 608 para 3519 = 97.37%; update 610 para 3520 =
+96.27%; update 611 para 3521 = 97.41%. A troca de mapa/paleta ainda tem um
+quadro misto em update 608. A comparação do update 1027 dentro do replay
+iniciado na área 3 não é válida para a área 4: o índice de sala muda no PCE,
+mas o probe não executa o inicializador seguinte e mantém o BAT anterior.
+Inicializando C room 3 separadamente, o primeiro quadro contra PAL 3930 dá
+85.13%. Os painéis e JSON ficam na pasta comparisons mencionada acima.
+
+Limites ainda abertos: não foi encontrado save Mednafen de gameplay STG1A em
+mcs; as capturas derivam do snapshot estático e replay sintético. Não há captura
+ao vivo de VCE/CRAM. Ainda faltam o gate de controle do jogador na área 3, os
+estados fora da rota, a transição de paleta sem quadro misto e cobertura
+completa da área 4. STG1A permanece aberto e STG2A não deve avançar para
+revisão final antes das quatro áreas, combate e saída do stage.
+
+Próximas ações:
+
+1. Comparar mais updates e sprites da área 4 contra a inicialização separada
+   do PCE; conferir câmera vertical, paleta e spawn.
+2. Encontrar a janela de controle real na área 3 e ampliar a captura para
+   estados fora da rota sintética. Não presumir que o replay automático seja
+   gameplay interativo.
+3. Eliminar ou caracterizar o quadro misto da troca no update 608 e validar
+   as 64 cores/linhas CRAM com um estado do emulador de Mega CD.
+4. Fechar as diferenças remanescentes nas quatro áreas, combate e transição de
+   fase antes de voltar às próximas fases do PCE em ordem de setor.

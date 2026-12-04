@@ -53,7 +53,6 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
 
 #define STAGE1A_HSCROLL_ADDR 0xBC00
 #define STAGE1A_ROOM2_EVENT_TILE_BASE 1109
-#define STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE 437
 #define STAGE1A_ROOM0_EXIT_X 752
 #define STAGE1A_ROOM1_EXIT_Y 368
 #define STAGE1A_ROOM1_WALL_X 155
@@ -78,6 +77,7 @@ static u16 stage1a_room2_script_pending_map_base;
 static u8 stage1a_room2_late_type22_loaded;
 static u8 stage1a_room2_late_type19_frame;
 static u8 stage1a_room2_late_type20_frame;
+static u8 stage1a_room2_early_type19_frame;
 static u8 stage1a_room2_early_type20_frame;
 static u8 stage1a_room1_event_tick;
 static u8 stage1a_room1_event_triggered;
@@ -372,13 +372,18 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     frame_flip = base_frame->horizontal_flip;
     frame_origin_x = base_frame->origin_x;
     frame_origin_y = base_frame->origin_y;
-    tile_base = room == 2
-      ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
-    if (room == 2 && object_type == 20 && stage1a_room2_script_tick <
+    if (room == 2 && stage1a_room2_script_tick <
         STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
-      tile_base = STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE;
+      if (object_type == 22)
+        tile_base = STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE;
+      else if (object_type == 19)
+        tile_base = STAGE1A_ROOM2_LATE_TYPE19_VDP_BASE;
+      else
+        tile_base = STAGE1A_ROOM2_LATE_TYPE20_VDP_BASE;
       tile_offset_base = base_chunks[first_chunk].tile_offset;
-    }
+    } else
+      tile_base = room == 2
+        ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
   }
 
   for (u16 n = 0; n < chunk_count; ++n) {
@@ -455,17 +460,45 @@ static void stage1a_load_room2_late_asset(u8 object_type, u8 frame_id)
     asset->tile_count * 16);
 }
 
-static void stage1a_load_room2_early_type20(u8 frame_id)
+static void stage1a_load_room2_early_event_frame(u8 object_type,
+                                                 u8 frame_id)
 {
-  const Stage1AEventFrame *frame = stage1a_event_frame(2, 20, frame_id);
+  const Stage1AEventFrame *frame =
+    stage1a_event_frame(2, object_type, frame_id);
   if (!frame) return;
   const Stage1AEventChunk *chunk = &stage1a_event_chunks[frame->first_chunk];
-  u16 tile_count = ((u16)frame->width * frame->height) >> 6;
+  u16 vdp_tile_base, tile_capacity;
+  if (object_type == 22) {
+    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE;
+    tile_capacity = STAGE1A_ROOM2_LATE_TYPE22_VDP_CAPACITY;
+  } else if (object_type == 19) {
+    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE19_VDP_BASE;
+    tile_capacity = STAGE1A_ROOM2_LATE_TYPE19_VDP_CAPACITY;
+  } else if (object_type == 20) {
+    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE20_VDP_BASE;
+    tile_capacity = STAGE1A_ROOM2_LATE_TYPE20_VDP_CAPACITY;
+  } else {
+    return;
+  }
+  u8 palette_mask = 0;
+  for (u8 n = 0; n < frame->chunk_count; ++n)
+    palette_mask |= 1 << stage1a_event_chunks[frame->first_chunk + n].palette;
+  u8 palette_layers = 0;
+  for (u8 line = 0; line < 4; ++line)
+    if (palette_mask & (1 << line)) ++palette_layers;
+  u16 tile_count = (((u16)frame->width * frame->height) >> 6) *
+                   palette_layers;
+  if (!tile_count || tile_count > tile_capacity ||
+      chunk->tile_offset + tile_count > STAGE1A_ROOM2_EVENT_TILE_COUNT)
+    return;
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                            STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE)),
+                            vdp_tile_base)),
     res_stage1a_room2_event_tiles + (u32)chunk->tile_offset * 32,
     tile_count * 16);
-  stage1a_room2_early_type20_frame = frame_id;
+  if (object_type == 19)
+    stage1a_room2_early_type19_frame = frame_id;
+  else if (object_type == 20)
+    stage1a_room2_early_type20_frame = frame_id;
 }
 
 static void stage1a_update_room2_late_actor_tiles(void)
@@ -476,9 +509,12 @@ static void stage1a_update_room2_late_actor_tiles(void)
     Stage1ARoom2ActorReplay replay;
     stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
     const Stage1ARoom2ActorReplay *actor = &replay;
+    if (actor->type19_frame &&
+        actor->type19_frame != stage1a_room2_early_type19_frame)
+      stage1a_load_room2_early_event_frame(19, actor->type19_frame);
     if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
         actor->type20_frame != stage1a_room2_early_type20_frame)
-      stage1a_load_room2_early_type20(actor->type20_frame);
+      stage1a_load_room2_early_event_frame(20, actor->type20_frame);
     return;
   }
 
@@ -513,8 +549,11 @@ static void stage1a_draw_room2_actor_replay(u8 *next_slot)
   Stage1ARoom2ActorReplay replay;
   stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
   const Stage1ARoom2ActorReplay *actor = &replay;
-  if (actor->type19_frame &&
-      actor->type19_frame == stage1a_room2_late_type19_frame)
+  u8 type19_frame = stage1a_room2_script_tick <
+      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE
+      ? stage1a_room2_early_type19_frame
+      : stage1a_room2_late_type19_frame;
+  if (actor->type19_frame && actor->type19_frame == type19_frame)
     stage1a_draw_event_frame(2, 19, actor->type19_frame,
       STAGE1A_ROOM2_TYPE19_SCREEN_X, actor->type19_y, next_slot);
   if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
@@ -924,6 +963,7 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_late_type22_loaded = 0;
     stage1a_room2_late_type19_frame = 0xFF;
     stage1a_room2_late_type20_frame = 0xFF;
+    stage1a_room2_early_type19_frame = 0xFF;
     stage1a_room2_early_type20_frame = 0xFF;
   }
   bios_vdp_disp_disable();
@@ -933,11 +973,9 @@ static void stage1a_load_room(u8 room, u16 blank)
     bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
   else
     bios_load_pal_update((Palette *)room_palettes[room]);
-  if (room_event_tile_counts[room]) {
-    u16 event_tile_base = room == 2
-      ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
+  if (room == 1 && room_event_tile_counts[room]) {
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             event_tile_base)),
+                             STAGE1A_EVENT_TILE_BASE)),
                            room_event_tiles[room],
                            room_event_tile_counts[room] * 16);
   }
@@ -974,7 +1012,9 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_script_active_map_base = BIOS_VDP_DEFAULT_PLANEA;
     stage1a_write_room2_script_map(0,
                                    stage1a_room2_script_active_map_base);
-    stage1a_load_room2_early_type20(52);
+    stage1a_load_room2_early_event_frame(22, 125);
+    stage1a_load_room2_early_event_frame(19, 50);
+    stage1a_load_room2_early_event_frame(20, 52);
     stage1a_load_room2_late_asset(19, 50);
     stage1a_load_room2_late_asset(19, 51);
     stage1a_load_room2_late_asset(20, 52);
