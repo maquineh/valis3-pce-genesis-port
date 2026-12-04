@@ -2192,3 +2192,20 @@ gameplay frame or VCE palette has been captured. The next gate is to identify
 the input/state transition from the natural System Card return into the stage
 loader; until then, continue the four-area source-frame comparisons and keep
 STG2A behind STG1A review.
+
+### Session handoff — 4 Dec 2026
+
+The active branch is `checkpoint/2026-12-01-frames`; the pushed checkpoint
+immediately before this handoff note is `c2f823f`. At handoff, Git reports one
+modified tracked file, the user's `dist/valis3_mcd.json`, and 686 untracked
+paths including `.agents/`, build captures and scratch artifacts. Preserve
+all of them; only stage explicitly named documentation files. No production
+game or BIOS source was changed for these diagnostics.
+
+The next concrete task is to trace the natural `$E3C1/$E3C4` System Card return
+and the game/controller state that dispatches the stage loader. Start with
+`natural-post-card-run-probe/runner.log` and
+`natural-timer-followup/runner.log`; the calibrated RUN pulse at post-run step
+78M returns to `$E3C4` without reading STG1A. Find the actual transition before
+claiming a live gameplay capture, then resume frame-by-frame PCE versus PAL
+Mega CD comparisons. Keep the STG2A gate closed.
