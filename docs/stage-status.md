@@ -1939,3 +1939,23 @@ Next: identify the runtime-only differences using actor and palette state,
 then close the STG1A control-gate, alternate-spawn, and live PCE palette checks.
 Keep the source-faithful script until gameplay evidence shows a control
 interval. Finish STG1A before proceeding to later PCE disc phases.
+
+## STG1A Type 2 knockback comparison — 4 Dec 2026
+
+The PCE source sets a 90-update hurt timer and horizontal Q4 impulse `±16` on
+normal Type 2 contact. It holds that speed for 31 updates, then decays it. The
+recorded player trajectory covers 34 px after the first hit at source update
+317.
+
+Every tested Mega CD implementation that writes knockback state stops the PAL
+Type 2 replay at source update 142, before the hit; the captured knockback
+bytes are zero after those frames. The comparison with the routine call
+disabled advances through updates 141–204 and keeps Type 2 world X/Y and pose
+exact for all 53 sampled frames. Its camera is within 4 px and player screen X
+within 3 px. Report:
+[`PAL isolation comparison`](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-isolated-20261204/report.json).
+
+STG1A remains open. Next, capture the first stalled frame's 68000 PC/stack,
+isolate one knockback state write, then compare through source update 317 before
+accepting a post-hit camera fix. Keep `dist/valis3_mcd.json` out of checkpoint
+commits and continue in PCE disc order only after the outstanding STG1A checks.

@@ -1643,3 +1643,41 @@ após contato com Type 2; implementar esse resultado no alvo e repetir a
 comparação e o teste do dash. Só fechar STG1A depois de resolver esse caminho,
 capturar a paleta VCE ao vivo e documentar os limites de spawns/controle da
 área 3. Preserve `dist/valis3_mcd.json` e mantenha builds e capturas em `build/`.
+
+## Retomada — isolamento do knockback Type 2 — 4 de dezembro de 2026
+
+O rastreio PCE de `$C728`/`$4E43` confirma que o contato normal tira 2 HP,
+inicia invulnerabilidade por 90 updates e aplica velocidade horizontal Q4
+`+16` ou `-16` conforme o bit de direção. O impulso fica travado por 31
+updates e depois decai. No trace observado, o primeiro hit ocorre no update
+317 com Valis em X=173; ela chega a X=207 no update 400, deslocamento total de
+34 px. Outros hits começam nos updates 407 e 625.
+
+A implementação experimental do impulso causa uma regressão antes do primeiro
+hit: a rota PAL para de avançar o Type 2 no update PCE 142, embora o campo de
+knockback permaneça zero nas capturas pós-quadro. A versão com rotina inline
+foi comparada por 603 quadros PAL (2597–3199), mas só alcançou updates 141–142;
+relatório em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-camera-current-symbols-20261204/`.
+Versões `noinline` com o cálculo Q4, countdown de 34 px e escrita de estado
+também pararam no mesmo ponto. O candidato de 34 px tem o ISO
+`build/stg1a-knockback-stackread-pal.iso`; ele não é uma build válida para
+continuar o port.
+
+O isolamento que não chama o passo de knockback avançou de update 141 a 204 em
+53 quadros PAL, com X/Y e pose do Type 2 exatos em 53/53. HScroll variou; a
+divergência máxima da câmera foi 4 px e da posição de tela de Valis, 3 px. O
+ISO é `build/stg1a-knockback-isolated-pal.iso`, SHA-256
+`F59E1631C3C60C24661B587D0A0C11B9AC8F385F916AE37E4E31E964CC4BDD9E`; relatório
+em `build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-isolated-20261204/`.
+Uma leitura sem escrita e um ajuste condicional de X sem alterar o estado do
+knockback também avançaram. Nenhuma versão funcional do deslocamento pós-hit
+foi mantida no código rastreado; os arquivos fonte foram restaurados ao
+checkpoint `f2fbd67`.
+
+Próxima ação: localizar o PC e o estado da pilha no primeiro quadro PAL em que
+uma escrita do knockback interrompe os updates; testar a escrita de um único
+byte isoladamente e construir a rotina em passos pequenos. Depois comparar a
+rota até o hit PCE 317 e validar o movimento, a câmera, o contato e o dash na
+mesma ISO. Só então fechar o caminho pós-hit e retomar os itens restantes de
+STG1A. A alteração local de `dist/valis3_mcd.json` segue fora dos commits.
