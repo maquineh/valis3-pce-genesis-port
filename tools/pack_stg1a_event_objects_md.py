@@ -424,6 +424,73 @@ def emit_game_assets(reports, output_dir, tile_base):
         '\n'.join(lines), encoding='utf-8')
 
 
+def compact_room1_event_chunks(reports, output_dir, tile_base):
+    """Share byte-identical whole sprite chunks in physical STG1A area 2.
+
+    Chunk geometry is part of the key so every SAT entry still reads a
+    contiguous Mega Drive sprite rectangle. Palette selection stays in the
+    chunk descriptor and therefore does not prevent sharing pattern data.
+    """
+    room = next(item for item in reports if item['room'] == 1)
+    blob_path = output_dir / 'room1_tiles.bin'
+    source = blob_path.read_bytes()
+    if len(source) % 32:
+        raise ValueError('room 1 event blob is not a whole number of tiles')
+
+    packed = bytearray()
+    shared_chunks = {}
+    source_tiles = len(source) // 32
+    chunk_references = 0
+    referenced_tiles = 0
+    for obj in room['objects']:
+        for frame in obj['frames']:
+            for chunk in frame['chunks']:
+                old_offset = chunk['tile_base'] - tile_base
+                byte_count = chunk['tile_count'] * 32
+                start = old_offset * 32
+                block = source[start:start + byte_count]
+                if (old_offset < 0 or len(block) != byte_count or
+                        byte_count == 0):
+                    raise ValueError(
+                        f"invalid room 1 chunk range at tile {old_offset}")
+                key = (chunk['width'], chunk['height'], block)
+                if key not in shared_chunks:
+                    shared_chunks[key] = len(packed) // 32
+                    packed.extend(block)
+                chunk['tile_base'] = tile_base + shared_chunks[key]
+                chunk_references += 1
+                referenced_tiles += chunk['tile_count']
+
+            frame['packed_tile_count'] = sum(
+                chunk['tile_count'] for chunk in frame['chunks'])
+            if frame['chunks']:
+                frame['tile_base'] = frame['chunks'][0]['tile_base']
+                frame['tile_offset_in_event_blob'] = (
+                    frame['tile_base'] - tile_base)
+            frame['layer_tile_ranges'] = [
+                {
+                    'palette_line': chunk['palette'],
+                    'tile_offset_in_event_blob': chunk['tile_base'] - tile_base,
+                    'tile_count': chunk['tile_count'],
+                    'chunk': [chunk['x'], chunk['y'], chunk['width'],
+                              chunk['height']],
+                }
+                for chunk in frame['chunks']
+            ]
+
+    room['sprite_tile_count'] = len(packed) // 32
+    room['combined_vdp_tile_count'] = tile_base + room['sprite_tile_count']
+    room['tile_chunk_deduplication'] = {
+        'method': 'byte-identical whole chunks with matching width and height',
+        'source_tiles': source_tiles,
+        'unique_tiles': room['sprite_tile_count'],
+        'tiles_saved': source_tiles - room['sprite_tile_count'],
+        'chunk_references': chunk_references,
+        'referenced_tiles_before_deduplication': referenced_tiles,
+    }
+    blob_path.write_bytes(packed)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--state', type=Path, default=STATE)
@@ -817,6 +884,8 @@ def main():
             'sprite_tile_count': tile_count,
             'combined_vdp_tile_count': tile_base + tile_count,
         })
+
+    compact_room1_event_chunks(reports, args.output, tile_base)
 
     report = {
         'state': str(args.state),

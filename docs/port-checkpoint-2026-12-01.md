@@ -1783,3 +1783,41 @@ Próximo passo: retomar o boot multi-pulso que chega ao módulo ACT0 em
 VBlank que falha, avançar até a primeira leitura STG1A e só então gravar uma
 captura PCE de gameplay para comparar quadro a quadro com a build PAL 320×240.
 Manter a STG2A bloqueada até revisar as quatro áreas e encontros de STG1A.
+
+## Retomada — compactação de tiles da área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; o commit-base desta retomada era
+`57a94e9`. Preserve `dist/valis3_mcd.json`, que já estava modificado pelo
+usuário. Também preserve os 687 caminhos não rastreados atuais; não limpe nem
+reorganize `build/`, `dist/` ou `.agents/`.
+
+`tools/pack_stg1a_event_objects_md.py` agora compartilha chunks completos e
+idênticos dos eventos da área física 2 (C `room == 1`). Os 19 quadros PCE
+continuam com 116 retângulos de sprite, mas o banco caiu de 960 para 240 tiles
+(720 tiles removidos por compartilhamento, de 30.720 para 7.680 bytes). Os
+descritores gerados mantêm posição, tamanho, flip e linha de paleta; o runtime
+carrega o banco reduzido na base 837.
+
+A comparação de todos os 116 chunks contra o banco original passou: os bytes
+de tiles, a geometria, a linha de paleta e as métricas PCE→Mega Drive por
+quadro são iguais. O atlas `build/stg1a-vram-dedup-20261204/room1_frame_comparison.png`
+tem o mesmo SHA-256 do atlas prévio. É comparação offline dos assets, sem
+captura ao vivo da Mega CD. A VDP continua no modo PAL 320×240, com quatro
+linhas de 16 cores; nenhum slot CRAM foi acrescentado.
+
+A checagem de VRAM passa para base 0–836, eventos 837–1076, SAT `$B800`,
+HScroll `$BC00` e mapas `$C000/$E000`. A área física 3 (C `room == 2`) ainda
+carrega 576 tiles a partir de 1109, cruzando SAT, HScroll e Plane A; ela não
+está corrigida. Não houve alteração ao BIOS shim.
+
+Arquivos alterados para esta etapa: `tools/pack_stg1a_event_objects_md.py`,
+`game/src/stage1a_event_assets.h`,
+`game/res/gfx/stage1a_room1_event_tiles.bin`, `docs/stage-status.md` e este
+checkpoint. O artefato da comparação e `report.json` estão na pasta `build/`
+citada acima. A edição local de `dist/valis3_mcd.json` ficou fora da etapa.
+
+Próxima ação: mapear os intervalos de VRAM realmente vivos durante o replay da
+área física 3, considerando os mapas de fundo, tiles de script, SAT, scroll e
+os buffers de Type 22/19/20. Depois alterar o streaming dos quadros para áreas
+sem conflito e comparar os quadros PCE com as capturas PAL 320×240. Não liberar
+STG2A até validar as quatro áreas STG1A, combate e transição de fase.

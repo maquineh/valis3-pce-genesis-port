@@ -2221,7 +2221,7 @@ colors and is not a measurement of VCE or CRAM contents. The eight PAL PNGs
 show 32–44 distinct RGB values each. An audit of the 64 CRAM entries and
 their palette lines requires serialized VDP state for the selected build.
 
-### Area 2 VDP layout audit — 4 Dec 2026
+### Area 2 VDP layout audit before chunk deduplication — 4 Dec 2026
 
 The archived Genesis Plus GX 1.7.6 states `core_state_2597.bin` through
 `core_state_2599.bin` in
@@ -2230,13 +2230,13 @@ have VDP registers `$01=$7C`, `$0C=$81`, and `$10=$01`. These confirm the
 320×240 PAL layout with 64×32 planes. All three states have the same 64 CRAM
 words with 47 distinct values and 59 nonzero entries.
 
-The area-2 loader in `game/src/stage1a_state.c` uploads 960 event patterns
-starting at tile 837 (`$68A0–$E09F`), then fills the two plane maps. It also
-writes the horizontal scroll words and updates the SAT during play. The
-following overlaps use the table addresses read from the archived states
-and the default layout restored by the room loader. These are static
-allocation findings. The archived states do not capture the affected
-area-2 animation frames.
+Before the correction below, the area-2 loader in `game/src/stage1a_state.c`
+uploaded 960 event patterns starting at tile 837 (`$68A0–$E09F`), then filled
+the two plane maps. It also writes the horizontal scroll words and updates
+the SAT during play. The following overlaps use the table addresses read from
+the archived states and the default layout restored by the room loader. These
+are static allocation findings. The archived states do not capture the
+affected area-2 animation frames.
 
 | Table | Overlap in VRAM | Bytes | Type 16 frame IDs whose descriptor intersects it |
 |---|---|---:|---|
@@ -2252,19 +2252,46 @@ table ranges. The measured allocation can be reproduced with:
 py -3 tools/check_vdp_vram_layout.py --tiles base:0:837 --tiles event:837:960 --table SAT:0xB800:640 --table HScroll:0xBC00:4 --table PlaneA:0xC000:4096 --table PlaneB:0xE000:4096
 ```
 
-### Session handoff — 4 Dec 2026
+This command records the pre-deduplication layout. The current room-1 event
+blob and descriptors are described next.
 
-The active branch is `checkpoint/2026-12-01-frames`; the pushed checkpoint
-immediately before this handoff note is `c2f823f`. At handoff, Git reports one
-modified tracked file, the user's `dist/valis3_mcd.json`, and 686 untracked
-paths including `.agents/`, build captures and scratch artifacts. Preserve
-all of them; only stage explicitly named documentation files. No production
-game or BIOS source was changed for these diagnostics.
+### Area 2 VDP allocation corrected — 4 Dec 2026
 
-The next concrete task is to trace the natural `$E3C1/$E3C4` System Card return
-and the game/controller state that dispatches the stage loader. Start with
-`natural-post-card-run-probe/runner.log` and
-`natural-timer-followup/runner.log`; the calibrated RUN pulse at post-run step
-78M returns to `$E3C4` without reading STG1A. Find the actual transition before
-claiming a live gameplay capture, then resume frame-by-frame PCE versus PAL
-Mega CD comparisons. Keep the STG2A gate closed.
+`tools/pack_stg1a_event_objects_md.py` now shares byte-identical whole chunks
+with matching dimensions in the room-1 event bank. The chunk palette remains
+in each SAT descriptor, so pattern bytes can be reused across palette lines
+without changing any of the four 16-color CRAM lines. The 19 PCE event frames
+still use 116 chunks, while the bank drops from 960 tiles (30,720 bytes) to
+240 unique tiles (7,680 bytes), saving 720 patterns.
+
+All 116 chunks were checked against the pre-compaction bank: tile bytes,
+rectangle geometry, palette line and PCE-to-Mega-Drive pixel metrics match for
+all 19 frames. The regenerated frame-comparison atlas is byte-identical to the
+previous 19-frame PCE-versus-Mega-Drive software comparison (SHA-256
+`A928088A91266CC351568ACC1AEAF1391832B4A35276987D287D7B15C758BE38`). This
+does not claim a live Mega CD capture. The source remains 256×224 and the
+target scene remains 320×240 PAL.
+
+The live area-2 event allocation is now tile IDs 837–1076 (`$68A0–$869F`),
+ending before the SAT at `$B800`, HScroll at `$BC00`, and 64×32 plane maps at
+`$C000` and `$E000`. The 837-pattern base plus 240 event patterns use 1,077
+pattern IDs, below the 2,048-pattern VRAM limit. The layout check passes:
+
+```powershell
+py -3 tools/check_vdp_vram_layout.py --tiles base:0:837 --tiles area2events:837:240 --table SAT:0xB800:640 --table HScroll:0xBC00:4 --table PlaneA:0xC000:4096 --table PlaneB:0xE000:4096
+```
+
+Physical area 3 (C room 2) remains a separate allocation problem: its current
+576-pattern event bank at tiles 1109–1684 overlaps the SAT, HScroll and Plane
+A ranges. The next step is to stream the active area-3 frames into available
+VRAM ranges and compare the PCE and 320×240 PAL captures again. Keep STG1A
+open until all four areas and the STG2A handoff are verified.
+
+### Session handoff before area-2 VRAM correction — 4 Dec 2026
+
+That earlier handoff recorded commit `c2f823f`; the later audit is commit
+`57a94e9`. The System Card probe sequence did not produce a live STG1A frame.
+The current checkpoint and next task are recorded in
+`docs/port-checkpoint-2026-12-01.md`: stream physical area-3 event frames
+around the measured VDP tables, then continue PCE-to-PAL comparisons. Keep
+STG2A blocked until all four STG1A areas and the stage handoff are verified.
