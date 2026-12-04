@@ -1720,3 +1720,29 @@ O caminho `H:\\mednafen-1.32.1-win64\\mcs` não tem save STG1A de gameplay;
 aguarda-se outro arquivo/caminho para verificar spawn alternativo e cores VCE
 em gameplay real. Até lá, conservar o auto-script observado e não avançar a
 STG2A antes de fechar os itens de STG1A.
+
+## Rechecagem do boot e dos saves — 4 de dezembro de 2026
+
+Confirmei diretamente `H:/mednafen-1.32.1-win64/mcs`: há sete estados de
+STG2A, STG2C, STG3A e STG4A; o caminho irmão `mcs+` não existe. O único estado
+STG1A continua sendo o snapshot estático do workspace.
+
+O boot completo chegou a aproximadamente 65 milhões de instruções, com 1.911
+VBlank IRQs e 139.865 escritas de VRAM, e leu setores de áudio perto dos LBAs
+24.439 e 27.367. Não houve leitura do bloco STG1A (LBA 3.744–3.783) nem de
+outro bloco STG observado. Esse probe pressionou `$04` (I+II+RUN) por apenas
+30.000 instruções e depois soltou os botões; não usou o pulso calibrado de RUN
+`$07` por 240.000 instruções de `tools/run_full_disc.py`. Portanto, a ausência
+de leitura só vale para essa sequência.
+
+Os dumps locais são `build/stg1a-live-vce-recheck-20261204_vram.bin` e
+`build/stg1a-live-vce-recheck-20261204_cram.bin`. O CRAM tem 1.024 bytes e
+SHA-256 `573B1F84A8EAD5557BE8D7A32B202DA4B01F8AED2FDBEADEA3E5B1A0891001F6`,
+mas não pode ser classificado como paleta de gameplay da STG1A porque o boot
+não carregou nenhum bloco de fase.
+
+Próximo passo: retomar o boot multi-pulso que chega ao módulo ACT0 em
+`docs/bios-boot-progress.md`; rastrear o callback `$2208/$2209` e MPR2 no
+VBlank que falha, avançar até a primeira leitura STG1A e só então gravar uma
+captura PCE de gameplay para comparar quadro a quadro com a build PAL 320×240.
+Manter a STG2A bloqueada até revisar as quatro áreas e encontros de STG1A.

@@ -2073,3 +2073,33 @@ The observed area-3 script is now confirmed input-invariant for neutral, RIGHT
 and PCE II. Alternate starts/off-route behavior still needs a gameplay save;
 the live VCE transfer and the pre-update-609 runtime actor comparison remain
 open. Continue STG1A before following the PCE disc order to STG2A.
+
+## STG1A boot-path recheck and capture limit — 4 Dec 2026
+
+I rechecked the supplied Mednafen paths directly. `H:/mednafen-1.32.1-win64/mcs`
+contains seven states: STG2A (`.mc0/.mc1`), STG2C (`.mc2`), STG3A
+(`.mc4/.mc5`), and STG4A (`.mc3/.mc9`). The sibling `mcs+` path is absent.
+The workspace's `.stg1a.mc1` remains the only STG1A state and is static.
+
+The full-disc probe `build/run_until_stage_vce_recheck_20261204.py` reached
+about 65 million HuC6280 instructions, 1,911 VBlank IRQs, and 139,865 VRAM
+writes. It read audio-track sectors around LBAs 24,439 and 27,367, but did not
+read the STG1A block at LBAs 3,744–3,783 or any watched stage block. Its input
+was a 30,000-instruction `$04` pulse (I+II+RUN), then neutral input; this is
+not the calibrated Run-only `$07` pulse held for 240,000 instructions in
+`tools/run_full_disc.py`. Therefore this run only says that its own input path
+did not reach a stage load.
+
+The final VRAM/CRAM dumps are
+`build/stg1a-live-vce-recheck-20261204_vram.bin` and
+`build/stg1a-live-vce-recheck-20261204_cram.bin`. The 1,024-byte CRAM dump has
+SHA-256 `573B1F84A8EAD5557BE8D7A32B202DA4B01F8AED2FDBEADEA3E5B1A0891001F6`;
+because no STG block was read, it is not evidence of live STG1A gameplay color
+transfer and must not be used as the stage palette.
+
+The older multi-pulse full-disc trace in `docs/bios-boot-progress.md` reaches
+the ACT0 module but stops at the BIOS callback/MPR mapping failure before any
+STG block. Resume that trace, capture the `$2208/$2209` callback and MPR2 at
+the failing VBlank, and continue until the first STG1A sector read. Then save
+the PCE frame/VRAM/CRAM and compare the same source update to the current
+320×240 PAL Mega CD capture. Keep STG2A behind the STG1A completion gate.
