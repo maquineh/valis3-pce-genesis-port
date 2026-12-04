@@ -2004,3 +2004,52 @@ Mega CD ficou 24 px abaixo da correspondente PCE nos 209 pares. A última
 ficou 23 px abaixo em 69 pares, 24 px abaixo em 137 e 25 px abaixo em 3. O
 filtro não mede a pose inteira e deixa 32 pares sem resultado. A auditoria
 não altera o jogo nem os arquivos de captura.
+
+## Retomada — origem Y e gate de controle da STG1A — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`. O ajuste do runtime está no commit
+`bff7d89`, sobre `3b0d8c8`. Preserve a edição local em `dist/valis3_mcd.json`
+e todos os arquivos existentes em `build/`, `dist/` e `.agents/`.
+
+Na área 4 (`room 3`), o trace PCE mede scroll VDC Y=56, câmera de atores Y=512
+e jogador Y=208 em relação à câmera. A comparação visual de 241 quadros
+mostrou o sprite normal 24 px abaixo no alvo, embora cenário e Type 2
+permanecessem alinhados. `game/src/stage1a_state.c` agora desenha a pose normal
+da personagem em `Y−56` só na área 4; o `Y−32` das outras áreas e as posições
+de origem de PCE II/Type 2 não mudam.
+
+Build usado:
+`tools/build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stg1a-yalign-20261204.iso`.
+A comparação está em `build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/`;
+usou 241 quadros PAL 2390–2630 e 241 updates PCE distintos, com input
+sintético RIGHT nos updates 109–252. O acordo espacial normalizado ficou em
+99,0826%–99,9796% (mediana 99,7403%, média 99,7264%). A primeira linha rosa
+coincide em 209/209 pares com amostra; a última fica em 0 px em 137 pares, 1 px
+acima em 69 e 1 px abaixo em 3. Os 32 restantes não passam no filtro. Isso não
+confirma os valores ao vivo das 64 cores VCE/CRAM. A imagem de saída/handoff
+continua sem comparação visual, embora o teste funcional do handoff e Continue
+frio tenha passado no ISO anterior.
+
+Para essas capturas, o BIOS europeu validado é
+`build/campaign-save-pal-20261203/system/bios_CD_E.bin`. As tentativas `r1` e
+`r2` usaram por engano `system-eu-bios-probe`, cujo BIOS tem outro hash; o
+Genesis Plus GX exibiu a tela de incompatibilidade regional, portanto essas
+capturas não são evidência do jogo. `r3` usa o BIOS correto e mede o ISO novo.
+
+O gate observado da área 3 também está mais bem delimitado. Em dois replays de
+1.027 updates do `$42D8` desde o save estático, neutro e RIGHT mantêm `$21=$04`.
+RIGHT altera o byte de velocidade assinado `$24B9` (4, 8, 12, 16 e depois 20),
+mas não altera as coordenadas do jogador/câmera, SAT, estado da rota ou as seis
+imagens selecionadas. Assim, a entrada chega ao campo de velocidade e o
+deslocamento fica bloqueado nessa rota; isso não demonstra ausência de outras
+entradas/ramificações. Dados: `build/stg1a-vram-layout-20261204/area3-control-gate-20261204/comparison.json`.
+
+Próximo trabalho: comparar em captura PCE e Mega CD as sequências PCE II e
+RUN+DOWN com o novo alinhamento, cobrir mais estados/spawns do Type 2 e
+comparar visualmente a saída da área 4. Depois fechar o quadro misto de
+paleta e investigar starts alternativos da área 3. O usuário informou
+`H:\mednafen-1.32.1-win64\mcs`, mas os sete slots lidos não têm STG1A; a única
+fonte continua o snapshot estático local e entrada sintética. Manter STG2A
+fora da revisão final até concluir as quatro áreas de STG1A. Depois seguir a
+ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e
+STG5A.

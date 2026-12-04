@@ -104,10 +104,15 @@ The captured area-3 path is a 1,027-update auto-script and already matches the
 source frames in software; it does not contain a control phase. Replaying the
 complete source wrapper for 1,100 updates with neutral input, held RIGHT, and a
 one-update PCE II press leaves the rendered frames, VRAM, CRAM, player/camera
-coordinates, actor frames and script counters identical. `$21` bit 2 remains
-set throughout. This confirms the observed route ignores those inputs; it does
-not rule out alternate starts or off-route branches. The action's visual
-frames and PCE II trigger are established. The observed source route has no
+coordinates, actor frames and script counters identical; that comparison did
+not include the horizontal speed byte. A direct 1,027-update neutral-vs-RIGHT
+trace shows RIGHT changes signed `$24B9` from 0 to 4, 8, 12, 16, then 20 by
+update 5, while `$21=$04`, player/camera coordinates, SAT, script/runtime
+state and six selected rendered frames remain identical. The measured route
+therefore receives RIGHT in the speed field but produces no player
+displacement. This does not establish behavior at alternate starts or
+off-route branches. The action's visual frames and PCE II trigger are
+established. The observed source route has no
 active actor in area 1, Types 16/17 in area 2, Types 19/20/22 in the scripted
 area 3, and Type 2 in area 4. The first five event types are excluded from PCE
 contact and dash damage; Type 2 is the only observed combat enemy. Check for
@@ -2430,14 +2435,19 @@ O replay PCE de slots e inputs está em
 
 Esses quadros vêm do save estático e de entrada sintética, não de uma gravação
 Mednafen de gameplay. A comparação confirma o fundo e o comportamento do Type 2
-na rota medida; ainda faltam cobertura de outros spawns/estados, scroll vertical
-e validação da paleta/64 entradas CRAM. No ISO com HScroll corrigido, o teste de
-rota nova e com upgrades passou pela saída da área 4,
-handoff para STG2A e Continue frio. O relatório está em
+na rota medida. A auditoria vertical encontrou BYR=56, câmera de atores Y=512
+e jogador Y=208; o sprite normal do alvo aparecia 24 px abaixo do PCE. Corrigi
+a origem de desenho só para o jogador normal da área 4 e a nova captura reduz
+o desvio da primeira linha rosa a zero nos 209 pares válidos. Ainda faltam
+cobertura de outros spawns/estados, captura ao vivo das 64 cores CRAM/VCE e
+comparação visual da saída. No ISO com HScroll corrigido, o teste de rota nova
+e com upgrades passou pela saída da área 4, handoff para STG2A e Continue frio.
+O relatório está em
 [`handoff.json`](../build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json).
 Isso valida a transição funcional, não uma comparação visual quadro a quadro
-da saída. O gate de controle da área 3 e o quadro misto de paleta continuam
-abertos; a revisão final da STG2A espera o fechamento do STG1A.
+da saída. O gate de deslocamento fica caracterizado apenas para a rota medida
+da área 3; continuam abertas outras entradas/ramificações e o quadro misto de
+paleta. A revisão final da STG2A espera o fechamento do STG1A.
 
 O diretório Mednafen informado pelo usuário, `H:\mednafen-1.32.1-win64\mcs`,
 contém slots `.mc0`–`.mc5` e `.mc9`, mas os tags residentes são STG2A, STG2C,
@@ -2459,3 +2469,28 @@ entre 23 e 25 px abaixo. Os outros 32 pares não forneceram uma amostra dos
 dois lados com esse filtro. O resultado mede a posição dos pixels renderizados
 nesse trecho; a coordenada de mundo e a posição visual do sprite são medidas
 distintas.
+
+### Área 4: alinhamento vertical do jogador — 4 de dezembro de 2026
+
+O sprite normal era desenhado em `Y−32`, embora a coordenada do PCE esteja em
+Y de tela após a subtração do scroll VDC 56. Alterei `stage1a_state.c` para
+desenhar essa pose em `Y−56` somente na área 4. Não movi o plano de fundo nem
+os offsets das sequências PCE II/Type 2, que já vêm dos dados de origem.
+
+Compilei o ISO EU/PAL
+[`valis3-stg1a-yalign-20261204.iso`](../build/valis3-stg1a-yalign-20261204.iso)
+e repeti os 241 pares PAL 2390–2630 com o mesmo save estático, entrada sintética,
+core e BIOS europeu validado. No recorte 256×224, o acordo normalizado por cor
+ficou entre 99,0826% e 99,9796% (mediana 99,7403%, média 99,7264%), acima da
+média anterior de 99,1919%. Pela mesma máscara rosa (209 pares válidos), a
+primeira linha do jogador coincide nos 209; a última difere 0 px em 137, −1 px
+em 69 e +1 px em 3. Os 32 pares restantes não passam pelo filtro. Isso mede a
+posição da imagem, não valida os valores VCE/CRAM. CSV, painel e resumo estão
+em [`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/comparison.csv),
+[`comparison-panel.png`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/comparison-panel.png)
+e [`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/report.json).
+
+Próximo: comparar em captura as poses PCE II e RUN+DOWN, a janela visual da
+saída e estados adicionais do Type 2; manter o quadro misto de paleta e as
+ramificações de controle da área 3 abertos. STG2A só entra em revisão final
+depois de fechar as quatro áreas de STG1A.
