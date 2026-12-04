@@ -2206,3 +2206,38 @@ comparação quadro a quadro da saída da área 4. Fechar STG1A antes de revisar
 STG2A; seguir a ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
 STG4C e STG5A. Quando STG2A entrar em revisão, atualizar H32 256×224 para H40
 320×240 e revalidar mapas, tiles e orçamento das 64 cores.
+
+## Retomada — localizar resíduo visual da sala 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `3c4bedf`. Preserve o arquivo
+rastreado modificado `dist/valis3_mcd.json` e todos os artefatos preexistentes
+em `build/`, `dist/`, `.agents/` e demais pastas. A análise abaixo foi salva em
+`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; não inclua esses
+arquivos gerados no commit de checkpoint.
+
+Dois replays determinísticos do ISO atual produziram PNGs, SAT, VRAM, CRAM,
+VSRAM, registradores e RAM byte idênticos nos quadros PAL 3518–3522. O PNG
+antigo PAL 3520 diverge em 2.200 pixels RGB das duas recapturas e não mostra
+dois grupos de janelas; descarte sua pontuação antiga de 98,5877%. Com a mesma
+máscara PCE, os pares 608–611 ficam em 98,4024%, 99,1161%, 99,1286% e 99,1236%.
+Com a união dos SATs PCE e Mega Drive serializado, ficam em 99,0277%, 99,0800%,
+99,0930% e 99,0878%.
+
+No update PCE 611/PAL 3522, 287 dos 350 erros restantes ficam em x=192–255,
+y=160–223, longe dos SATs. O alvo mostra mapa 6 em `$C000`; as 1.280 entradas
+do mapa coincidem com o asset, e os 112 tiles ativos (3.584 bytes) coincidem
+após decodificar a ordem de palavras VDP. Todos os sprites ligados à SAT acabam
+em x=184. Portanto, a diferença restante vem da paleta/fundo. A decodificação
+por pixel encontra 222 pares `#240048`→`#200041` e 128 `#DADADA`→preto. Esses
+128 pixels usam cor 10 de tile na CRAM 58 (linha 3, cor 10), cujo valor ativo é
+zero; a paleta late empacotada espera GPGX `0x1B6`.
+
+O dry-run conseguiu distribuir os 120 pares tile/paleta pós-flip em três linhas
+de fundo com 16 cores em cada, deixando a quarta linha para sprites. Ainda não
+foi integrado nem comparado no emulador. Próximo passo: alterar o packer e a
+paleta late para reservar a linha 3, reconstruir/reproduzir o ISO e conferir o
+fundo e os sprites nos frames 3519–3522. Não marque STG1A completo: seguem
+abertos a VCE PCE ao vivo, os outros spawns/eventos da sala 2, os controles da
+área 3 e a cobertura integral da área 4. Depois, seguir a ordem PCE STG2A,
+STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A, validando a saída H40
+320×240 e o limite de 64 cores em cada etapa.

@@ -1954,18 +1954,15 @@ pixels match after the same HUD/SAT mask. This checks the extracted map and
 tile conversion; the [frame comparison](../build/stg1a-room2-replay-20261204/pce-vs-software-map-update608.png)
 shows the source, software render, and empty difference mask.
 
-The current page-flip route compares PCE updates 608–611 with PAL frames
-3519–3522 at 98.4024%, 98.5877%, 99.1286%, and 99.1236%, respectively. The
-comparison uses the 256×224 overlap, masks the top 45 HUD rows and source SAT
-rectangles, and normalizes each source RGB to the most common same-position
-Mega Drive RGB. It does not mask target actors, compare indexed CRAM, or isolate
-background pixels, so the remaining 638 transition pixels and about 350 stable
-pixels still need attribution. Earlier 97.276%/98.445% values used an obsolete
-PAL capture route and are not measurements of this page-flip build. The current
-pair panels and JSON reports are under
-`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; the raw PAL frames
-are in `build/stg1a-room2-doublebuffer-route/` and PCE frames in
-`build/stg1a-room2-replay-20261204/pce-edge-updates/`.
+Two deterministic replays of the current page-flip ISO now serialize the target
+VDP at PAL frames 3518–3522. Using the fresh target PNGs and the same source-SAT
+mask/normalization, PCE updates 608–611 score 98.4024%, 99.1161%, 99.1286%, and
+99.1236%. The old saved PAL 3520 PNG differs from both fresh captures at 2,200
+RGB pixels, with two window groups absent; use the fresh recapture for current
+measurements. Exact masks from the linked target SAT raise the four scores to
+99.0277%, 99.0800%, 99.0930%, and 99.0878%. The capture tables and panels are
+under `build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; the source
+PCE frames remain in `build/stg1a-room2-replay-20261204/pce-edge-updates/`.
 
 The PCE source background was separately checked at the full 320×240 H40
 width using VRAM snapshots at all 23 room-2 map updates. Source BAT columns
@@ -2337,19 +2334,17 @@ the hardware CRAM values.
 | PCE update | PAL host frame | Matching pixels | Match |
 |---:|---:|---:|---:|
 | 608, palette/map transition | 3519 | 39,298 / 39,936 | 98.4024% |
-| 609 | 3520 | 39,372 / 39,936 | 98.5877% |
+| 609 | 3520, fresh recapture | 39,583 / 39,936 | 99.1161% |
 | 610 | 3521 | 39,588 / 39,936 | 99.1286% |
 | 611 | 3522 | 39,586 / 39,936 | 99.1236% |
 
 The earlier mixed-color diagnosis came from the in-place map/palette update and
-is superseded by the double-buffer capture. End-of-frame VDP snapshots show
-Plane A/B at `$E000` with the old palette at frame 3518, then Plane A/B at
-`$C000` and one unchanged CRAM hash at frames 3519–3521 (32 distinct words, 42
-nonzero entries). This rules out a half-switched end-of-frame state in those
-samples, but not a mid-frame effect. The visual residual is 638 pixels on the
-transition pair and about 350 on the next two steady pairs; its actor/palette
-cause remains open. These measurements are from the latest double-buffer build
-and are documented in the page-flip section above.
+is superseded by the double-buffer capture. A fresh serialized run shows
+Plane A/B at `$E000` with the old palette at frame 3518 (39 distinct words, 45
+nonzero entries), then Plane A/B at `$C000` with one unchanged CRAM hash across
+frames 3519–3522 (34 distinct words, 43 nonzero entries). The newer exact SAT
+and palette attribution is recorded below; it supersedes the older 32/42 count
+and the old saved PAL 3520 comparison.
 For the following area entry, the room-2 source replay changes its room index
 to 3 at update 1027 but still renders the room-2 BAT because that probe does
 not run the next room initializer. That frame is not a valid area-4 comparison.
@@ -2372,12 +2367,13 @@ zero. A CRAM entry can be present even when the frame uses no pixels from it.
 
 | PAL host frames | Scene | Output | Distinct CRAM words | Nonzero entries |
 |---|---|---|---:|---:|
-| 3333, 3518 | STG1A before the palette swap | 320×240 | 38 | 45 |
-| 3519–3521 | STG1A at and after the swap | 320×240 | 32 | 42 |
+| 3333 | STG1A earlier route | 320×240 | 38 | 45 |
+| 3518, fresh recapture | STG1A before the palette swap | 320×240 | 39 | 45 |
+| 3519–3522, fresh recapture | STG1A at and after the swap | 320×240 | 34 | 43 |
 | 3930 | STG1A area 4 | 320×240 | 41 | 52 |
 | 4150 | STG2A after the handoff | 256×224 | 55 | 59 |
 
-The serialized CRAM is byte-identical across frames 3519–3521. At frame 3519
+The new serialized CRAM is byte-identical across frames 3519–3522. At frame 3519
 both plane registers already point to `$C000`, the base they use on both later
 samples. The visible transition mismatch therefore persists in the capture
 despite those states agreeing at the end of the frame. The audit did not
@@ -2625,3 +2621,54 @@ os atores/estados da STG1A. O único estado PCE STG1A local é estático e tem 3
 palavras VCE distintas; as linhas VCE 5 e 6 estão zeradas. A rechecagem do disco
 completo não leu setores STG1A, então seu dump de 1.024 bytes não representa a
 paleta de gameplay. A comparação VCE→CRAM de gameplay segue aberta.
+
+## STG1A room-2 residual attribution — 4 Dec 2026
+
+Two independent replays of ISO SHA-256
+`678A1ECE35E9445ED282234158544F6ACF924BD01A32232837AE48D014140D3F` produced
+byte-identical PNG, SAT, VRAM, CRAM, VSRAM, register, and RAM snapshots at PAL
+frames 3518–3522. They replace the older saved route frames for this comparison:
+the old PAL 3520 PNG differs at 2,200 RGB pixels from both recaptures, with two
+window groups missing. The old score for PCE update 609/PAL 3520 is therefore
+superseded.
+
+With the same 256×224 crop, HUD/source-SAT mask, and per-source-RGB mapping, the
+fresh PNG scores for PCE updates 608–611 are 98.4024%, 99.1161%, 99.1286%, and
+99.1236% (39,298, 39,583, 39,588, and 39,586 of 39,936 pixels). Adding the exact
+visible linked-SAT rectangles decoded from the same GPGX state gives 99.0277%,
+99.0800%, 99.0930%, and 99.0878%. For update 611, the union mask covers 1,568
+target actor pixels; 287 of the 350 remaining mismatches lie at x=192–255,
+y=160–223, outside both source and target SAT rectangles. The per-pair report
+and panels are in
+[`exact-sat-comparisons`](../build/stg1a-vram-layout-20261204/area2-pal-transition-r1/exact-sat-comparisons/).
+
+The serialized target uses Plane A/B base `$C000` from PAL 3519 onward, with
+the same CRAM hash `267b5b1e8e2141971ab262a91579d79125fee5164d4c0b283ba347943333f509`
+through frame 3522 (34 distinct words, 43 nonzero entries). At update 611/PAL
+3522, all 1,280 map-6 entries match the packaged table, and all 3,584 bytes of
+the active 112-tile bank match after the VDP's 16-bit word order is decoded.
+The visible linked target sprites end at x=184. Thus the far-right residual is
+not caused by a wrong page, tile bank, screen offset, or actor box.
+
+Pixel-level VDP decoding narrows the color residual: 222 mismatches are PCE
+`#240048` versus Mega Drive `#200041` (the target's 3-bit CRAM color at index
+39), and 128 are PCE `#DADADA` versus black. Those 128 use target tile color 10,
+CRAM index 58 (palette line 3, slot 10), whose live value is zero; the packaged
+late palette expects GPGX 9-bit color `0x1B6` there. The active map/tiles match
+the assets, so the remaining issue is the late palette allocation or its
+runtime update. A dry-run allocator fits all 120 post-flip tile/palette pairs
+in three background lines with exactly 16 colors per line, leaving line 3 for
+sprites. This candidate has not yet been integrated or replay-verified.
+Diagnostics are in
+[`room2-vdp-assets-update611.json`](../build/stg1a-vram-layout-20261204/area2-pal-transition-r1/room2-vdp-assets-update611.json),
+[`residual-update611-exact-sat.json`](../build/stg1a-vram-layout-20261204/area2-pal-transition-r1/exact-sat-comparisons/residual-update611-exact-sat.json),
+and [`try_three_background_palette_lines.py`](../build/stg1a-vram-layout-20261204/area2-pal-transition-r1/try_three_background_palette_lines.py).
+
+Next: reserve the fourth CRAM line for the active sprite palette, rebuild the
+late room-2 palette with the three-line assignment, then capture PAL 3519–3522
+again and check both background colors and actors. The PCE reference still
+comes from the static STG1A save; live VCE capture, other room-2 spawns and
+event routes, area-3 controls, and full area-4 coverage remain open. Keep STG2A
+behind STG1A completion, then continue in PCE order: STG2A, STG2B, STG2C, STG3A,
+STG3B, STG4A, STG4B, STG4C, STG5A. Revalidate each phase at 320×240 and within
+64 visible colors.
