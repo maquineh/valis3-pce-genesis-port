@@ -1352,3 +1352,18 @@ preta corresponde a mapa vazio ou a 224 linhas ativas. Só depois comparar o
 Type 2 e a câmera quadro a quadro contra o trace PCE. Em seguida concluir
 respostas dos outros atores, IA de eventos e o status de controle da área 3.
 STG1A continua incompleta; preservar a ordem de campanha PCE antes de avançar.
+
+## Publicação do progresso — 4 de dezembro de 2026
+
+- O commit `82314348168566e080c0555a846a98dc1b09428a` reúne o código, os
+  recursos de fases e os documentos de continuidade. Foi enviado com sucesso
+  para `origin/checkpoint/2026-12-01-frames`; a branch local acompanha esse
+  remoto.
+- Esse commit é o snapshot atual do código-fonte e dos dados de port. O
+  workspace ainda contém `dist/valis3_mcd.json` modificado e capturas/arquivos
+  temporários não rastreados; esses arquivos foram preservados no diretório de
+  trabalho e ficaram fora da publicação.
+- Retomar na branch e commit acima pelo diagnóstico da captura PAL atual:
+  `build/stg1a-pal-runtime-20261204/combat-current-2/`. A comparação de
+  Type 2 ainda não passou; seguir o roteiro na seção “Captura do build atual e
+  handoff”.
