@@ -2490,7 +2490,39 @@ em [`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-202
 [`comparison-panel.png`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/comparison-panel.png)
 e [`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/report.json).
 
-Próximo: comparar em captura as poses PCE II e RUN+DOWN, a janela visual da
-saída e estados adicionais do Type 2; manter o quadro misto de paleta e as
-ramificações de controle da área 3 abertos. STG2A só entra em revisão final
-depois de fechar as quatro áreas de STG1A.
+Próximo: comparar visualmente a janela de saída da área 4, cobrir outros
+spawns/estados do Type 2, registrar uma captura de gameplay das cores VCE/CRAM,
+resolver o quadro misto de paleta e investigar entradas alternativas da área 3.
+STG2A só entra em revisão final depois de fechar as quatro áreas de STG1A.
+
+### Área 4: ações PCE II e RUN+DOWN em captura PAL — 4 de dezembro de 2026
+
+Capturei a saída real do ISO EU/PAL com o core Genesis Plus GX a 49,701 fps,
+BIOS europeu validado e a correção vertical atual. A referência PCE vem do
+snapshot estático STG1A com os eventos sintetizados; não é um save nem uma
+gravação de gameplay.
+
+Para PCE II, a borda A do harness ocorre no quadro PAL 2716. A ação aparece nos
+quadros 2719–2737 e volta à pose normal em 2738: 19 quadros PAL, compatíveis
+com os 23 updates PCE ativos convertidos pela cadência 6:5. O painel compara
+os 19 quadros visíveis com os updates PCE amostrados pela fórmula
+`1 + floor((PAL−2719) × 6/5)`. A sequência mostra preparação, arco de ataque,
+recuperação e retorno na mesma ordem. Como 60 updates PCE são distribuídos por
+50 quadros PAL, alguns updates não aparecem em uma imagem de saída distinta;
+essa fórmula alinha a cadência e não mede latência dentro do VBlank.
+
+Para RUN+DOWN, capturei todos os quadros PAL 2746–2780. O primeiro quadro da
+esquiva é 2750, o último é 2776 e a pose normal reaparece em 2777. São 27
+quadros PAL, coerentes com os 32 updates PCE (26,67 quadros a 50 Hz). O painel
+pareia cada quadro 2750–2776 com o update `45 + floor((PAL−2750) × 6/5)` e
+inclui os limites anteriores e posteriores. A sequência de poses, rastros e
+deslocamento acompanha a referência PCE na ordem esperada.
+
+Os painéis de comparação são
+[`PCE II, 19 quadros PAL`](../build/stg1a-vram-layout-20261204/action-pceii-yalign-r1/action-pairs-full-19-pal-frames.png),
+[`RUN+DOWN, pré-ação e PAL 2750–2762`](../build/stg1a-vram-layout-20261204/action-dash-pal-yalign-r2/action-dash-pairs-1.png)
+e [`RUN+DOWN, PAL 2763–2777`](../build/stg1a-vram-layout-20261204/action-dash-pal-yalign-r2/action-dash-pairs-2.png).
+Os recortes do painel RUN+DOWN deslocam a janela Mega Drive 72 px para alinhar
+a personagem; os testes também começam em posições diferentes. Portanto,
+esta é uma comparação visual de pose e cadência, não uma medição de X de mundo,
+igualdade pixel a pixel ou valores ao vivo de VCE/CRAM.

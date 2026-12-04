@@ -2044,12 +2044,29 @@ imagens selecionadas. Assim, a entrada chega ao campo de velocidade e o
 deslocamento fica bloqueado nessa rota; isso não demonstra ausência de outras
 entradas/ramificações. Dados: `build/stg1a-vram-layout-20261204/area3-control-gate-20261204/comparison.json`.
 
-Próximo trabalho: comparar em captura PCE e Mega CD as sequências PCE II e
-RUN+DOWN com o novo alinhamento, cobrir mais estados/spawns do Type 2 e
-comparar visualmente a saída da área 4. Depois fechar o quadro misto de
-paleta e investigar starts alternativos da área 3. O usuário informou
-`H:\mednafen-1.32.1-win64\mcs`, mas os sete slots lidos não têm STG1A; a única
-fonte continua o snapshot estático local e entrada sintética. Manter STG2A
-fora da revisão final até concluir as quatro áreas de STG1A. Depois seguir a
-ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e
-STG5A.
+## Retomada — comparação PAL das ações da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; código de base no commit `0aef76b`.
+Preserve `dist/valis3_mcd.json` modificado e todos os artefatos existentes em
+`build/`, `dist/` e `.agents/`.
+
+Comparei em captura os 19 quadros PAL visíveis da ação PCE II com a sequência
+PCE de 23 updates: o Mega CD mostra a ação nos quadros 2719–2737 e retorna à
+pose normal em 2738. A cadência 6:5 prevê 19,17 quadros PAL. A esquiva RUN+DOWN
+mostra atividade nos quadros 2750–2776 e retorna à pose normal em 2777: 27
+quadros PAL para os 32 updates PCE (26,67 quadros previstos). Os painéis foram
+gerados em `build/stg1a-vram-layout-20261204/action-pceii-yalign-r1/` e
+`build/stg1a-vram-layout-20261204/action-dash-pal-yalign-r2/`.
+
+Os pares usam a cadência de saída PAL e foram inspecionados visualmente para
+ordem das poses, arco/rastros e duração. A comparação não mede VBlank interno,
+pixels idênticos, posição de mundo nem valores ao vivo da VCE/CRAM. A fonte PCE
+continua o save estático local com input sintético; os saves Mednafen informados
+não contêm STG1A.
+
+Próximo: comparar visualmente a saída/handoff da área 4, cobrir outros estados
+do Type 2 e fazer uma captura VCE/CRAM durante gameplay. Manter abertos o quadro
+misto de paleta, starts alternativos/controle da área 3 e qualquer estado fora
+da rota medida. Fechar as quatro áreas, combate e saída da STG1A antes de revisar
+STG2A; depois seguir a ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B,
+STG4A, STG4B, STG4C e STG5A.
