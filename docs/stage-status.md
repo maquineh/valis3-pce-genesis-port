@@ -101,13 +101,18 @@ capture at update 384 now confirms the HUD-visible interval. The PCE II action
 mapping is supported by the System Card poll trace and the original game
 routines.
 The captured area-3 path is a 1,027-update auto-script and already matches the
-source frames in software; it does not contain a control phase. The action's
-visual frames and PCE II trigger are established. The observed source route
-has no active actor in area 1, Types 16/17 in area 2, Types 19/20/22 in the
-scripted area 3, and Type 2 in area 4. The first five event types are excluded
-from PCE contact and dash damage; Type 2 is the only observed combat enemy.
-Check for alternate spawns and off-route behavior if an STG1A gameplay save
-becomes available.
+source frames in software; it does not contain a control phase. Replaying the
+complete source wrapper for 1,100 updates with neutral input, held RIGHT, and a
+one-update PCE II press leaves the rendered frames, VRAM, CRAM, player/camera
+coordinates, actor frames and script counters identical. `$21` bit 2 remains
+set throughout. This confirms the observed route ignores those inputs; it does
+not rule out alternate starts or off-route branches. The action's visual
+frames and PCE II trigger are established. The observed source route has no
+active actor in area 1, Types 16/17 in area 2, Types 19/20/22 in the scripted
+area 3, and Type 2 in area 4. The first five event types are excluded from PCE
+contact and dash damage; Type 2 is the only observed combat enemy. Check for
+alternate spawns and off-route behavior if an STG1A gameplay save becomes
+available.
 Do not treat the CITY route or the old ten-screen map experiment as evidence
 that STG1A is complete. Finish and integrate it before starting later stages,
 then follow the disc order listed below.
@@ -2035,3 +2040,36 @@ capture the live PCE VCE palette, resolve the room-3 control/spawn interval
 against PCE evidence, and complete the four-area transition and encounter
 review before starting STG2A. Keep `dist/valis3_mcd.json` outside commits and
 leave generated captures in `build/`.
+
+## STG1A area-3 input and palette recheck — 4 Dec 2026
+
+The Mednafen folder supplied by the user contains STG2A, STG2C, STG3A and
+STG4A saves, but no STG1A gameplay state. The workspace's `.stg1a.mc1` is a
+static state. From it, `tools/probe_stg1a_outer_loop.py` ran the original
+`$42A3` initializer and `$42D8` frame wrapper for 1,100 updates under three
+inputs: neutral, RIGHT held (`$23=$20`), and PCE II pressed once (`$22=$02`).
+`$21` bit 2 stayed set in every update. After the initial state, the player
+coordinates remain zero; the room index changes at update 1027. No CD sectors
+were read because the probe does not run the outer disc/module dispatcher.
+
+The three runs have identical source-rendered frames at updates 1, 384, 608
+and 1027. Their captured VRAM and CRAM are byte-identical at those points, as
+are player/camera coordinates, event actor frames and script counters. The
+CRAM is unchanged from the static save across the route, so these captures do
+not establish a live gameplay palette transfer. The selected captures and
+traces are under `build/stg1a-review-20261204/area3-neutral/`,
+`area3-right/`, `area3-pceii/` and `area3-entry/`.
+
+The PCE frame-608 capture versus PAL host frame 3519 reproduces 39,298/39,936
+matching background pixels (98.4024%) after the HUD and source SAT masks. The
+same runtime comparison at source update 384 versus host frame 3333 is only
+55.6131%; source update 384 precedes the area-3 actors' runtime match at 609,
+so actor coverage and the background still need separate attribution. The
+source wrapper's update-1027 screenshot is a pre-dispatch boundary: it changes
+the room index but leaves the prior map resident. It must not be compared as
+the initialized next area against PAL host frame 3930.
+
+The observed area-3 script is now confirmed input-invariant for neutral, RIGHT
+and PCE II. Alternate starts/off-route behavior still needs a gameplay save;
+the live VCE transfer and the pre-update-609 runtime actor comparison remain
+open. Continue STG1A before following the PCE disc order to STG2A.

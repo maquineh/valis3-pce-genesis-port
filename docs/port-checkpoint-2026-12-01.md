@@ -1700,3 +1700,23 @@ Próxima ação: capturar a paleta VCE ao vivo e resolver os limites de controle
 e spawn da área 3 com evidência PCE. Depois revisar a transição pelas quatro
 áreas de STG1A e seguir a ordem das fases do disco PCE. Preserve
 `dist/valis3_mcd.json`, que contém uma edição local do usuário.
+
+## Retomada — gate da área 3 — 4 de dezembro de 2026
+
+O `$42D8` foi executado por 1.100 updates a partir do save estático STG1A,
+com input neutro, RIGHT mantido e PCE II no update 1. Os três rastros mantêm
+`$21` bit 2 e são idênticos em quadros, VRAM/CRAM, coordenadas, atores e
+contadores. O jogador não se move nessa rota observada. O update 1027 muda o
+índice de sala, mas o probe não executa o dispatcher/leitura de CD que prepara
+a próxima área.
+
+O CRAM segue byte-idêntico ao save estático, portanto a transferência VCE de
+gameplay permanece sem evidência. O replay visual de update 608 contra PAL
+frame 3519 dá 98,4024%; update 384 contra frame 3333 dá 55,6131% e ainda inclui
+diferenças de atores anteriores à convergência observada no update 609.
+Consulte `docs/stage-status.md` e `build/stg1a-review-20261204/`.
+
+O caminho `H:\\mednafen-1.32.1-win64\\mcs` não tem save STG1A de gameplay;
+aguarda-se outro arquivo/caminho para verificar spawn alternativo e cores VCE
+em gameplay real. Até lá, conservar o auto-script observado e não avançar a
+STG2A antes de fechar os itens de STG1A.
