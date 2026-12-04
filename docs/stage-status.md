@@ -18,8 +18,9 @@ separate when reading this status:
   a 1,028-row table. Its late animation assets stay within the 64-color CRAM;
   Type 19 frames 50/51 and Type 20 frame 52 are preloaded into room-2 map-free
   VDP ranges, while later frames stream through tile IDs 1109–1520. The PAL
-  capture matches the actors from update 609 onward; update 608 still shows a
-  one-frame mixed-color map/palette transition. Area 4 loads its 53×30 streamed
+  capture matches the actors from update 609 onward. The double-buffer build
+  switches the room-2 map and palette at update 608; the remaining runtime pixel
+  residual still needs attribution. Area 4 loads its 53×30 streamed
   map and uses source-measured floor, movement, wall and camera limits. PAL
   H40/V30 targets 320×240 (40×30 cells); the static PCE crop begins at BAT row 7. The atlas has 644
   room/HUD tile variants, 192 player tiles and one blank tile: 837 of 2,048 VDP slots.
@@ -1874,8 +1875,8 @@ reached area 4 and then STG2A at frame 4150.
 |---:|---|---:|---|
 | 384 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0384.png) | [3333](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3333.png) | HUD is present; early Type 20 uses bank 437–444 without changing the room map. Stored PCE palette 5 maps exactly to room palette line 3; compare emulator RGB output after color-curve normalization. |
 | 512 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0512.png) | [3440](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3440.png) | Type 19/20 geometry is visible; no Plane A pattern corruption. The software comparator does not render this event replay. |
-| 608 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0608.png) | [3519](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3519.png) | One mixed-color transition frame remains at the map/palette switch. |
-| 609–611 | [PCE 609](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0609.png), [610](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0610.png), [611](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0611.png) | [3520](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3520.png), [3521](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3521.png), [3522](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3522.png) | Palette and map are stable; actor frames and positions advance with the source replay. |
+| 608 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0608.png) | [3519](../build/stg1a-room2-doublebuffer-route/frame_3519.png) | Current double-buffer capture; the remaining 638-pixel transition residual is not yet attributed. |
+| 609–611 | [PCE 609](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0609.png), [610](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0610.png), [611](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0611.png) | [3520](../build/stg1a-room2-doublebuffer-route/frame_3520.png), [3521](../build/stg1a-room2-doublebuffer-route/frame_3521.png), [3522](../build/stg1a-room2-doublebuffer-route/frame_3522.png) | Current route; output-frame cadence is calibrated 6:5, so image pairs do not always share the same script tick. |
 | 696 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0696.png) | [3596](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3596.png) | Later Type 19 frame is visible. |
 | 796 | [PCE](../build/stg1a-room2-replay-20261204/pce-late-updates/frame_0796.png) | [3680](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3680.png) | Scripted actor remains visible at the recorded source position. |
 | 1020 | [PCE](../build/stg1a-room2-replay-20261204/pce-late-updates/frame_1020.png) | [3867](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3867.png) | Near the end of the script; area 4 follows at frame 3930. |
@@ -1941,7 +1942,7 @@ frame 3519 records tick 608/map 6; frame 3520 records tick 610/map 6. The
 frame-3519 capture aligns with PCE source update 608. Comparing the 256×224
 PCE overlap after masking the top HUD and source SAT rectangles, and fitting
 the PCE-to-GPGX color curve per source color, gives 39,298 matching of 39,936
-background pixels (98.402%). This comparison is reproducible with
+eligible pixels (98.402%). This comparison is reproducible with
 [`compare_stg1a_runtime_capture.py`](../tools/compare_stg1a_runtime_capture.py);
 it maps each PCE RGB color to the most common same-coordinate Mega Drive RGB,
 masks the top 45 rows and source SAT rectangles, and does not read indexed
@@ -1951,15 +1952,20 @@ An independent render of packaged map 6, tiles, and palette matches the PCE
 background pixel-for-pixel at source updates 608–611: all 39,936 eligible
 pixels match after the same HUD/SAT mask. This checks the extracted map and
 tile conversion; the [frame comparison](../build/stg1a-room2-replay-20261204/pce-vs-software-map-update608.png)
-shows the source, software render, and empty difference mask. Runtime captures
-remain a separate check: source update 610
-versus host frame 3520 (tick 610/map 6) gives 38,848/39,936 matches (97.276%);
-source update 611 versus host frame 3521 (tick 611/map 6) gives 39,315/39,936
-(98.445%). The 638-pixel result at the map/palette transition and the changing
-runtime scores still need attribution to sprite coverage, palette state, or
-frame timing before treating them as a background-art defect. Comparison
-images and JSON reports are under
-`build/stg1a-room2-replay-20261204/comparisons/`.
+shows the source, software render, and empty difference mask.
+
+The current page-flip route compares PCE updates 608–611 with PAL frames
+3519–3522 at 98.4024%, 98.5877%, 99.1286%, and 99.1236%, respectively. The
+comparison uses the 256×224 overlap, masks the top 45 HUD rows and source SAT
+rectangles, and normalizes each source RGB to the most common same-position
+Mega Drive RGB. It does not mask target actors, compare indexed CRAM, or isolate
+background pixels, so the remaining 638 transition pixels and about 350 stable
+pixels still need attribution. Earlier 97.276%/98.445% values used an obsolete
+PAL capture route and are not measurements of this page-flip build. The current
+pair panels and JSON reports are under
+`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; the raw PAL frames
+are in `build/stg1a-room2-doublebuffer-route/` and PCE frames in
+`build/stg1a-room2-replay-20261204/pce-edge-updates/`.
 
 The PCE source background was separately checked at the full 320×240 H40
 width using VRAM snapshots at all 23 room-2 map updates. Source BAT columns
@@ -1976,8 +1982,8 @@ useful room art and HUD when its Valis palette is read from CDRAM, but its SAT
 is empty. Saves under `H:\mednafen-1.32.1-win64\mcs` are later phases, not a
 live STG1A gameplay state.
 
-Next: identify the runtime-only differences using actor and palette state,
-then close the STG1A control-gate, alternate-spawn, and live PCE palette checks.
+Next: attribute the remaining runtime pixel differences using actor and live
+palette state, then close the STG1A control-gate and alternate-spawn checks.
 Keep the source-faithful script until gameplay evidence shows a control
 interval. Finish STG1A before proceeding to later PCE disc phases.
 
@@ -2066,7 +2072,7 @@ traces are under `build/stg1a-review-20261204/area3-neutral/`,
 `area3-right/`, `area3-pceii/` and `area3-entry/`.
 
 The PCE frame-608 capture versus PAL host frame 3519 reproduces 39,298/39,936
-matching background pixels (98.4024%) after the HUD and source SAT masks. The
+matching eligible pixels (98.4024%) after the HUD and source SAT masks. The
 same runtime comparison at source update 384 versus host frame 3333 is only
 55.6131%; source update 384 precedes the area-3 actors' runtime match at 609,
 so actor coverage and the background still need separate attribution. The
@@ -2330,12 +2336,20 @@ the hardware CRAM values.
 
 | PCE update | PAL host frame | Matching pixels | Match |
 |---:|---:|---:|---:|
-| 607 | 3518 | 39,665 / 39,936 | 99.32% |
-| 608, palette/map transition | 3519 | 38,885 / 39,936 | 97.37% |
-| 610 | 3520 | 38,446 / 39,936 | 96.27% |
-| 611 | 3521 | 38,902 / 39,936 | 97.41% |
+| 608, palette/map transition | 3519 | 39,298 / 39,936 | 98.4024% |
+| 609 | 3520 | 39,372 / 39,936 | 98.5877% |
+| 610 | 3521 | 39,588 / 39,936 | 99.1286% |
+| 611 | 3522 | 39,586 / 39,936 | 99.1236% |
 
-One mixed-color frame remains at update 608 during the map and palette swap.
+The earlier mixed-color diagnosis came from the in-place map/palette update and
+is superseded by the double-buffer capture. End-of-frame VDP snapshots show
+Plane A/B at `$E000` with the old palette at frame 3518, then Plane A/B at
+`$C000` and one unchanged CRAM hash at frames 3519–3521 (32 distinct words, 42
+nonzero entries). This rules out a half-switched end-of-frame state in those
+samples, but not a mid-frame effect. The visual residual is 638 pixels on the
+transition pair and about 350 on the next two steady pairs; its actor/palette
+cause remains open. These measurements are from the latest double-buffer build
+and are documented in the page-flip section above.
 For the following area entry, the room-2 source replay changes its room index
 to 3 at update 1027 but still renders the room-2 BAT because that probe does
 not run the next room initializer. That frame is not a valid area-4 comparison.
@@ -2345,9 +2359,9 @@ panels and JSON reports are kept under
 build/stg1a-vram-layout-20261204/comparisons/.
 
 This validates the scripted area-3 buffers and entry into area 4. It does not
-provide a native PCE gameplay save or a live VCE/CRAM capture. The area-3
-player-control gate, off-route actor states, the single palette transition
-frame, and full area-4 frame coverage remain open.
+provide a live VCE/CRAM capture. The area-3 player-control gate, off-route actor
+states, attribution of the room-2 transition residual, and full area-4 frame
+coverage remain open.
 
 ### PAL display and palette audit — 4 Dec 2026
 
@@ -2446,8 +2460,9 @@ O relatório está em
 [`handoff.json`](../build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json).
 Isso valida a transição funcional, não uma comparação visual quadro a quadro
 da saída. O gate de deslocamento fica caracterizado apenas para a rota medida
-da área 3; continuam abertas outras entradas/ramificações e o quadro misto de
-paleta. A revisão final da STG2A espera o fechamento do STG1A.
+da área 3; continuam abertas outras entradas/ramificações e a atribuição do
+resíduo visual na transição da sala 2. A revisão final da STG2A espera o
+fechamento do STG1A.
 
 O diretório Mednafen informado pelo usuário, `H:\mednafen-1.32.1-win64\mcs`,
 contém slots `.mc0`–`.mc5` e `.mc9`, mas os tags residentes são STG2A, STG2C,
@@ -2491,8 +2506,8 @@ em [`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-202
 e [`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/report.json).
 
 Próximo: cobrir outros spawns/estados do Type 2, registrar uma captura de
-gameplay das cores VCE/CRAM, resolver o quadro misto de paleta e investigar
-entradas alternativas da área 3.
+gameplay das cores VCE/CRAM, atribuir o resíduo visual da transição da sala 2 e
+investigar entradas alternativas da área 3.
 STG2A só entra em revisão final depois de fechar as quatro áreas de STG1A.
 
 ### Área 4: ações PCE II e RUN+DOWN em captura PAL — 4 de dezembro de 2026

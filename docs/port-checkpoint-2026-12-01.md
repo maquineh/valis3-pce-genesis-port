@@ -2157,3 +2157,52 @@ Próximo: fechar outros spawns/estados Type 2, quadro misto de paleta e entradas
 alternativas da área 3; capturar VCE PCE quando houver gameplay STG1A confiável.
 Ao iniciar a revisão de STG2A após fechar STG1A, mudar sua saída atual H32
 256×224 para H40 320×240 e validar tiles, mapas e orçamento CRAM nessa janela.
+
+## Retomada — page flip da sala 2 e resíduo visual — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `0fd31b7`. Preserve a edição
+local em `dist/valis3_mcd.json` e os materiais preexistentes não rastreados em
+`build/`, `dist/`, `.agents/` e demais pastas. O build double buffer atual e as
+capturas PCE/PAL seguem em `build/`; não os inclua nos commits de documentação.
+
+Retomei os quadros do ISO atual que troca a BAT da sala 2 por page flip. Os
+pares PCE 608–611 / PAL 3519–3522 dão, respectivamente, 39.298/39.936
+(98,4024%), 39.372/39.936 (98,5877%), 39.588/39.936 (99,1286%) e
+39.586/39.936 (99,1236%). Os pares comparam o recorte comum 256×224; a imagem
+PAL é 320×240. O comparador mascara as 45 linhas superiores do HUD e retângulos
+SAT do PCE, normaliza cada RGB PCE pelo RGB Mega Drive mais frequente na mesma
+posição e **não** mascara atores do Mega CD nem compara índices CRAM. Portanto,
+os 638 pixels divergentes no quadro de transição e cerca de 350 nos quadros
+seguintes ainda podem vir de ator, posição de quadro ou paleta; não são uma
+medida isolada do fundo.
+
+O alinhamento dos pares usa a cadência de saída 6:5. O contador PAL passa do
+tick 608 no frame 3519 ao tick 610 no frame 3520; assim, os pares sequenciais
+não têm necessariamente o mesmo número de update interno, e a fase temporal
+continua sendo uma hipótese para parte do resíduo.
+
+O render independente dos assets empacotados (mapa 6, tiles e paleta) continua
+pixel-exato nos 39.936 pixels elegíveis dos updates 608–611. A auditoria VDP de
+fim de quadro registra `$E000`/CRAM antiga no PAL 3518 e `$C000`/mesma CRAM nos
+quadros 3519–3521 (32 palavras distintas, 42 entradas não zero). Isso elimina
+o estado parcialmente trocado no fim dos quadros amostrados, mas não testa
+efeitos no meio da varredura. O dump VCE do replay PCE permanece estático e não
+comprova a paleta de gameplay. Os relatórios atuais ficam em
+`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; os quadros PAL em
+`build/stg1a-room2-doublebuffer-route/` e as fontes PCE em
+`build/stg1a-room2-replay-20261204/pce-edge-updates/`. Os resultados antigos de
+97,276% e 98,445% usaram uma rota PAL obsoleta; não os usar para avaliar este
+build. O status correspondente foi atualizado em `docs/stage-status.md`.
+
+A edição rastreada preexistente em `dist/valis3_mcd.json` e os muitos arquivos
+locais não rastreados permanecem intocados. Neste checkpoint, só os dois
+documentos de progresso devem entrar no commit.
+
+Próximo: separar o resíduo de 350 pixels nas capturas estáveis, comparando
+regiões com atores mascarados e posições/poses do SAT alvo contra a referência
+PCE; em seguida cobrir os outros spawns Type 2 e os inícios/controles
+alternativos da área 3. Continuam abertos a captura de gameplay VCE/CRAM e a
+comparação quadro a quadro da saída da área 4. Fechar STG1A antes de revisar
+STG2A; seguir a ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+STG4C e STG5A. Quando STG2A entrar em revisão, atualizar H32 256×224 para H40
+320×240 e revalidar mapas, tiles e orçamento das 64 cores.
