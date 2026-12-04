@@ -2409,6 +2409,10 @@ O replay PCE que registra slots e inputs está em
 Esses quadros vêm do save estático e de entrada sintética, não de uma gravação
 Mednafen de gameplay. A comparação confirma o fundo e duas amostras do Type 2,
 mas a área 4 ainda precisa de cobertura completa, conferência do alinhamento
-horizontal dos atores e validação da paleta/64 entradas CRAM. O gate de controle
-da área 3, o quadro misto de transição e a rota de saída da STG1A também seguem
-abertos; a STG2A permanece depois da conclusão dessas verificações.
+horizontal dos atores e validação da paleta/64 entradas CRAM. No ISO com HScroll
+corrigido, o teste de rota nova e com upgrades passou pela saída da área 4,
+handoff para STG2A e Continue frio. O relatório está em
+[`handoff.json`](../build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json).
+Isso valida a transição funcional, não uma comparação visual quadro a quadro
+da saída. O gate de controle da área 3 e o quadro misto de paleta continuam
+abertos; a revisão final da STG2A espera o fechamento do STG1A.

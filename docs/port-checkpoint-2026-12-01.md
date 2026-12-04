@@ -1917,10 +1917,17 @@ As ferramentas PCE `probe_stg1a_outer_loop.py` e `probe_stg1a_actor_pool.py`
 aceitam `--hold-events update:mask,...` para reproduzir uma sequência de input
 e guardar sprites/atores na mesma cadência da comparação.
 
+No ISO com HScroll corrigido, `tools/test_stage1a_pal_handoff.py` passou nas
+rotas nova e com upgrades, saída da área 4 para STG2A, gravação do checkpoint e
+Continue frio. Relatório:
+`build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json`.
+Uma primeira chamada usou por engano um `carried-save` incompatível com o
+fixture de upgrades e parou na validação de entrada; a repetição com
+`camera-fix-combat-upgraded-20261204/standing-save/scd_E.brm` passou.
+
 Ainda não fechar STG1A. Próximo trabalho: conferir e reduzir o deslocamento de
 2 px do Type 2 ao longo do encontro, comparar mais quadros/estados da área 4,
-confirmar scroll vertical, cores e a saída da fase no ISO final. Reexecutar
-`tools/test_stage1a_pal_handoff.py` no ISO desta correção antes de fechar a
-rota; o handoff aprovado no checkpoint anterior usava o build anterior ao
-ajuste de HScroll. Depois fechar o gate de controle da área 3 e o quadro misto
-da transição. Só então continuar as fases seguintes na ordem do PCE.
+confirmar scroll vertical e cores, e comparar visualmente a saída de fase. O
+teste funcional de saída/handoff está aprovado no ISO atual. Depois fechar o
+gate de controle da área 3 e o quadro misto da transição. Só então continuar
+as fases seguintes na ordem do PCE.
