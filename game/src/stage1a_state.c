@@ -584,6 +584,7 @@ static void stage1a_draw_event_sprites(u8 room, u8 *next_slot)
 }
 
 enum { STG1A_WAVE_LOWER_ASSET = 0, STG1A_WAVE_UPPER_ASSET = 1 };
+enum { STAGE1A_ROOM3_PCE_VDC_SCROLL_Y = 56 };
 
 static void stage1a_draw_action_piece(const Stage1AActionAsset *asset, s16 left,
                                        s16 top, u8 flip, u8 *next_slot)
@@ -1255,7 +1256,8 @@ void main(void)
                                     &sprite_end);
       } else {
         draw_actor(0, STAGE1A_STATE_TILE_COUNT + pose * 48,
-                   (s16)x - (s16)camera - (flip ? 40 : 8), (s16)y - 32,
+                   (s16)x - (s16)camera - (flip ? 40 : 8),
+                   (s16)y - (room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32),
                    64, 48, 3, flip, 1, 3);
         sprite_end = 4;
       }
