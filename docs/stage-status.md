@@ -28,9 +28,9 @@ separate when reading this status:
   map tiles at 837–948 and 160 sprite tiles at 949–1108. Area 4 loads 140
   action tiles at 1055–1194 and 164 Type 2 tiles at 1280–1443. The enemy uses
   two or three overlaid 32×24/32×32 sprites per frame. These are
-  area-specific VRAM allocations that reuse tile IDs; the highest index
-  currently documented is 1,796 of the
-  VDP's 2,048 patterns. The earlier separate 398-tile area-3 event extraction
+  area-specific VRAM allocations that reuse tile IDs. Area 2 reaches tile
+  ID 1,796 and overlaps live VDP tables, as detailed below. The earlier
+  separate 398-tile area-3 event extraction
   remains an offline analysis asset; the current actor replay uses its own
   runtime assets.
   Background/HUD use palette lines 0–2; Valis and selected sprites use line 3,
@@ -2192,6 +2192,65 @@ gameplay frame or VCE palette has been captured. The next gate is to identify
 the input/state transition from the natural System Card return into the stage
 loader; until then, continue the four-area source-frame comparisons and keep
 STG2A behind STG1A review.
+
+### Area 3 archived frame comparison — 4 Dec 2026
+
+The 55.6131% result at source update 384 applies to the archived
+`hud-pal-room2-corrected-capture` build. A recheck uses the same 256×224
+source crop, masks rows 0–44 and the source SAT rectangles, and maps each
+source RGB to its most frequent same-position target RGB. The target PNGs
+are 320×240. Build names below identify the capture folders under
+`build/stg1a-checkout-pal-20261204/` (HUD capture),
+`build/stg1a-room2-doublebuffer-route/` (doublebuffer capture), and
+`build/stg1a-room2-replay-20261204/` (other captures).
+
+| PAL capture | Update 384, host 3333 | Update 608, host 3519 |
+|---|---:|---:|
+| `hud-pal-room2-corrected-capture` | 24,274 / 43,648 (55.61%) | — |
+| `pal-early-type20-full-route-capture` | 43,648 / 43,648 (100%) | 38,335 / 39,936 (95.99%) |
+| `pal-all-late-preloaded-capture` | 43,648 / 43,648 (100%) | 38,329 / 39,936 (95.98%) |
+| `pal-romdma-route-capture` | 30,266 / 43,648 (69.34%) | 31,380 / 39,936 (78.58%) |
+| `stg1a-room2-doublebuffer-route` | — | 39,298 / 39,936 (98.40%) |
+
+Fitting the RGB mapping on either of the two 100% captures and applying it
+to the other still matches all 43,648 pixels at update 384. The same
+cross-check at update 608 gives 34,398 and 34,392 matches, respectively.
+This measures the visible image under the source mask. Target sprite pixels
+outside that mask can affect the result. The RGB mapping can merge source
+colors and is not a measurement of VCE or CRAM contents. The eight PAL PNGs
+show 32–44 distinct RGB values each. An audit of the 64 CRAM entries and
+their palette lines requires serialized VDP state for the selected build.
+
+### Area 2 VDP layout audit — 4 Dec 2026
+
+The archived Genesis Plus GX 1.7.6 states `core_state_2597.bin` through
+`core_state_2599.bin` in
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-pc-diag-20261204/`
+have VDP registers `$01=$7C`, `$0C=$81`, and `$10=$01`. These confirm the
+320×240 PAL layout with 64×32 planes. All three states have the same 64 CRAM
+words with 47 distinct values and 59 nonzero entries.
+
+The area-2 loader in `game/src/stage1a_state.c` uploads 960 event patterns
+starting at tile 837 (`$68A0–$E09F`), then fills the two plane maps. It also
+writes the horizontal scroll words and updates the SAT during play. The
+following overlaps use the table addresses read from the archived states
+and the default layout restored by the room loader. These are static
+allocation findings. The archived states do not capture the affected
+area-2 animation frames.
+
+| Table | Overlap in VRAM | Bytes | Type 16 frame IDs whose descriptor intersects it |
+|---|---|---:|---|
+| SAT, 80 entries | `$B800–$BA7F` | 640 | 119 |
+| HScroll, two plane words | `$BC00–$BC03` | 4 | 119 |
+| Plane A, 64×32 | `$C000–$CFFF` | 4,096 | 114, 112, 116, 117 |
+| Plane B, 64×32 | `$E000–$E09F` | 160 | 118 |
+
+Use `tools/check_vdp_vram_layout.py` to check simultaneously live tile and
+table ranges. The measured allocation can be reproduced with:
+
+```powershell
+py -3 tools/check_vdp_vram_layout.py --tiles base:0:837 --tiles event:837:960 --table SAT:0xB800:640 --table HScroll:0xBC00:4 --table PlaneA:0xC000:4096 --table PlaneB:0xE000:4096
+```
 
 ### Session handoff — 4 Dec 2026
 

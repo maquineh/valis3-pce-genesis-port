@@ -47,6 +47,10 @@ boundary stays an open stage-mapping item.
 - VDP DMA moves tile, map, and palette data without making the 68000 copy each
   word itself. Use it for scene loads and bounded VBlank updates; keep larger
   decompression and map construction outside the visible frame.
+- Tile IDs and VDP tables share the same byte address space. Check the tile
+  ranges against active plane maps, the sprite table, and the horizontal
+  scroll table with [the VRAM layout checker](../tools/check_vdp_vram_layout.py).
+  Supply separate layouts for groups that occupy VRAM at different times.
 
 ## Palette and tile conversion
 
