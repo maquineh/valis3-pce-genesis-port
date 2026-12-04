@@ -1,0 +1,219 @@
+{
+  "source_trace": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\full-frames\\room2\\trace.json",
+  "source_state": "H:\\projetos\\valis3-pce-genesis-port\\states\\Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1",
+  "source_vdc_scroll": [
+    0,
+    56
+  ],
+  "map_dimensions_cells": [
+    40,
+    32
+  ],
+  "map_encoding": "row-major, big-endian Mega Drive plane entries",
+  "first_source_updates": [
+    1,
+    32,
+    64,
+    96,
+    384,
+    512,
+    608,
+    640,
+    672,
+    704,
+    878,
+    889,
+    899,
+    910,
+    921,
+    931,
+    942,
+    953,
+    963,
+    974,
+    985,
+    995,
+    1006
+  ],
+  "map_count": 23,
+  "map_bytes": 58880,
+  "new_tile_base": 837,
+  "new_tile_count": 112,
+  "new_tile_bytes": 3584,
+  "max_tile_index": 948,
+  "quantized_pixels_total_over_unique_maps": 0,
+  "source_palette": "CDRAM+$A264; room2 palette through update 512, then a four-line 64-color script palette from update 608",
+  "palette_switch_update": 608,
+  "palette_switch_map_index": 6,
+  "script_palette_search_nodes": 43,
+  "script_palette_lines": [
+    12,
+    12,
+    12,
+    11
+  ],
+  "states": [
+    {
+      "map_index": 0,
+      "first_source_update": 1,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 1,
+      "first_source_update": 32,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 2,
+      "first_source_update": 64,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 3,
+      "first_source_update": 96,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 4,
+      "first_source_update": 384,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 5,
+      "first_source_update": 512,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "room2"
+    },
+    {
+      "map_index": 6,
+      "first_source_update": 608,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 7,
+      "first_source_update": 640,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 8,
+      "first_source_update": 672,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 9,
+      "first_source_update": 704,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 10,
+      "first_source_update": 878,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 11,
+      "first_source_update": 889,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 12,
+      "first_source_update": 899,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 13,
+      "first_source_update": 910,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 14,
+      "first_source_update": 921,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 15,
+      "first_source_update": 931,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 16,
+      "first_source_update": 942,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 17,
+      "first_source_update": 953,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 18,
+      "first_source_update": 963,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 19,
+      "first_source_update": 974,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 20,
+      "first_source_update": 985,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 21,
+      "first_source_update": 995,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    },
+    {
+      "map_index": 22,
+      "first_source_update": 1006,
+      "quantized_pixels_in_40x32_capture": 0,
+      "palette_color_distance": 0,
+      "palette": "script-4-line"
+    }
+  ],
+  "scope": "BG BAT/VRAM only; the 68000 keeps the source actor and event sprites separate"
+}

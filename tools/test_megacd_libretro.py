@@ -125,6 +125,8 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
                         help='separate persistent save directory, reusable across runs')
     parser.add_argument('--no-audio-file', action='store_true',
                         help='count audio without writing a WAV file')
+    parser.add_argument('--expect-video', choices=('pal', 'ntsc'),
+                        help='fail if the core runs at a different video rate')
     args = parser.parse_args()
     for name in ('core', 'cue'):
         path = getattr(args, name).resolve()
@@ -281,6 +283,11 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
         core.retro_get_system_av_info(ct.byref(av))
         print('Disc loaded; %.3f fps, %.0f Hz; selection %s' %
               (av.timing.fps, av.timing.sample_rate, args.selection), flush=True)
+        if args.expect_video:
+            expected = 50 if args.expect_video == 'pal' else 60
+            if abs(av.timing.fps - expected) > 0.5:
+                raise RuntimeError('expected %s, core reports %.3f fps' %
+                                   (args.expect_video.upper(), av.timing.fps))
         if not args.no_audio_file:
             state['audio'] = wave.open(str(args.output / 'audio.wav'), 'wb')
             state['audio'].setnchannels(2)

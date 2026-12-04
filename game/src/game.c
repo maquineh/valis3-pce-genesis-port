@@ -10,6 +10,8 @@
 #include <system.h>
 #include <types.h>
 
+#include "scene_save.h"
+
 extern u8 next_module;
 extern u8 res_title_tiles[];
 extern u8 res_title_pal[];
@@ -267,12 +269,18 @@ void main(void)
     {
       u16 target = selection ? saved_scene : scene_modules[scene_index];
       if (!target) continue; /* NO SAVE is displayed until a valid save exists. */
-      if (!selection && !save_error && !scene_command(CMD_WRITE_SCENE, target))
-      {
-        /* Do not hide a failed save; a second confirmation starts without it. */
-        draw_ui_text(UI_TEXT_X, 22, "SAVE ERR");
-        save_error = 1;
-        continue;
+      if (selection) {
+        engine_restore_campaign();
+        if (!campaign_items.hp && campaign_items.lives) campaign_lose_life();
+        if (!campaign_items.lives) campaign_items_reset();
+      } else {
+        campaign_items_reset();
+        if (!save_error && !engine_write_checkpoint(CMD_WRITE_SCENE, target, 0, 0)) {
+          /* Do not hide a failed save; a second confirmation starts without it. */
+          draw_ui_text(UI_TEXT_X, 22, "SAVE ERR");
+          save_error = 1;
+          continue;
+        }
       }
       *ga_reg_comcmd4 = selection ? SCENE_RESUME_MARKER : 0;
       engine_stop_cdda();

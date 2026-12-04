@@ -36,11 +36,18 @@ def save_records(data):
     for i in range(len(data) - 13):
         if data[i:i + 3] != b'V3S':
             continue
-        if data[i + 3] == 1 and data[i + 5] == (data[i + 4] ^ 0xa5):
+        version = data[i + 3]
+        if version == 1 and data[i + 5] == (data[i + 4] ^ 0xa5):
             result.append((i, 1))
-        elif data[i + 3] == 2 and crc16_ccitt(data[i:i + 12]) == int.from_bytes(data[i + 12:i + 14], 'big'):
-            result.append((i, 2))
+        elif version in (2, 3):
+            end = i + checkpoint_crc_offset(version)
+            if end + 2 <= len(data) and crc16_ccitt(data[i:end]) == int.from_bytes(data[end:end + 2], 'big'):
+                result.append((i, version))
     return result
+
+
+def checkpoint_crc_offset(version):
+    return {1: 5, 2: 12, 3: 62}[version]
 
 
 def check(condition, label):
@@ -111,7 +118,7 @@ def main():
                         default=Path(__file__).resolve().parents[1] / 'game/res/gfx/title_reference.png',
                         help='quantized RGB title reference for logo and copyright checks')
     parser.add_argument('--legacy-cue', type=Path,
-                        help='optional previous v1-save ISO for an actual migration test')
+                        help='optional previous v1- or v2-save disc for an actual migration test')
     args = parser.parse_args()
     for name in ('core', 'system', 'cue', 'output'):
         setattr(args, name, getattr(args, name).resolve())
@@ -164,7 +171,7 @@ def main():
     check(image(rewritten / 'frame_2600.png') != image(second / 'frame_2600.png'),
           'CONTINUE leaves the previously restored scene')
     rewritten_bram = (save / 'scd_U.brm').read_bytes()
-    check(any(version == 2 and rewritten_bram[o + 4] == 2 and
+    check(any(version == 3 and rewritten_bram[o + 4] == 2 and
               not rewritten_bram[o + 5] & 1
               for o, version in save_records(rewritten_bram)),
           'CONTINUE follows the updated CITY selection')
@@ -174,9 +181,9 @@ def main():
     data = bytearray(bram.read_bytes())
     records = save_records(data)
     check(1 <= len(records) <= 2, 'one or two valid project save payloads were found')
-    check(any(version == 2 for _, version in records), 'new saves use the position-aware format')
+    check(any(version == 3 for _, version in records), 'new saves use the inventory-aware format')
     positioned = [(o, v) for o, v in records
-                  if v == 2 and data[o + 5] & 1]
+                  if v >= 2 and data[o + 5] & 1]
     check(bool(positioned), 'BRAM has a CRC-valid scene position checkpoint')
     if positioned:
         newest = positioned[0]
@@ -191,7 +198,7 @@ def main():
               int.from_bytes(data[offset + 6:offset + 8], 'big') == 32 and
               int.from_bytes(data[offset + 8:offset + 10], 'big') == 128,
               'CONTINUE checkpoint stores Stage 2B spawn and position')
-    current = [offset for offset, version in records if version == 2]
+    current = [offset for offset, version in records if version == 3]
     if len(current) == 2:
         # Sequence numbers wrap modulo 65536. Here the records result from a
         # few consecutive writes, so their signed modular difference decides
@@ -204,7 +211,7 @@ def main():
         check(data[older + 4] != data[newer + 4],
               'fallback fixture contains two different saved scenes')
         fallback_data = bytearray(data)
-        fallback_data[newer + 12] ^= 1
+        fallback_data[newer + checkpoint_crc_offset(3)] ^= 1
         fallback = args.output / 'fallback-save'
         fallback.mkdir()
         (fallback / 'scd_U.brm').write_bytes(fallback_data)
@@ -220,7 +227,7 @@ def main():
     # Both slots must be corrupt to exercise the no-valid-save path. Mutate
     # only checksums, leaving filesystem metadata and record bodies intact.
     for offset, version in records:
-        data[offset + (5 if version == 1 else 12)] ^= 1
+        data[offset + checkpoint_crc_offset(version)] ^= 1
     corrupted_bytes = bytes(data)
     corrupt = args.output / 'corrupt-save'
     corrupt.mkdir()
@@ -284,7 +291,7 @@ def main():
         check(len(set(results)) == len(reference_names), 'all eleven scene selectors show distinct scenes')
 
     if args.legacy_cue:
-        # Produce v1 with the previous program itself instead of fabricating
+        # Produce the legacy file with the previous program instead of fabricating
         # BIOS directory entries. Then reboot into the new disc and save a
         # real checkpoint, checking that migration uses the other slot.
         old_cue = args.legacy_cue.resolve()
@@ -295,8 +302,8 @@ def main():
                  ['600:start:4', '2250:start:4'], [2450], 2500, cue=old_cue)
         legacy_bram = legacy_save / 'scd_U.brm'
         before = legacy_bram.read_bytes()
-        old_records = [(o, v) for o, v in save_records(before) if v == 1]
-        check(len(old_records) == 1, 'previous ISO created one valid legacy v1 record')
+        old_records = [(o, v) for o, v in save_records(before) if v in (1, 2)]
+        check(len(old_records) == 1, 'previous disc created one valid legacy record')
         original_offset = old_records[0][0]
         legacy_scene = before[original_offset + 4]
         legacy = run_case(args, 'legacy-migrate', legacy_save,
@@ -309,9 +316,9 @@ def main():
         check(after[original_offset:original_offset + 64] ==
               before[original_offset:original_offset + 64],
               'legacy record was preserved byte-for-byte during migration')
-        check(any(v == 2 and after[o + 4] == legacy_scene and after[o + 5] & 1
+        check(any(v == 3 and after[o + 4] == legacy_scene and after[o + 5] & 1
                   for o, v in new_records),
-              'exiting legacy scene created a valid position-aware record in another slot')
+              'exiting legacy scene created a valid inventory-aware record in another slot')
     print('All menu integration checks passed; evidence:', args.output)
 
 

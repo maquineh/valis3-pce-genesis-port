@@ -8,6 +8,7 @@
 #include "scene_save.h"
 #include "resource.h"
 #include "engine.h"
+#include "stage_pickups.h"
 #include <main/bios.h>
 #include <main/io.def.h>
 #include <main/memmap.h>
@@ -32,7 +33,7 @@ extern u8 stage2_boss_pal[];
 #define SOLID_TILE (FIRE_TILE + 4)
 #define HEALTH_CELL (0x8000 | (2 << 13) | SOLID_TILE)
 #define BOSS_HP_MAX 16
-#define PLAYER_HP 3
+#define PLAYER_HEARTS 3
 #define BOSS_VOICE_TICKS 1022
 #define SCENE_ID FILE_STAGE2_BOSS_MMD
 
@@ -40,6 +41,7 @@ static StagePhysics stage_player;
 static s16 boss_x, boss_feet, boss_bob;
 static u8 boss_hp, boss_flash, boss_tick, boss_shoot, boss_clear, boss_clear_timer;
 static u8 player_hp, invulnerable, hurt, attack, attack_cd, facing, walk_tick, jumped;
+static u8 attack_magic;
 static u16 intro_tick;
 static u8 displayed_player_hp, displayed_boss_hp;
 static u16 hud[64];
@@ -70,7 +72,8 @@ static void reset_boss(void)
 static void reset_player(void)
 {
   stage_player = (StagePhysics){48, 160, 0, 0};
-  player_hp = PLAYER_HP;
+  player_hp = campaign_items.hp;
+  attack_magic = 0;
   invulnerable = 60;
   hurt = attack = attack_cd = 0;
   facing = 1;
@@ -82,8 +85,8 @@ static void draw_hud(void)
 {
   if (displayed_player_hp == player_hp && displayed_boss_hp == boss_hp) return;
   for (u8 i=0;i<64;++i) hud[i]=HEALTH_CELL+1;
-  for (u8 i=0;i<PLAYER_HP;++i)
-    if (i < player_hp) hud[i]=HEALTH_CELL;
+  for (u8 i=0;i<PLAYER_HEARTS;++i)
+    if (i * 8 < player_hp) hud[i]=HEALTH_CELL;
   for (u8 i=0;i<BOSS_HP_MAX;++i)
     if (i < boss_hp) hud[16+i]=HEALTH_CELL;
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW), (const u8 *)hud, 64);
@@ -94,7 +97,7 @@ static void draw_hud(void)
 static void hit_player(void)
 {
   if (invulnerable || !player_hp) return;
-  --player_hp;
+  player_hp = player_hp > 8 ? player_hp - 8 : 0;
   invulnerable = 60;
   hurt = 18;
   engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
@@ -131,9 +134,13 @@ static void player_step(void)
     }
     if ((hit & PAD_B) && stage_player.grounded && jumped != 2) jumped = 1;
     if ((hit & (PAD_A|PAD_C)) && !attack_cd && !attack && !stage_player.slide_timer) {
-      attack = 12;
-      attack_cd = 18;
-      engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+      u8 spell = stage_spell_input();
+      attack_magic = spell ? stage_items_cast(stage_player.x + 8, stage_player.y) : 0;
+      if (!spell || attack_magic) {
+        attack = 12;
+        attack_cd = campaign_items.speed ? 12 : 18;
+        if (!spell) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+      }
     }
   }
   if (dir) facing = dir > 0;
@@ -156,8 +163,11 @@ static void player_step(void)
     if (attack >= 7 && attack <= 10 && !boss_flash) {
       s16 dx = (boss_x + 16) - (s16)stage_player.x;
       s16 dy = (boss_feet - 16) - (s16)stage_player.y;
-      if ((facing ? dx : -dx) >= 0 && (facing ? dx : -dx) < 46 && dy > -36 && dy < 36) {
-        if (boss_hp) --boss_hp;
+      s16 ahead = facing ? dx : -dx;
+      if (attack_magic == ITEM_THUNDER ||
+          (ahead >= 0 && ahead < (attack_magic ? 68 : 46) && dy > -36 && dy < 36)) {
+        u8 damage = attack_magic == ITEM_ICE ? 1 : campaign_items.power + (attack_magic != 0);
+        boss_hp = boss_hp > damage ? boss_hp - damage : 0;
         boss_flash = 20;
         engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
       }
@@ -233,6 +243,7 @@ static void draw(void)
     if (!fire[i].life) { bios_sprlist[slot].pos_x = 0; bios_sprlist[slot].pos_y = 0; }
   }
   bios_sprlist[11].next = 0;
+  stage_items_draw(11, 0, 0, 0, 256);
   bios_copy_sprlist();
   draw_hud();
 }
@@ -259,6 +270,9 @@ void main(void)
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL), (u8 *)scroll, 2);
 
   reset_player();
+  engine_resume_position(SCENE_ID, &stage_player.x, &stage_player.y);
+  stage_items_begin(SCENE_ID, &player_hp);
+  stage_items_upload();
   reset_boss();
   intro_tick = 0;
   displayed_player_hp = displayed_boss_hp = 255;
@@ -282,7 +296,11 @@ void main(void)
       if (player_hp) player_step(); else if (hurt) --hurt;
       /* The dungeon boss keeps its remaining hit points across player
        * retries; only the player and the projectiles reset. */
-      if (!player_hp && !hurt) reset_player();
+      if (!player_hp && !hurt) {
+        campaign_lose_life();
+        if (stage_items_game_over()) return;
+        reset_player();
+      }
       boss_step();
       fire_step();
       if (!boss_hp && !boss_clear) {
@@ -291,6 +309,8 @@ void main(void)
         engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
       }
     }
+    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &player_hp,
+                     (intro_tick >= BOSS_VOICE_TICKS) && player_hp, facing, attack && !attack_magic);
     draw();
     if (bios_joy1_hit & PAD_START) {
       engine_save_position(SCENE_ID, stage_player.x, stage_player.y);

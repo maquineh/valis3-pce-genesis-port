@@ -17,6 +17,10 @@ typedef struct {
   unsigned char attack_flash, game_over, death_timer;
 } StageCombat;
 
+typedef struct {
+  unsigned char damage, cooldown, reach, contact_damage, sweep, freeze;
+} StageAttackStyle;
+
 static void stage_combat_init(StageCombat *c, StageEnemy *e,
                               short x1, short y1, short l1, short r1,
                               short x2, short y2, short l2, short r2)
@@ -29,12 +33,12 @@ static void stage_combat_init(StageCombat *c, StageEnemy *e,
   e[1].hp=2; e[1].alive=1; e[1].direction=1; e[1].hit_flash=0;
 }
 
-static unsigned char stage_combat_step_pose(StageCombat *c, StageEnemy *e,
+static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
                                         unsigned char attack,
                                         unsigned short px, unsigned short py,
                                         unsigned short spawn_x, unsigned short spawn_y,
                                         unsigned char move_enemies,
-                                        unsigned char crouch)
+                                        unsigned char crouch, StageAttackStyle style)
 {
   unsigned char i, hit = 0;
   if (c->game_over) return 0;
@@ -42,16 +46,16 @@ static unsigned char stage_combat_step_pose(StageCombat *c, StageEnemy *e,
   if (c->attack_cooldown) --c->attack_cooldown;
   if (c->attack_flash) --c->attack_flash;
   if (attack && !crouch && !c->attack_cooldown && !c->game_over) {
-    short edge = (short)px + (c->facing ? 30 : -18);
-    c->attack_cooldown=18; c->attack_flash=7;
+    short edge = (short)px + (c->facing ? style.reach : 12 - style.reach);
+    c->attack_cooldown=style.cooldown; c->attack_flash=7;
     for (i=0; i<STAGE_ENEMY_MAX; ++i) {
       short ex;
-      if (!e[i].alive || e[i].y + 16 < py || e[i].y > py + 16) continue;
+      if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;
       ex=e[i].x;
-      if ((c->facing && ex >= (short)px && ex <= edge) ||
-          (!c->facing && ex + 16 >= edge && ex <= (short)px)) {
-        if (e[i].hp) --e[i].hp;
-        e[i].hit_flash=6;
+      if (style.sweep ? ex >= (short)px - style.reach && ex <= (short)px + style.reach
+          : (c->facing ? ex >= (short)px && ex <= edge : ex + 16 >= edge && ex <= (short)px)) {
+        e[i].hp = e[i].hp > style.damage ? e[i].hp - style.damage : 0;
+        e[i].hit_flash=style.freeze ? 24 : 6;
         if (!e[i].hp) e[i].alive=0;
         hit=1;
       }
@@ -61,6 +65,7 @@ static unsigned char stage_combat_step_pose(StageCombat *c, StageEnemy *e,
     short ex;
     if (!e[i].alive) continue;
     if (e[i].hit_flash) --e[i].hit_flash;
+    if (e[i].hit_flash > 6) continue;
     if (move_enemies) {
       e[i].x += e[i].direction ? 1 : -1;
       if (e[i].x <= e[i].left) { e[i].x=e[i].left; e[i].direction=1; }
@@ -69,13 +74,23 @@ static unsigned char stage_combat_step_pose(StageCombat *c, StageEnemy *e,
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
-      if (c->hp) --c->hp;
+      c->hp = c->hp > style.contact_damage ? c->hp - style.contact_damage : 0;
       c->invulnerable=60;
       if (!c->hp) { c->game_over=1; c->death_timer=45; return 0; }
     }
   }
   (void)spawn_x; (void)spawn_y;
   return hit;
+}
+
+static unsigned char stage_combat_step_pose(StageCombat *c, StageEnemy *e,
+                                        unsigned char attack,
+                                        unsigned short px, unsigned short py,
+                                        unsigned short spawn_x, unsigned short spawn_y,
+                                        unsigned char move_enemies, unsigned char crouch)
+{
+  return stage_combat_step_tuned(c, e, attack, px, py, spawn_x, spawn_y, move_enemies,
+                                crouch, (StageAttackStyle){1,18,30,1,0,0});
 }
 
 static unsigned char stage_combat_step_ex(StageCombat *c, StageEnemy *e,
@@ -89,16 +104,16 @@ static unsigned char stage_combat_step_ex(StageCombat *c, StageEnemy *e,
 }
 
 /* A sliding body hits each enemy at most once per slide. */
-static unsigned char stage_combat_slide_damage(StageCombat *c, StageEnemy *e,
+static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
                                                unsigned short px, unsigned short py,
-                                               unsigned char *hit_mask)
+                                               unsigned char *hit_mask, unsigned char power)
 {
   unsigned char i, hit = 0;
   for (i=0; i<STAGE_ENEMY_MAX; ++i) {
     if (!e[i].alive || (*hit_mask & (1u << i))) continue;
     if (py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
         (short)px - 4 < e[i].x + 16 && (short)px + 20 > e[i].x) {
-      if (e[i].hp) --e[i].hp;
+      e[i].hp = e[i].hp > power ? e[i].hp - power : 0;
       e[i].hit_flash=6;
       if (!e[i].hp) e[i].alive=0;
       *hit_mask |= (unsigned char)(1u << i);
@@ -107,6 +122,13 @@ static unsigned char stage_combat_slide_damage(StageCombat *c, StageEnemy *e,
   }
   (void)c;
   return hit;
+}
+
+static unsigned char stage_combat_slide_damage(StageCombat *c, StageEnemy *e,
+                                               unsigned short px, unsigned short py,
+                                               unsigned char *hit_mask)
+{
+  return stage_combat_slide_power(c, e, px, py, hit_mask, 1);
 }
 
 static unsigned char stage_combat_step(StageCombat *c, StageEnemy *e,

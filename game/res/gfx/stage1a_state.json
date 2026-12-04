@@ -1,44 +1,278 @@
 {
-  "source": ".\\states\\Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1",
-  "screens": 2,
-  "rows": [
-    0,
-    8
+  "source": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\runtime-rooms",
+  "rooms": [
+    {
+      "room": 0,
+      "tile_base": 0,
+      "tile_count": 231,
+      "background_map_bytes": 2560,
+      "hud_map_bytes": 320,
+      "stream_map_bytes": 6240,
+      "palette_lines": {
+        "strategy": "exact per-tile allocation to background lines 0-2",
+        "source_palette_ids": [
+          0,
+          1,
+          3,
+          5,
+          6,
+          7,
+          8,
+          14,
+          15
+        ],
+        "search_nodes": 4976
+      },
+      "background_color_counts": [
+        16,
+        16,
+        16
+      ],
+      "background_palette_lines": [
+        0,
+        1,
+        2
+      ],
+      "player_palette_line": 3,
+      "bat_palette_counts": {
+        "0": 63,
+        "1": 129,
+        "3": 4,
+        "14": 1,
+        "15": 1
+      }
+    },
+    {
+      "room": 1,
+      "tile_base": 231,
+      "tile_count": 133,
+      "background_map_bytes": 2560,
+      "hud_map_bytes": 320,
+      "stream_map_bytes": 0,
+      "palette_lines": {
+        "0": 2,
+        "2": 0,
+        "5": 1,
+        "6": 2,
+        "7": 1,
+        "8": 0,
+        "14": 0,
+        "15": 0
+      },
+      "background_color_counts": [
+        14,
+        15,
+        15
+      ],
+      "background_palette_lines": [
+        0,
+        1,
+        2
+      ],
+      "player_palette_line": 3,
+      "bat_palette_counts": {
+        "0": 51,
+        "2": 47,
+        "14": 1,
+        "15": 1
+      }
+    },
+    {
+      "room": 2,
+      "tile_base": 364,
+      "tile_count": 126,
+      "background_map_bytes": 2560,
+      "hud_map_bytes": 320,
+      "stream_map_bytes": 12000,
+      "palette_lines": {
+        "strategy": "exact per-tile allocation to background lines 0-2",
+        "source_palette_ids": [
+          0,
+          1,
+          2,
+          3,
+          5,
+          6,
+          7,
+          8,
+          14,
+          15
+        ],
+        "search_nodes": 3745
+      },
+      "background_color_counts": [
+        16,
+        16,
+        16
+      ],
+      "background_palette_lines": [
+        0,
+        1,
+        2
+      ],
+      "player_palette_line": 3,
+      "bat_palette_counts": {
+        "0": 56,
+        "1": 13,
+        "2": 20,
+        "3": 2,
+        "14": 1,
+        "15": 1
+      }
+    },
+    {
+      "room": 3,
+      "tile_base": 490,
+      "tile_count": 154,
+      "background_map_bytes": 2560,
+      "hud_map_bytes": 320,
+      "stream_map_bytes": 3180,
+      "palette_lines": {
+        "strategy": "exact per-tile allocation to background lines 0-2",
+        "source_palette_ids": [
+          0,
+          2,
+          5,
+          6,
+          7,
+          8,
+          14,
+          15
+        ],
+        "search_nodes": 50
+      },
+      "background_color_counts": [
+        16,
+        16,
+        15
+      ],
+      "background_palette_lines": [
+        0,
+        1,
+        2
+      ],
+      "player_palette_line": 3,
+      "bat_palette_counts": {
+        "0": 54,
+        "2": 65,
+        "14": 1,
+        "15": 1
+      }
+    }
   ],
-  "columns": [
-    0,
-    0
-  ],
-  "col0": 0,
-  "tiles": 187,
-  "tiles_bytes": 5984,
-  "maps_bytes": 3072,
-  "pal_bytes": 128,
-  "pce_palettes": [
-    0,
-    1,
-    3,
-    3
-  ],
-  "pal_map": {
-    "1": 1,
-    "0": 0,
-    "3": 3
+  "tile_count": 644,
+  "actor_palette_source": "stage1a_state_actor_pal.bin[48:64]",
+  "playfield_bat_crop": {
+    "row": 7,
+    "column": 0,
+    "columns": 40,
+    "rows": 32,
+    "source_vdc_scroll_y": 56
   },
-  "fallback_pce_palette": null,
-  "palette_mode": "exact-color-pack",
-  "line3_used_indices": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5
+  "room_descriptors": [
+    {
+      "bytes": [
+        0,
+        0,
+        32,
+        0,
+        2,
+        13,
+        47,
+        0
+      ],
+      "spawn_x": 2,
+      "spawn_y": 13,
+      "exit_x": 47,
+      "exit_y": 0,
+      "exit_axis": "x"
+    },
+    {
+      "bytes": [
+        128,
+        0,
+        128,
+        0,
+        130,
+        13,
+        0,
+        23
+      ],
+      "spawn_x": 130,
+      "spawn_y": 13,
+      "exit_x": 0,
+      "exit_y": 23,
+      "exit_axis": "y"
+    },
+    {
+      "bytes": [
+        160,
+        0,
+        160,
+        48,
+        170,
+        4,
+        255,
+        0
+      ],
+      "spawn_x": 170,
+      "spawn_y": 4,
+      "exit_x": 255,
+      "exit_y": 0,
+      "exit_axis": "x"
+    },
+    {
+      "bytes": [
+        0,
+        32,
+        112,
+        32,
+        2,
+        45,
+        0,
+        255
+      ],
+      "spawn_x": 2,
+      "spawn_y": 45,
+      "exit_x": 0,
+      "exit_y": 255,
+      "exit_axis": "y"
+    }
   ],
-  "reserved_line3": [
-    8,
-    9,
-    15
-  ],
-  "palette_source": "build/stg_extract/STG1A_pal.bin:0x64"
+  "room0_stream_map": {
+    "source": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\live-stream\\room0-full-sweep\\streamed-map-cells.json",
+    "columns": 104,
+    "rows": 30,
+    "bytes": 6240,
+    "pce_visible_columns": 96,
+    "pce_visible_rows": 28,
+    "encoding": "column-major 16-bit Mega Drive plane entries",
+    "source_capture": "PCE room initializer plus 16-pixel camera steps",
+    "pattern_capture": "last source VRAM snapshot while the cell was in the PCE 256-pixel view; final BAT for the remaining lookahead columns"
+  },
+  "room2_stream_map": {
+    "source": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\live-stream\\room2-full-sweep-vram\\streamed-map-cells.json",
+    "columns": 200,
+    "rows": 30,
+    "bytes": 12000,
+    "pce_visible_columns": 192,
+    "pce_visible_rows": 28,
+    "encoding": "column-major 16-bit Mega Drive plane entries",
+    "source_capture": "PCE room initializer plus 16-pixel camera steps",
+    "pattern_capture": "last source VRAM snapshot while the cell was in the PCE 256-pixel view; final BAT for the remaining lookahead columns"
+  },
+  "room3_stream_map": {
+    "source": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\live-stream\\room3-full-sweep-vram\\streamed-map-cells.json",
+    "columns": 53,
+    "rows": 30,
+    "bytes": 3180,
+    "pce_visible_columns": 45,
+    "pce_visible_rows": 28,
+    "encoding": "column-major 16-bit Mega Drive plane entries",
+    "source_capture": "PCE room initializer plus 16-pixel camera steps",
+    "pattern_capture": "last source VRAM snapshot while the cell was in the PCE 256-pixel view; final BAT for the remaining lookahead columns"
+  },
+  "tile_bytes": 20608,
+  "player_tiles": 192,
+  "vdp_tiles_used_with_blank": 837
 }

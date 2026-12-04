@@ -20,7 +20,12 @@ u16 cd_track_number;
 static BramFileInfo const scene_files[2] = {
   {"VALIS3MCD1", 0, 1}, {"VALIS3MCD2", 0, 1}
 };
-static u8 scene_data[64];
+static u8 scene_data[CHECKPOINT_BYTES];
+static u8 saved_inventory[INVENTORY_BYTES], staged_inventory[INVENTORY_BYTES];
+static u8 staged_chunks;
+/* Save decoding shares scratch space on the Sub CPU's single command loop.
+ * Keep the records off the BIOS stack, which is also used by CD interrupts. */
+static SceneCheckpoint slot_records[2], pending_checkpoint, verified_checkpoint;
 
 /* 0 = absent, 1 = valid checkpoint, 2 = occupied but not safe to overwrite. */
 static int read_slot(u8 slot, SceneCheckpoint *record)
@@ -44,56 +49,87 @@ static int init_bram(void)
   return init.status == SegaFormatted;
 }
 
-/* Caller initializes BRAM. A valid v2 record outranks v1, then sequence wins. */
+/* Caller initializes BRAM. v1 has no sequence. v2 and v3 share the counter. */
 static int active_slot(SceneCheckpoint records[2], int states[2])
 {
   states[0] = read_slot(0, &records[0]);
   states[1] = read_slot(1, &records[1]);
   if (states[0] != 1) return states[1] == 1 ? 1 : -1;
   if (states[1] != 1) return 0;
-  if (records[0].version != records[1].version)
-    return records[1].version == 2 ? 1 : 0;
+  if (records[0].version == 1) return records[1].version == 1 ? 0 : 1;
+  if (records[1].version == 1) return 0;
   return checkpoint_newer(records[1].sequence, records[0].sequence) ? 1 : 0;
 }
 
 static void read_scene(void)
 {
-  SceneCheckpoint records[2];
   int states[2], active;
   *ga_reg_comstat1 = *ga_reg_comstat2 = *ga_reg_comstat3 = *ga_reg_comstat4 = 0;
   if (!init_bram()) return;
-  active = active_slot(records, states);
+  active = active_slot(slot_records, states);
   if (active < 0) return;
-  *ga_reg_comstat1 = records[active].scene;
-  *ga_reg_comstat2 = records[active].x;
-  *ga_reg_comstat3 = records[active].y;
-  *ga_reg_comstat4 = records[active].has_position;
+  const SceneCheckpoint *record = &slot_records[active];
+  *ga_reg_comstat1 = record->scene;
+  *ga_reg_comstat2 = record->x;
+  *ga_reg_comstat3 = record->y;
+  *ga_reg_comstat4 = record->has_position;
+  inventory_encode(saved_inventory, &record->items);
+}
+
+static void stage_inventory(u16 chunk)
+{
+  if (chunk >= INVENTORY_CHUNKS) return;
+  u8 *p = staged_inventory + chunk * INVENTORY_CHUNK_BYTES;
+  inventory_write_word(p, *ga_reg_comcmd2);
+  inventory_write_word(p + 2, *ga_reg_comcmd3);
+  inventory_write_word(p + 4, *ga_reg_comcmd6);
+  inventory_write_word(p + 6, *ga_reg_comcmd7);
+  staged_chunks |= 1 << chunk;
+}
+
+static void read_inventory(u16 chunk)
+{
+  if (chunk >= INVENTORY_CHUNKS) return;
+  const u8 *p = saved_inventory + chunk * INVENTORY_CHUNK_BYTES;
+  *ga_reg_comstat1 = inventory_read_word(p);
+  *ga_reg_comstat2 = inventory_read_word(p + 2);
+  *ga_reg_comstat3 = inventory_read_word(p + 4);
+  *ga_reg_comstat4 = inventory_read_word(p + 6);
 }
 
 /* Never format BRAM or overwrite occupied slots we cannot authenticate. */
 static u16 write_scene(u16 scene, u16 has_position, u16 x, u16 y)
 {
-  SceneCheckpoint records[2], value, verified;
+  SceneCheckpoint *value = &pending_checkpoint;
+  const SceneCheckpoint *verified = &verified_checkpoint;
   int states[2], active, target;
+  u8 received = staged_chunks;
+  staged_chunks = 0;
+  if (received != (1 << INVENTORY_CHUNKS) - 1 ||
+      !inventory_decode(staged_inventory, &value->items)) return 0;
   if (scene > 255 || !checkpoint_screens((u8)scene) || has_position > 1 ||
       (has_position && !checkpoint_valid_position((u8)scene, x, y))) return 0;
   if (!init_bram()) return 0;
-  active = active_slot(records, states);
+  active = active_slot(slot_records, states);
   target = active < 0 ? (states[0] == 0 ? 0 : 1) : 1 - active;
   if (states[target] == 2) return 0;
-  value.scene = (u8)scene;
-  value.has_position = (u8)has_position;
-  value.x = has_position ? x : 0;
-  value.y = has_position ? y : 0;
-  value.sequence = active < 0 ? 1 : (u16)(records[active].sequence + 1);
-  value.version = 2;
-  checkpoint_encode(scene_data, &value);
+  value->scene = (u8)scene;
+  value->has_position = (u8)has_position;
+  value->x = has_position ? x : 0;
+  value->y = has_position ? y : 0;
+  value->sequence = active < 0 ? 1 : (u16)(slot_records[active].sequence + 1);
+  value->version = CHECKPOINT_VERSION;
+  checkpoint_encode(scene_data, value);
   asm volatile("" ::: "memory");
   if (!bram_brmwrite(&scene_files[target], scene_data)) return 0;
   asm volatile("" ::: "a0", "a1", "memory");
-  return read_slot((u8)target, &verified) == 1 && verified.version == 2 &&
-         verified.sequence == value.sequence && verified.scene == value.scene &&
-         verified.has_position == value.has_position && verified.x == value.x && verified.y == value.y;
+  if (read_slot((u8)target, &verified_checkpoint) != 1 || verified->version != CHECKPOINT_VERSION ||
+      verified->sequence != value->sequence || verified->scene != value->scene ||
+      verified->has_position != value->has_position || verified->x != value->x || verified->y != value->y)
+    return 0;
+  for (u8 i = 0; i < INVENTORY_BYTES; ++i)
+    if (scene_data[CHECKPOINT_INVENTORY_OFFSET + i] != staged_inventory[i]) return 0;
+  return 1;
 }
 
 char const * const filenames[] = {
@@ -233,6 +269,14 @@ void main()
 
       case CMD_READ_SCENE:
         read_scene();
+        break;
+
+      case CMD_STAGE_INVENTORY:
+        stage_inventory(param1);
+        break;
+
+      case CMD_READ_INVENTORY:
+        read_inventory(param1);
         break;
 
       case CMD_WRITE_SCENE:

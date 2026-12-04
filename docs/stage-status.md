@@ -1,20 +1,142 @@
 # Stage migration status
 
-There are ten `STG` blocks on PCE track 2. Ten experimental scene modules
-(plus the selectable STG2C dungeon boss) use BAT/VRAM/CRAM captured from six
-of those blocks in Mednafen save states.
-They display captured background windows with horizontal movement, jumping, and
-manually approximated collision surfaces. STG2A, STG2B and STG2C use the captured player;
-some other scenes still use the small placeholder sprite. The earlier scene prototypes also have two authored patrol enemies each, basic attacks, contact
-damage, three live heart indicators, and an experimental progression loop.
-Enemy placement and movement are prototypes. The flying disc silhouette is
-new placeholder art inspired by Genesis enemy captures, not an original game
-sprite. HP resets to three when a scene module loads. Enemy positions, behavior,
-combat values, exits, and collision surfaces are prototypes, not recovered
-original data. The main progression loop follows the five-scene prototype; it
-does not claim to match the Genesis or PC Engine story order. Captured windows
-can overlap; falling outside an approximated surface returns the player to
-the scene spawn.
+The target is the PC Engine CD game running on Sega CD. Keep three things
+separate when reading this status:
+
+- `STAGE1.MMD` is the current playable CITY route. Its city art and gameplay
+  come from the Japanese Genesis cartridge, paired with the PCE prologue and
+  rescue. It is not a port of the PCE's first `STG` stage.
+- PCE Stage 1 is `STG1A` (track-2 sector 304, four areas). Its
+  `STAGE1A.MMD` loads all four maps reconstructed by the PCE room initializer
+  and streams a 104×30-cell first-area map through a 64-column VDP ring. A
+  200×30 map for area 3 now has a 23-state script recovered from the original
+  `$42D8` outer loop: it advances into area 4 after 1,027 source updates. The
+  source trace keeps `$21` bit 2 set throughout, so player physics stays gated;
+  the port reproduces this observed interval as an auto-script. No interactive
+  area-3 segment appears in that trace. Area 4 loads its 53×30 streamed map and uses
+  source-measured floor, movement, wall and camera limits. PAL H40/V30 targets 320×240
+  (40×30 cells); the static PCE crop begins at BAT row 7. The atlas has 644
+  room/HUD tile variants, 192 player tiles and one blank tile: 837 of 2,048 VDP slots.
+  Area 2 adds 960 event tiles at IDs 837–1796: 528 for Type 17's initial and
+  timed animation frames, and 432 for Type 16. Area 3's auto-script uses 112
+  map tiles at 837–948 and 160 sprite tiles at 949–1108. Area 4 loads 140
+  action tiles at 1055–1194 and 164 Type 2 tiles at 1280–1443. The enemy uses
+  two or three overlaid 32×24/32×32 sprites per frame. These are
+  area-specific VRAM allocations that reuse tile IDs; the highest index
+  currently documented is 1,796 of the
+  VDP's 2,048 patterns. The separate 398-tile area-3 event extraction is an
+  offline analysis asset and is not loaded by the auto-script.
+  Background/HUD use palette lines 0–2; Valis and selected sprites use line 3,
+  within the 64-color CRAM. Type 2 uses transparent overlays across existing
+  palette lines 0–2 and changes no room colors. The four static room maps and HUD compare exactly
+  against PCE. The first-area 33-frame, area-3 81-frame and area-4 8-frame
+  sweeps compare 6,995,968 overlapping pixels with zero color differences
+  (world columns 0–95, 0–191 and 0–44 respectively).
+  The separate area-3 full-loop comparison also matches all 1,027 captured
+  frames exactly over 58,892,288 overlapping pixels in a software renderer.
+  Measured PCE acceleration, friction, variable jump, gravity, floor support,
+  camera and the first two area exits now drive the player module; PAL uses a
+  6:5 accumulator for 60 source updates per second. Area 4 movement/collision
+  is also implemented. The target replays the area-3 script into area 4, but
+  area 3 is not interactive. The area-4 exit is now wired to the STG2A module
+  using the measured PCE trigger and delay; the runtime handoff and Continue
+  passed on emulated European Mega CD. Area 4 uses a 140-tile action pack for two
+  source-timed sequences: the 23-update PCE II action and an independent
+  32-update RUN+DOWN dash. Mega Drive A/C trigger the first; Start+Down
+  triggers the second after `$2390` reaches 43. The dash advances 2 pixels per
+  PCE update while `$2398` counts down. Both fit in area 4's 64-color CRAM and
+  have a 99.80%-exact software comparison across 55 frames. The regenerated
+  pack uses saved VCE colors for sprite palettes 5 and 6 and uses the source
+  CDRAM sprite palette 8 at `$A564` for `pattern962`; the static-save VCE still
+  leaves palette 8 empty, so that sprite's live gameplay colors remain
+  unverified. Area 4's Type 2 contact and dash damage pass PAL tests. Its five
+  source frames and an approach/flight path are now packed in 164 tiles; the
+  software comparison is 25.32% exact under the stored sprite-color table.
+  The live PCE VCE palette in the supplied save is zero, so those colors remain
+  candidates. The current-source EU/PAL runtime attempt is not validated:
+  Genesis Plus GX reported 49.701 fps and returned a 320×240 frame, but its
+  bottom 16 rows were black and the Type 2 state at RAM `$C000` remained zero
+  at frames 2596–2748. The stored PAL contact/dash result belongs to an earlier
+  build. Fast and charged PCE II hits against Type 2 passed in the earlier PAL
+  run; responses of other actors, event AI and the animated HUD remain open.
+  The static-save trace is not a native gameplay recording.
+- `game/src/stage1.c` and `stage1_all_*` are an older PCE-stage experiment.
+  The map/tile relationship was not verified and the current makefile does not
+  build that source. See [the Stage 1 correction](stage-1-correction.md).
+
+**Priority: complete PCE Stage 1 before moving to the later stages.** The
+static `.stg1a.mc1`, initializer `$42A3`, and PCE frame routines provide the
+four area maps, streams for areas 1 and 4, and measured movement/collision data
+for areas 1, 2 and 4. A full `$42D8` run from the static area-3 save now
+supplies an auto-script of BAT states and early sprite pixels, but `$21` bit 2
+keeps player control disabled. Four event templates and source animation
+sequences are decoded; event names and complete AI are unknown. The area-2
+wrapper now resets its 64-sprite budget each source update and emits the full
+SAT through update 120. Type 16's two-part Q4 trajectory and Type 17's
+one-update follow are implemented in `stage1a_state.c`. The user-specified
+`H:\mednafen-1.32.1-win64\mcs` contains STG2A (`.mc0/.mc1`), STG2C (`.mc2`),
+STG4A (`.mc3/.mc9`) and STG3A (`.mc4/.mc5`), but no STG1A gameplay state;
+`mcs+` is absent. The area-4 → STG2A transition, Type 2 contact and RUN+DOWN
+hit passed in earlier PAL builds. `STAGE1A.MMD` still needs a valid current
+Type 2 art/flight runtime comparison and full event behavior. The PCE II action mapping is now
+supported by the System Card poll trace and the original game routines.
+The captured area-3 path is a 1,027-update auto-script and already matches the
+source frames in software; it does not contain a control phase. The action's
+visual frames and PCE II trigger are established. Fast and charged PCE II
+shots damage Type 2 in the PAL tests; responses of other targets remain
+untested.
+Do not treat the CITY route or the old ten-screen map experiment as evidence
+that STG1A is complete. Finish and integrate it before starting later stages,
+then follow the disc order listed below.
+
+The project also contains experimental modules for later `STG` blocks. Captured
+windows, manually approximated collision, enemy placement, movement, combat,
+and exits are prototypes unless a section below identifies specific PCE data
+and runtime checks. Several scenes still use placeholder sprites. The main
+progression loop remains a demonstration route and does not claim to match the
+PCE story order. Captured windows may overlap, and falling outside an
+approximated surface can return the player to a scene spawn.
+
+## Mega Drive target profile
+
+The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
+viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
+title still use H32. The latest STG1A diagnostic build is
+`build/valis3-stg1a-type2-20261204b.iso` (3,287,040 bytes), produced with
+`tools/build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stg1a-type2-20261204b.iso`.
+Four H40 actor samples and their backgrounds pass direct image comparison in a
+US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
+`build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
+`E66FA1DC5820D254611FDCDBA0662372`). A current-source Genesis Plus GX run
+reports 49.701 fps and returns a 320×240 frame buffer; the captured scene has
+a black bottom 16-pixel band and its Type 2 actor state is zero at the tested
+frames, so the new art and 240-line scene are not yet runtime-validated. The
+earlier US-security/PAL run remains diagnostic only. See [the hardware limits
+and conversion rules](hardware-limits.md).
+
+The port preserves the PCE's 8×8 pixel art at 1:1 scale. `STG1A` uses a
+40×32-cell area crop beginning at PCE BAT row 7, matching the runtime BYR=$38
+scroll. H40/V30 displays 40×30 cells; Plane B carries the fixed HUD. Area 1
+extends to 104 columns and streams through a 64-column Plane A ring, the VDP's
+512-pixel horizontal map width. Each area remaps background colors across MD
+lines 0–2, with line 3 reserved for Valis, within the 64 shared CRAM entries.
+The intro script temporarily assigns 13 captured sprite colors to line 3,
+restores the room palette at source update 9, then loads the later script
+palette at update 608. The base room/HUD/player atlas occupies tile IDs
+0–836. Area 2 adds 960 event tiles at IDs 837–1796 (528 Type 17 and 432 Type
+16); area 3's auto-script uses 112 map tiles at 837–948 and 160 sprite tiles
+at 949–1108. Area 4 loads 140 action tiles at 1055–1194. These area-specific
+allocations reuse VRAM; the highest index currently documented is 1,796 of
+the VDP's 2,048 patterns.
+The separate 398-tile area-3 event extraction is an offline analysis asset,
+not loaded by the auto-script. The main 68000 handles input, source-rate
+physics, map streaming and VDP updates; the Sega CD's second 68000 and Word
+RAM can stage CD assets, but do not expand the video limits.
+
+The PAL target refreshes at 50 Hz while the Japanese PCE source uses 60 Hz.
+Player motion in areas 1–2 and the observed event animation/motion use a 6:5
+accumulator to keep 60 source updates per second. Enemy AI, attacks,
+invulnerability timing and the remaining areas still need source decoding.
 
 Captured SAT entries include multi-cell sprites from gameplay, HUD and enemies.
 `tools/render_pce_state.py` composites them over the saved BAT and can write a
@@ -99,7 +221,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` | `STAGE1A.MMD` | two captured windows with the retail palette |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps/HUD exact; source-driven areas 1–4 and Type 2 art/flight compile; new Type 2 visuals need runtime comparison; interactive area 3, PCE II effects and event AI remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -113,9 +235,704 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 | STG4C | 624 | — | — | pending state |
 | STG5A | 664 | — | — | pending state |
 
+## PCE campaign order
+
+Follow the ten PCE blocks in track-2 sector order. Room counts are from the
+`STG` headers; optional modules and duplicate room snapshots are not yet the
+PCE campaign progression.
+
+| order | PCE block | sector | areas/rooms | current status |
+|---:|---|---:|---:|---|
+| 1 | STG1A | 304 | 4 | active; four maps; streams for areas 1 and 4; measured motion/floor for areas 1, 2 and 4; source-matched area-3 auto-script; Type 2 combat and exit passed earlier PAL runs; new Type 2 visuals need runtime comparison; PCE II has no Type 2 response in the measured encounter; interactive area 3 and other event AI pending |
+| 2 | STG2A | 344 | 3 | two room prototypes |
+| 3 | STG2B | 384 | 2 | forest prototype |
+| 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
+| 5 | STG3A | 464 | 3 | ice-castle prototype |
+| 6 | STG3B | 504 | 2 | no gameplay save state |
+| 7 | STG4A | 544 | 2 | cemetery prototypes |
+| 8 | STG4B | 584 | 3 | no gameplay save state |
+| 9 | STG4C | 624 | 3 | no gameplay save state |
+| 10 | STG5A | 664 | 4 | no gameplay save state |
+
+Keep the current selector/demo route separate until each earlier PCE block is
+playable and its exits lead to the next block above.
+
 Six of the ten blocks have data represented in ten scene prototypes.
 The four uncaptured blocks (STG3B, STG4B, STG4C and STG5A) still need gameplay
 save states. A capture alone does not make a complete stage.
+
+## STG1A runtime rooms and 320×240 conversion
+
+The supplied `.stg1a.mc1` contains `STG1A` at CDRAM offset `$A000`. Its saved
+viewport scroll `(0,244)` hides the usable art, but the resident PCE room
+initializer at `$42A3` reconstructs each area from the live CDRAM/BaseRAM. The
+room descriptors are at `$A014`, eight bytes per area; bytes 4–5 are the spawn
+coordinates and bytes 6–7 select an X or Y transition threshold. The PCE
+updates the room index in order. Area 4's initializer reaches dispatch code
+`$CE9E`; its subsequent game flow is not yet classified.
+
+`tools/probe_stg1a_rooms.py` starts from the save and runs the initializer for
+room IDs 0–3. Each map snapshot completes without a disc read. The runtime BAT
+differs from the saved room 0 by 0, 892, 1,150 and 879 words respectively. The
+PCE sets BYR to 56, so the Mega Drive packer crops BAT row 7, column 0 into a
+40×32-cell plane. H40/V30 shows the first 40×30 cells at 320×240. The fixed
+40×4 HUD comes from BAT rows 50–53. Each room gets its own palette remap:
+background and HUD use lines 0–2, and the four captured player poses keep line
+3. The shared atlas now has 644 tile variants, plus 192 actor tiles and one
+blank tile (837/2,048 VDP tiles). Area 1's 104×30, area 3's 200×30 and area
+4's 53×30 maps are packed column-major. The 68000 streams area 1 through a
+64-column Plane A ring and loads area 4 into the 64×32 Plane A before applying
+the source camera scroll. The full-loop static-save trace now packs area 3's
+23 BAT states and its short visible sprite sequence; it still does not reveal
+an interactive area-3 player/camera path. See the full-loop comparison below.
+
+`tools/compare_stg1a_room_pack.py` compares each packed map against the PCE
+runtime BAT at the PCE's `(0,56)` scroll, and the HUD against its saved BAT.
+All 81,920 playfield pixels and 10,240 HUD pixels per area match the converted
+PCE CRAM colors exactly. Side-by-side captures are in the
+[four-area montage](../build/stg1a-review-20261203/room-pack-comparison/room-montage.png)
+and [comparison report](../build/stg1a-review-20261203/room-pack-comparison/report.json).
+Rebuild the snapshots, assets and comparison with:
+
+```powershell
+py tools/probe_stg1a_rooms.py
+py tools/pack_stage1a_overlay.py
+py tools/pack_stage_actor_frames.py
+py tools/pack_stage1a_rooms.py
+py tools/compare_stg1a_room_pack.py
+py tools/probe_stg1a_stream.py --room 0 --sweep-axis x --sweep-end-pixels 512 --capture-every 1 --out-dir build/stg1a-review-20261203/live-stream/room0-full-sweep
+py tools/probe_stg1a_stream.py --room 2 --sweep-axis x --sweep-end-pixels 3840 --sweep-anchor-y 64 --capture-every 1 --out-dir build/stg1a-review-20261203/live-stream/room2-full-sweep-vram
+py tools/probe_stg1a_stream.py --room 3 --sweep-axis x --sweep-end-pixels 105 --sweep-anchor-x 143 --sweep-anchor-y 720 --capture-every 1 --out-dir build/stg1a-review-20261203/live-stream/room3-full-sweep-vram
+py tools/compare_stg1a_stream_map.py --room 0
+py tools/compare_stg1a_stream_map.py --room 2
+py tools/compare_stg1a_stream_map.py --room 3
+py tools/extract_stg1a_event_objects.py
+py tools/probe_stg1a_event_animations.py
+py tools/probe_stg1a_event_objects.py
+py tools/pack_stg1a_event_objects_md.py --emit-game-assets
+py tools/probe_stg1a_event_render.py
+```
+
+`STAGE1A.MMD` streams area 1 and uses measured source acceleration, friction,
+jump hold, gravity and the 60/50 PAL update ratio for areas 1–2. The source
+floor scan confirms a continuous y=208 floor in area 1 and a y=208 floor/gap/
+floor sequence in area 2. The held-input trace clamps the falling player at
+local x=155 below y=248, then reaches the exit at y=368. Area 4's floor scan
+lands at global PCE y=720 for 32 samples across x=0–248; a right-input trace
+clamps at x=248 with camera X=105. In that per-routine synthetic trace, `$C23C`
+reaches the probe's `$E3C4` stop after 88 updates at the wall; this is not a
+confirmed disc/module switch. A separate full-dispatch diagnostic with the
+control gate cleared reaches player anchor x=240/camera X=97 and also stops at
+the resident wait loop, with room ID still 3. The area-4 exit remains unknown.
+Other collision shapes, attacks, animated HUD and event AI still need decoding
+or gameplay evidence. I rechecked both Mednafen folders:
+`H:\mednafen-1.32.1-win64\mcs` has seven saves, all from later blocks: STG2A
+(slots 0 and 1), STG2C (slot 2), STG3A (slots 4 and 5), and STG4A (slots 3
+and 9). The workspace `states/` archive has eight states: one static STG1A,
+two STG2A, two STG2C, two STG3A and one STG4A. There is still no STG1A
+gameplay save. The contact sheet supplies selected poses, not continuous
+gameplay.
+
+`tools/probe_stg1a_stream.py` runs the original PCE frame-routine sequence and
+advances the camera in 16-pixel steps to camera X=512 in area 1 and X=3,840 in
+area 3 (1,280 pixels from its initial X=2,560), and to X=105 in area 4. The
+stream extractor
+keeps the last source VRAM pattern used while each cell is in the real PCE
+256×224 viewport, because the PCE reuses tile IDs while loading the long room.
+`tools/compare_stg1a_stream_map.py` checks all 33 area-1, 81 area-3 and 8 area-4
+camera positions: 6,995,968 pixels overlapping the PCE view match the Mega
+Drive maps exactly. Area-1 columns 96–103, area-3 columns 192–199 and area-4
+columns 45–52 are lookahead beyond the PCE's 256-pixel viewport; they come from
+the final BAT and remain unverified. Reports and montages are in:
+
+- `build/stg1a-review-20261203/live-stream/room0-full-sweep/stream-map-comparison/`
+- `build/stg1a-review-20261203/live-stream/room2-full-sweep-vram/stream-map-comparison/`
+- `build/stg1a-review-20261203/live-stream/room3-full-sweep-vram/stream-map-comparison/`
+
+Each sweep also writes the full software-rendered 320×240 Mega Drive viewports
+to the corresponding `mega-drive-320x240/` folder; those are map renders, not
+captures from a running Mega CD emulator.
+
+The retail blocks contain 1,792 raw 4bpp tiles each, starting at logical
+payload offset $6000 (sector 12), followed by palette/text and a raw,
+undecoded variable-data slice. The first 1,024 tile patterns match PCE VRAM
+indices $100-$4FF exactly in both supplied STG1A and STG2A states. The
+earlier $6E40 offset was a physical raw-track address and included MODE1
+sector gaps when treated as a logical payload offset.
+
+The heuristic 32×24 map candidate at STG1A block offset $29F0 has 167/768
+cells whose direct tile patterns resolve against the save VRAM, but zero exact
+BAT cells in any tested window. It remains an unverified binary region, not a
+recovered room map. See the
+[STG1A map correlation](../build/stg1a-review-20261203/disc-map-correlation.json)
+report.
+
+The earlier full gameplay replays remain unusable: shim mode does not advance
+the room and the real-BIOS VSync path corrupts the BAT after nine VBlank IRQs.
+The direct `$42A3` call reconstructs maps but does not run gameplay. The
+separate `tools/probe_stg1a_stream.py` calls the original frame routines after
+that initializer. Descriptor interpretation is supported by `$78EB–$7951`,
+which compares player X or Y with the room exit byte and advances the index.
+The STG1A event handler also spawns object types 17 in area 2 and 22, 19 and 20
+in area 3; these remain unclassified IDs, with no verified names or complete
+AI descriptions.
+
+### STG1A first-area streaming and player movement
+
+The local save inventory still has no STG1A gameplay save or input movie, so
+the first-area sweep is generated by setting the PCE camera to successive
+16-pixel positions and executing its complete frame-routine sequence. The
+probe captured 33 PCE frames from camera X=0 through 512 and saved each source
+VRAM version. Since the PCE reuses pattern indices while streaming, the packer
+chooses each cell's pattern from the last frame where that cell was inside the
+real 256×224 viewport. The 104×30 Mega Drive map then compares exactly against
+all 33 PCE viewports: 1,892,352 pixels, zero color mismatches, across world
+columns 0–95. Columns 96–103 are lookahead beyond the PCE viewport; their
+patterns come from the final source BAT and are not yet independently visible
+in a source screenshot. The [frame comparison montage](../build/stg1a-review-20261203/live-stream/room0-full-sweep/stream-map-comparison/frame-comparison.png)
+and [per-frame report](../build/stg1a-review-20261203/live-stream/room0-full-sweep/stream-map-comparison/report.json)
+show the overlap.
+
+The original movement, gravity and collision routines `$4CD9` and `$62AD` were
+measured with synthetic input. Horizontal acceleration changes speed by 4 up
+to ±20, then the PCE's displacement table yields 1.5 pixels per update at top
+speed; neutral friction changes speed by one. Jump starts at vertical speed
+−5, may be held for at most 19 source updates, then gravity rises to speed 10.
+Area 1 has floor y=208 and exit x=752; its camera follows near screen x=143 in
+16-pixel steps to x=512. Area 2 has floor y=208 through local x=128, a gap from
+x=136–248 and floor from x=256; falling to y=368 reaches its measured exit.
+`STAGE1A.MMD` now reproduces this motion with Q8 horizontal fractions, floor
+collision and the 60/50 PAL accumulator. Area 4 additionally supports the
+continuous y=208 floor, x=248 wall and a camera that holds Valis at screen x=143
+until camera X=105. Its stream map compares exactly over 8 PCE views (458,752
+pixels; columns 0–44). A diagnostic full `$42D8` run in area 4 with the
+player-control gate cleared reaches player anchor `(240,720)` and camera X=97;
+the frame call then stops at the resident `$E3C4` wait-loop address with room
+ID still 3. This override is not gameplay evidence and does not classify the
+stage exit. Its trace is
+[`room3-right-300.json`](../build/stg1a-review-20261203/full-frames/room3-right-300.json).
+Area 3 now has an auto-script reconstruction. In the complete 1,027-update
+source trace, the control gate stays set until the room changes to area 4;
+this capture contains no interactive player segment. Earlier input/floor probes
+called room routines without the full dispatcher, so their velocity and floor
+results are not authoritative. In the real `$42D8` loop, zero-page `$21` bit 2
+is set and `$4CD9` returns before player physics; clearing the bit enables
+movement only as a diagnostic override. The short room-index probe from area 2
+reaches area 3 at update 108 and returns at `$E3C4`; the separate full-loop trace
+from the static area-3 save runs 1,027 updates before changing to area 4. The
+probe stops at the resident wait-loop address `$E3C4`; that stop is not an
+identified disc/module handoff. The trace supports the observed scripted
+sequence, not an unobserved control phase. The
+area-4 camera, collisions and exit still need complete source comparison.
+
+### STG1A event object art and animation
+
+The 19-byte templates at CDRAM `$A09C + type*19` provide each object's class,
+state byte, animation ID and PCE sprite palette. `tools/extract_stg1a_event_objects.py`
+uses the frame descriptors at `$A7E4` and sprite palettes at `$A464` to export
+12 source frames as indexed Genesis tile data and a [PCE art atlas](../build/stg1a-review-20261203/event-objects/atlas.png).
+The visual shapes are now available, but the IDs still have no verified game
+names or AI descriptions.
+
+`tools/probe_stg1a_event_animations.py` runs the original animation selector
+`$67F7` and update routine `$67DD` without disc reads. It confirms type 17
+stays on frame `$65`, type 22 on `$7D`, type 19 alternates `$32/$33` every two
+source updates, and type 20 cycles `$34–$3B` with each frame lasting two source
+updates. This checks animation timing only; collision, damage and full game
+timing are not included.
+
+`tools/probe_stg1a_event_objects.py` now runs `$42A3`, the actual area event
+handler, and `$584D` for 16 source updates. It confirms 12.4 fixed-point pixel
+coordinates: X is stored at `$2569/$2582`, Y at `$2537/$2550`, and `$D6/$D7`
+carry X/Y into `$5729`. In area 2, type 17 is at world `(2168,208)` with camera
+X 2048; in area 3, type 22 is `(2632,32)`, type 19 `(2728,32)`, and type 20
+`(2728,288)` with camera X 2560. In the isolated 16-update object probe, type
+19 advances Y 12 pixels and type 20 advances Y 6 pixels. The complete `$42D8`
+loop also moves type 22 by 8 raw 12.4 units per update (0.5 pixel); type 17
+remains stationary.
+
+An earlier version of `tools/probe_stg1a_event_frame_loop.py` called 28 frame
+routines directly and reported false stop points at Y=320.25/320. The complete
+outer dispatcher `$42D8` also runs frame preparation `$6DAE/$53F1`; with that
+dispatcher, type 19 reaches world Y=332, type 20 Y=438, and type 22 Y=232
+after 400 updates; none becomes stationary. However, the source SAT has 0
+entries from update 10 through update 400 in this static-state replay. These
+positions therefore show internal object updates, not verified visible
+gameplay. The Mega CD port applies the measured rates and clips against the
+320×240 viewport, but sprite visibility/timing still needs an active save. The
+[corrected full-loop trace](../build/stg1a-review-20261203/event-objects/outer-loop-room2-400.json)
+contains each source update and object state; the
+[PCE frame samples](../build/stg1a-review-20261203/event-objects/pce-room2-neutral-samples-1-100-200-400.png)
+show updates 1, 100, 200 and 400.
+
+The area-3 static-state initializer starts at player raw coordinates
+`(43520,1024)` and camera `(40960,0)`. The earlier per-routine input scan did
+not call the complete dispatcher. In a full `$42D8` update, `$4CD9` returns
+before player physics while zero-page `$21` bit 2 is set; this bit is set by
+the room/state setup. Clearing it makes movement and gravity run, but that is a
+diagnostic override, not proof that the saved state is a playable area. With
+the normal bit set, the internal camera Y advances while VDC scroll Y remains
+56, and the player-coordinate fields stay cleared. A pressed `$04` still
+reaches the `$E3C4` handoff sentinel from `$CCF0`; the probe stops before CD
+handling, so this is not a verified area exit. The full-loop probes are in
+[`outer-loop/`](../build/stg1a-review-20261203/outer-loop/); the earlier bit
+scan and handoff checks remain in
+[`button-scan-room2/`](../build/stg1a-review-20261203/button-scan-room2/)
+and [`bit04-checks/`](../build/stg1a-review-20261203/bit04-checks/).
+The captured area-3 sequence is a scripted interval: `$21` bit 2 stays set
+through all 1,027 source updates before the room changes to area 4. An interactive
+phase is not present in this trace.
+
+The input path is now traced from the System Card fields at `$2228/$222D` into
+the player zero-page buffers. PCE I writes `$01` and PCE II writes `$02` to the
+first new-press slot; `$46E4` copies that slot to `$22` and `$2228` to held
+buffer `$23`. The area-4 action branch at `$487C` tests bit 1 of `$22`, so PCE
+II triggers the visual action. In the supplied static state, room IDs 0–2 have mode `$2378=3`; room
+ID 3 has mode 0. A complete `$42D8` update with `$22=$02` in room 3 changes animation state through
+`$4FC4`: `$243C` and `$240A` become 6, `$2455` and `$2487` become 4, and
+`$246E` becomes 10. `$47C9` sets timer `$239A` to 10. The first neutral update
+has four SAT entries; the first `$22=$02` update has five. The action SAT count
+then varies through update 12 and is zero from update 13, while the neutral SAT
+list is present through update 16 and zero from update 17. `$243C` remains 6
+through update 23 and returns to 0 on update 24. The sprite composition changes
+on the first input update; its meaning is not classified. The full dispatcher
+was used for these captures with a one-update `$22=$02` edge and `$23=$02`
+held input. This establishes the source action path, but the save is static;
+it does not establish native gameplay timing or original CD/VBlank cadence.
+The separate
+`$CE9E` probe returns after 246,473 CPU steps without disc reads. No sword hit,
+damage, or enemy response is confirmed.
+
+The [PCE-to-Mega Drive comparison](../build/stg1a-review-20261203/action-input/pce-action-vs-megadrive-current.png)
+shows the first neutral/input-bit-`$02` update beside the port's current idle
+pose; the Mega Drive panel is rendered from assets and map data, not captured
+from an emulator. The [first 12 updates](../build/stg1a-review-20261203/action-input/pce-action-first-12-updates.png)
+show frames from the complete source dispatcher while SAT entries are still
+being drawn. The [30-update `$22=$02` trace](../build/stg1a-review-20261203/outer-loop/room3-bit02-30.json)
+and [PCE frame sequence](../build/stg1a-review-20261203/outer-loop/pce-room3-bit02/)
+preserve state and images. The four 30-update source traces are in
+[`build/stg1a-review-20261203/action-input/`](../build/stg1a-review-20261203/action-input/).
+
+`tools/pack_stg1a_event_objects_md.py` prepares the observed objects across
+the four Mega Drive CRAM lines while preserving every background, HUD and
+player-referenced palette word. The first combined area-2 pack used 528 event
+tiles (1,365 VDP tiles including the shared atlas); it was later expanded to
+include Type 17's timed animation, as recorded at the end of this status. The
+analysis pack extracts 398 event tiles for
+area 3: types 19 and 20 remain exact in line 3, and type 22 now matches all
+2,919 opaque pixels exactly across lines 0–2. The previous Type 17-only
+palette baseline used four palette-line layers and matched 555/567 RGB pixels
+(97.88%); the combined Type 16/17 allocation is documented below. The event
+sprite blob for area 3 remains an analysis asset and is not loaded by the auto-script. The initial
+single-line results under
+[`event-objects/md-adaptation`](../build/stg1a-review-20261203/event-objects/md-adaptation/)
+are retained as a baseline. The updated [area-2 comparison](../build/stg1a-review-20261203/palette-line-layers-v2/room1_frame_comparison.png),
+[area-3 comparison](../build/stg1a-review-20261203/palette-line-layers-v2/room2_frame_comparison.png)
+and [report](../build/stg1a-review-20261203/palette-line-layers-v2/report.json)
+show both adapted sprites. Running the packer with `--emit-game-assets` writes
+the event blobs for analysis and regenerates `game/src/stage1a_event_assets.h`
+with per-chunk palette, frame and animation-sequence tables.
+
+`tools/probe_stg1a_event_render.py` executes each area's original handler and
+per-object renderer `$5B96` (including `$7952/$796C/$D4BE`), then compares the
+generated PCE SAT components to the source descriptors. All four object
+layouts match exactly. The verified screen anchors are type 17 `(120,200)` in
+area 2, then types 22 `(72,24)`, 19 `(168,24)` and 20 `(168,280)` in area 3.
+Type 17's event high bit produces horizontal flip. The [runtime PCE-to-MD
+scene comparisons](../build/stg1a-review-20261203/event-objects/runtime-scenes/)
+show the actual source SAT positions over the PCE map beside a 320×240 render
+from the MD room resources; both backgrounds have zero color mismatches. This
+is a source-render probe, not a synchronized gameplay recording or an emulator
+capture of the Mega CD build. `STAGE1A.MMD` now loads the room-specific sprite
+tiles at VDP tile 837, draws the four observed instances in linked SAT slots,
+uses their source anchors and flip flag, and advances types 19/20 with their
+measured 12.4 movement and two-update animation steps. The PAL build converts
+50 display frames to 60 source updates with a 6:5 accumulator. The 120×48 type
+22 is split into eight VDP sprites no larger than 32×32; the first area-3
+composition uses 13 SAT entries including Valis, within the VDP's 80-sprite
+frame limit. Type IDs still
+have no verified names or AI classification, and the renderer currently covers
+only these four observed instances.
+
+The local `mcs` folder has no STG1A gameplay save, so collision outside the
+measured floor/gap samples, attacks, damage and the last two area transitions
+still need source decoding or gameplay evidence.
+
+### PCE ↔ Mega CD frame samples
+
+The PCE contact sheet contains 20 selected snapshots from frames 40–480. The
+backdrop stays fixed in these samples. Sprite matching locates the same idle
+pose at frames 40–100 and 150–200, a jump at 125, one walking pose at 225, then
+the idle pose 30 pixels farther right from 250–480. The full sample-by-sample
+mapping and the four direct image comparisons are in the
+[frame comparison report](../build/stg1a-review-20261203/frame-by-frame/README.md).
+
+| PCE frame | PCE descriptor | Mega CD frame | Opaque pixels within 20 RGB levels | Mean channel error |
+|---:|---|---:|---:|---:|
+| 100, idle | `$8636` / `$AF18` | 2550 | 585/585 | 6.686 |
+| 125, jump | `$AF6F` | 2412 | 581/581 | 6.225 |
+| 225, walk | `$8667` / `$AF49` | 2603 | 586/586 | 5.981 |
+| 250, idle after moving right | `$8636` / `$AF18` | 2710 | 585/585 | 6.686 |
+
+All four direct PCE screenshot-to-Mega CD actor crops have maximum RGB error
+14. Background comparisons exclude the PCE HUD and both actors; after the
+Mega CD's 9-pixel vertical scroll adjustment, 94.5–94.6% of the remaining
+pixels are within 20 RGB levels, with mean channel error near 5.3. The
+[idle](../build/stg1a-review-20261203/frame-by-frame/idle-actor.png),
+[jump](../build/stg1a-review-20261203/frame-by-frame/jump-actor.png), and
+[walk](../build/stg1a-review-20261203/frame-by-frame/walk-actor.png) plus
+[later idle](../build/stg1a-review-20261203/frame-by-frame/idle-right-actor.png)
+crops show the direct comparison. At the walking and later-idle samples, the
+actor's screen X matches exactly. That earlier build did not yet include the
+dialog or HUD overlay.
+
+These four PCE↔Mega CD samples came from the earlier H32/NTSC build. They are
+selected snapshots, not a synchronized continuous replay: the PCE contact
+sheet does not contain every emulated frame, and there is no PCE CUE or
+recorded input movie in the workspace. The later H40 run below supersedes the
+actor comparison. The module still lacks the complete route, combat, event AI,
+the last two area exits and dialog; its extracted HUD is static. Areas 1–2 now
+use source-derived player movement and partial floor collision.
+
+### PAL H40/V30 capture
+
+An earlier EU/PAL build of the four-room maps, first-area stream, first-two-area
+physics and event sprite integration compiled into
+`build/valis3-stage1a-stream-physics-pal.iso` (3,135,488 bytes). It was not
+launched in the local emulator because its configured system folder has no EU
+BIOS. The current EU/PAL build with the area-3 script is documented below. An earlier
+US-security/PAL diagnostic booted at 320×240 H40/V30 but reported 59.923 Hz,
+so it does not certify the requested 50 Hz runtime.
+
+The earlier H40 verification of the single-room player-art build compares four representative full-screen samples:
+PCE frames 100, 125, 225 and 250 with Mega CD frames 2550, 2412, 2603 and
+2710. All 2,337 opaque actor pixels match within 20 RGB levels, with maximum
+error 17. The remaining pixels outside HUD, actors and frame-250 dialog match
+100% within 20 levels (mean error 3.25–3.68). A separate actor-only comparison
+covers all 20 selected PCE contact-sheet samples: all 20 screen X positions
+match, all visible actor pixels pass within 20 RGB levels, and maximum direct
+PCE-to-Mega CD error is 14. The last four contact-sheet panels clip the actor's
+bottom, so those rows compare 509 visible opaque pixels. Plane B is offset down
+16 pixels to align the HUD; the extracted bar values and clock remain static.
+These gameplay captures validate the previously extracted actor art, not the
+new four-room module's movement or transitions. PCE source-routine probes and
+the stream-map comparison validate maps and measured motion separately. See
+the [H40 comparison report](../build/stg1a-review-20261203/pal-runtime-40x32/H40-frame-comparison.md)
+and the [20-sample actor montage](../build/stg1a-review-20261203/pal-runtime-40x32/direct-frame-check-3/STG1A-20-sample-actor-comparison.png).
+
+### Area 3 full-loop script and frame comparison — 2026-12-03
+
+The supplied STG1A save is a static state, not active gameplay. Starting from
+room ID 2, the PCE probe ran the real `$42D8` outer dispatcher with neutral
+input and its `$21` bit 2 left set. It completed 1,027 source updates; the room
+index then advances to area 4 (ID 3). The probe stops at resident wait-loop
+address `$E3C4`; that stop does not identify a new disc module or stage exit.
+The VDC scroll remains `(0,56)` during this run. `$29E8` changes as a separate
+camera/script variable and is not the VDC scroll register. The full trace,
+including per-update SAT entries and runtime state, is in
+[`trace.json`](../build/stg1a-review-20261203/full-frames/room2/trace.json).
+
+The BAT/VRAM has 23 distinct map states, first applied at source updates
+`1, 32, 64, 96, 384, 512, 608, 640, 672, 704, 878, 889, 899, 910, 921, 931,
+942, 953, 963, 974, 985, 995, 1006`. The 40×32 maps use 112 script tiles
+(IDs 837–948), and the ten intro sprite patches use 160 tiles (IDs 949–1108).
+This fits in 1,109 of the Mega Drive's 2,048 VDP tiles. All states fit the four
+shared palette lines with zero color quantization. Seventeen late map states
+reuse one pattern that had come from the event atlas; the packer now puts that
+pattern in the script's own tile block, so runtime no longer needs the separate
+event blob. The intro palette is active for updates 1–8, then the room palette
+is restored through update 512. Update 608 switches to a four-line script
+palette with 12, 12, 12 and 11 nonzero colors in its respective lines.
+
+I also packed the visible sprite pixels from updates 1, 4, 5, 6, 7 and 8 as ten
+32×32 Mega Drive sprite patches (160 tiles, IDs 949–1108). Their 13 captured
+colors temporarily occupy palette line 3; the room palette is restored at
+update 9. The 68000 uploads these patterns and updates the BAT map and SAT on
+the measured source updates. The asset manifest is
+[`stage1a_room2_script.json`](../game/res/gfx/stage1a_room2_script.json) for
+the maps and
+[`stage1a_room2_script_sprites.json`](../game/res/gfx/stage1a_room2_script_sprites.json)
+for the sprite patches.
+
+The frame comparison checks all 1,027 PCE renders (256×224) against the
+software-rendered Mega Drive 320×240 viewport, comparing their 256×224 overlap:
+58,892,288 pixels, zero mismatches. The [report](../build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json)
+and [frame montage](../build/stg1a-review-20261203/full-frames/room2/script-comparison/frame-comparison.png)
+show the result. The Mega Drive images are produced by the BAT/tile/sprite
+renderer, not captured from an emulator or hardware. The 64 extra columns and
+16 lower rows therefore have no matching PCE pixels in this comparison.
+
+Rebuild the packed assets and comparison from the captured trace with:
+
+```powershell
+py -3 tools/pack_stg1a_room2_script.py
+py -3 tools/pack_stg1a_room2_script_sprites.py
+py -3 tools/compare_stg1a_room2_script.py
+```
+
+The EU/PAL ISO built with these assets is
+[`valis3-stage1a-room2-script-pal.iso`](../build/valis3-stage1a-room2-script-pal.iso)
+(3,203,072 bytes). The configured local emulator has no EU BIOS, so this build
+has not been booted to verify 50 Hz timing or its VDP DMA/SAT behavior. The
+full source trace supports the area-3 auto-script and has a frame-exact software
+comparison. The area-4 exit is wired to STG2A from the measured PCE timing, but
+it still needs a Mega CD runtime capture. The observed area-3 source sequence is
+non-interactive for its full 1,027 updates and is ported as an auto-script.
+STG1A still needs validated action hit/damage behavior, enemy response and
+complete event AI; the PCE II action mapping is now established. Then continue in the PCE
+order listed above: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C and
+STG5A.
+
+### Area 4 exit and STG2A handoff — 2026-12-03
+
+No active STG1A gameplay state was present in the supplied Mednafen folders, so
+the exit was traced from the static STG1A state with synthetic right input in
+the PCE source probe. The original retail CUE and track files supplied the CD
+sectors. This is a source-routine capture with manually released VBlank waits,
+not a native Mednafen movie.
+
+The fourth room starts at player `(32,720)`. Right input reaches X=242 on source
+update 143, where the PCE changes player mode and advances its script dispatch.
+The player is held at the wall X=248 by update 150. After 95 more source
+updates, update 238 resets the room index and requests track-2 sectors 3440 and
+3441; the PCE frame shows its `Ver. 3.00 / JUST A MOMENT...` loading screen.
+A 300-update neutral trace produces no CD read. `$E3C4` is the resident VSync
+wait loop, and a direct `$CE9E` call changes VRAM but neither the viewport nor
+CD state; neither address is the stage handoff. Traces and the captured PCE
+frame are under
+[`build/stg1a-review-20261203/area4-cd-backed/`](../build/stg1a-review-20261203/area4-cd-backed/).
+
+`game/src/stage1a_state.c` now starts a 95-source-update timer when area 4
+reaches X=242, then calls the existing `engine_transition_scene` API for
+`FILE_STAGE2_MMD` at `(32,160)`. PAL's existing 6:5 accumulator keeps this
+timer in PCE source updates rather than 50 Hz video frames. The destination is
+chosen from the documented PCE campaign order: STG2A follows STG1A. The captured
+CD read only proves that the retail disc loader starts; it does not identify
+the loaded module, so this transition is wired but not yet runtime-confirmed.
+
+Build command:
+
+```powershell
+.\tools\build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stage1a-exit-pal.iso
+```
+
+It produced
+[`valis3-stage1a-exit-pal.iso`](../build/valis3-stage1a-exit-pal.iso) (3,203,072
+bytes). The build succeeds. Local Mega CD playback remains unverified because
+the configured emulator lacks its EU BIOS; the native Mednafen window also
+could not be activated (`failed to activate captured window`).
+
+### STG1A action sprite frames — 2026-12-03
+
+The supplied `mcs` folder has no active STG1A gameplay save; its seven saves are
+for later blocks (listed below). The initial extraction captured only the first
+12 source updates from synthetic `$22=$02` input. It did not establish the
+physical button mapping or the full animation duration; the write-level and
+23-update frame audit below supersede those limits. The identity of the
+separate palette-8 sprite `pattern962` remains unknown, so it stays a separate
+area-4 actor.
+
+`tools/pack_stg1a_action.py` extracts and remaps the PCE sprite patterns into
+the Mega Drive resource. The sequence uses 92 Genesis 8×8 tiles at tile base
+1055 (ending at 1146), within the 2,048-tile VDP pattern space. Action sprites
+use CRAM line 3; palette 5 maps exactly, while palette 6 is quantized to that
+line. `pattern962` uses MD palette line 0, mapped from the PCE CDRAM sprite
+palette 8 at `$A564`; 34.87% of its opaque pixels match exact RGB against the
+existing 64-color room palette. Its live PCE VCE palette remains unverified.
+The largest action
+components are 32×32 pixels, within the VDP's sprite dimensions; up to seven
+dynamic action sprites are drawn per source frame, plus the separate area-4
+actor. This keeps the stage within the 64-color CRAM budget
+and the existing 320×240 H40/V30 viewport.
+
+The generated resource is `game/res/gfx/stage1a_action_sprites.bin`, with its
+generated definitions in `game/src/stage1a_action_assets.h`. The state module
+loads it at tile 1055 and initially advanced 12 PCE source updates in area 4.
+The correction below extends playback to the measured 23 updates. Mega Drive
+A/C trigger it, matching the verified PCE II mapping, while B remains jump.
+PAL's 6:5 accumulator preserves source-update timing.
+
+A follow-up full `$42D8` source trace pressed `$22=$02` on update 1 while
+holding right in `$23=$20`. Valis stayed at X=32 for all 12 action updates;
+the matched right-only trace began moving at update 4. The port's movement lock
+during those 12 visual frames matches this observed behavior. Traces are
+[`room3-action-right-12.json`](../build/stg1a-review-20261203/action-input/room3-action-right-12.json)
+and [`room3-right-only-12.json`](../build/stg1a-review-20261203/action-input/room3-right-only-12.json).
+
+The software-rendered common-crop comparison covers 12 frames at 256×224 each
+(688,128 pixels total). It has 2,334 mismatched pixels overall; the largest
+per-frame count is 258, the worst mean absolute channel error is 0.2909, and
+the final frame matches exactly. This compares the PCE source capture with a
+software Mega Drive rendering of the packed assets, not an emulator capture.
+Comparison image, atlas and machine-readable report are under
+[`build/stg1a-review-20261203/action-port/`](../build/stg1a-review-20261203/action-port/).
+
+The EU/PAL build command was:
+
+```powershell
+.\tools\build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stage1a-action-pal.iso
+```
+
+It produced [`valis3-stage1a-action-pal.iso`](../build/valis3-stage1a-action-pal.iso)
+(3,207,168 bytes). The build succeeded, but Mega CD playback remains
+unverified because the local setup has no EU BIOS and the Mednafen window could
+not be activated. Confirm the area-4 handoff and use verified gameplay evidence
+for combat effects and enemy response. The source poll and game code now confirm
+PCE II feeds the `$22=$02` action edge. PCE Area 3 is already reproduced as an
+auto-script.
+
+### STG1A cross-area action trace — 2026-12-03
+
+I ran the same 12-update PCE frame loop for rooms 0, 1 and 3 (areas 1, 2 and
+4), comparing `$22=$02` against neutral input. Areas 1 and 2 had zero changed
+pixels in all 12 frames; adding held `$23=$02` also produced no visual or
+player-state change. Area 4 changed 12,770 pixels across the same 12 frames.
+These source-level traces from the static save do not prove damage behavior;
+the later write-level poll trace identifies PCE II as the `$22=$02` action.
+
+`stage1a_state.c` now loads and draws the action resource only in room 3 (area
+4), while keeping measured movement enabled in rooms 0 and 1. This avoids
+transferring the 92 action tiles (2,944 bytes) on area 1 and 2 room loads. The
+per-frame counts and difference montage are
+[`cross-area-comparison.json`](../build/stg1a-review-20261203/action-areas/cross-area-comparison.json)
+and
+[`cross-area-difference.png`](../build/stg1a-review-20261203/action-areas/cross-area-difference.png);
+raw traces and frames are in the same `action-areas` directory.
+
+The updated EU/PAL module build completed as
+[`valis3-stage1a-action-area4-pal.iso`](../build/valis3-stage1a-action-area4-pal.iso).
+It has not been run in the emulator: the configured setup only has a US BIOS,
+which rejects an EU image. Enemy hits/damage, full event AI, area-4 handoff and
+50 Hz runtime behavior remain open. The physical PCE II action mapping was
+confirmed by the later write-level probe below.
+
+### PCE controller input and action mapping — 2026-12-03
+
+`tools/capture_runtime_state.py` accepts `--joy-low` and `--joy-high` active-low
+PCE nibbles and records writes across the System Card pad buffers. With real
+System Card VSync, PCE I (`--joy-low 0x0E`) writes `$01` to `$222D` at slot 0;
+PCE II (`--joy-low 0x0D`) writes `$02`. Their matching held values are `$01`
+and `$02` in `$2228`. The writes occur at `$E4DB` in the System Card's five-slot
+poll loop. This write-level record supersedes the earlier mixed IRQ-boundary
+snapshot, which did not reliably represent the value consumed by the game.
+
+The original game routine `$46E4` copies `$2228` to `$23` and `$222D` to `$22`.
+At `$487C`, the area-4 action branch tests bit 1 of `$22`. The source chain
+therefore confirms that a new PCE II press triggers the visual action; PCE I
+maps to `$01` and does not satisfy that branch. The complete `$42D8` dispatcher
+was replayed for 30 updates with `$22=$02` on the first update and `$23=$02`
+held, producing the action animation. Mega Drive A/C remain the port's mapping
+for this PCE II action. This is a source routine replay from a static save,
+not a native gameplay movie, and confirms no hit, damage or enemy response.
+
+Reports: [`physical-i-write-trace.json`](../build/stg1a-review-20261203/action-input/physical-i-write-trace.json),
+[`physical-ii-write-trace.json`](../build/stg1a-review-20261203/action-input/physical-ii-write-trace.json),
+and [`physical-ii-source-dispatcher.json`](../build/stg1a-review-20261203/action-input/physical-ii-source-dispatcher.json).
+
+A separate source-only comparison injected `$22=$01` for one update through the
+same area-4 dispatcher. It produced four SAT entries and changed `$2390`; the
+`$22=$02` trace produced five SAT entries and the observed action-frame state.
+The `$01` images and trace are in
+[`room3-bit01-frames/`](../build/stg1a-review-20261203/action-input/room3-bit01-frames/)
+and [`room3-bit01.json`](../build/stg1a-review-20261203/action-input/room3-bit01.json).
+The later write-level poll trace maps physical I and II to these same `$01` and
+`$02` new-press bits. The distinction identifies the visual action trigger,
+but not a hit/damage result.
+
+I also replayed 30 complete `$42D8` updates with the earlier IRQ-snapshot
+candidate: `$22=$08` and `$23=$02`. It matched neutral on all 30 updates. The
+later write-level trace shows that the actual PCE II new-press write is
+`$222D=$02`; the corrected `$22=$02`, `$23=$02` dispatcher run is linked above.
+The older [candidate trace](../build/stg1a-review-20261203/action-input/room3-pce-pad-II-candidate.json)
+and [12-frame comparison](../build/stg1a-review-20261203/action-input/ii-buffer-vs-action-12-frames.png)
+are retained as the investigation that exposed the unreliable IRQ-boundary
+snapshot.
+
+### Supplied Mednafen save inventory — 2026-12-03
+
+I extracted all seven `.mcN` files from
+`H:\mednafen-1.32.1-win64\mcs` with `tools/extract_state.py` and identified each
+resident stage from its CDRAM `STG` block. These are useful gameplay references
+for the later campaign work, but none is a STG1A save:
+
+| Mednafen slot | PCE block | Extracted directory |
+|---|---|---|
+| `.mc0`, `.mc1` | STG2A | `build/mednafen-mcs/slot0`, `slot1` |
+| `.mc2` | STG2C | `build/mednafen-mcs/slot2` |
+| `.mc3`, `.mc9` | STG4A | `build/mednafen-mcs/slot3`, `slot9` |
+| `.mc4`, `.mc5` | STG3A | `build/mednafen-mcs/slot4`, `slot5` |
+
+The corrected path `H:\mednafen-1.32.1-win64\mcs` contains seven later-stage
+states but no active STG1A gameplay save. Continue with source-level PCE frame
+traces for STG1A; reuse those later-stage states in PCE campaign order after
+STG1A is closed.
+
+### STG1A area-2 event palette baseline before Type 17 sequence — 2026-12-03
+
+Type 17 uses four Mega Drive palette-line layers. Type 16 uses one palette line
+per 32×32 sprite chunk. The combined allocation uses six CRAM entries that are
+not referenced by the area-2 BAT/HUD or player: Type 17 uses line-0 slots 14–15
+and line-2 slot 15; Type 16 uses line-3 slots 11–13. The room still uses the
+same 64-entry CRAM, and every background/player-referenced palette word stays
+unchanged.
+
+That earlier pack matched 79.89% of Type 17's 567 opaque pixels in its initial
+pose and 68.03% of Type 16's 19,875 opaque frame pixels (mean absolute RGB
+errors 2.571/255 and 8.382/255). The initial Type 17 pose used 96 tiles
+(3,072 bytes); Type 16 used 432 tiles (13,824 bytes). The then-current 528-tile
+event block spanned VDP tile IDs 837–1364; the expanded sequence45 pack is
+documented at the end of this file.
+
+In area 3, Type 22 now maps all 2,919 opaque pixels to exact RGB colors. Four
+otherwise unused CRAM entries on line 0 (slots 2, 4, 5 and 6) hold its missing
+colors; Types 19 and 20 remain exact on line 3, and the player/background slots
+are preserved. The extracted event sprite pack uses 398 tiles and remains on
+disk for future interactive behavior. The auto-script instead uses its
+independent 112-tile BAT atlas at 837 and 160-tile sprite atlas at 949. Its 23
+maps and 10 sprite patches compare exactly against all 1,027 PCE updates:
+58,892,288 overlap pixels, zero color mismatches. The [area-2 comparison](../build/stg1a-review-20261203/palette-line-layers-v2/room1_frame_comparison.png),
+[area-3 event comparison](../build/stg1a-review-20261203/palette-line-layers-v2/room2_frame_comparison.png),
+[script comparison](../build/stg1a-review-20261203/full-frames/room2/script-comparison/frame-comparison.png)
+and [slot/report audit](../build/stg1a-review-20261203/palette-line-layers-v2/report.json)
+show these results. The script packer now copies the one shared tile into the
+script atlas instead of depending on the unloaded event blob.
+
+The latest 320×240 EU/PAL build used:
+
+```powershell
+.\tools\build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stage1a-palette-layers-vram-atlas-pal.iso
+```
+
+It produced [`valis3-stage1a-palette-layers-vram-atlas-pal.iso`](../build/valis3-stage1a-palette-layers-vram-atlas-pal.iso)
+(3,203,072 bytes). This is an asset comparison and successful compile only;
+the ISO still needs a Mega CD runtime check. The configured emulator lacks an
+EU BIOS, and the supplied saves contain no active STG1A gameplay state.
+
+### STG1A area-2 fall: frame-by-frame source comparison — 2026-12-03
+
+With no active STG1A save, I ran 108 complete `$42D8` source updates from the
+static state using synthetic PCE RIGHT (`$23=$20`). The probe now has a
+background-only mode so sprite timing does not contaminate the map comparison.
+Every PCE 256×224 playfield was compared with the current Mega Drive room-1 map
+rendered at 320×240; the 256×224 overlap has zero RGB mismatches across
+6,193,152 pixels. This is a software render comparison, not a Mega CD emulator
+capture. The [108-frame report](../build/stg1a-review-20261203/room1-interaction/frame-comparison/mega-drive-software/report.json)
+and [selected-frame montage](../build/stg1a-review-20261203/room1-interaction/frame-comparison/mega-drive-software/frame-comparison.png)
+show the result.
+
+The same source trace advances the room index from area 2 (`1`) to area 3 (`2`)
+at update 108 when player Y reaches 368 pixels. That matches the existing
+`STAGE1A_ROOM1_EXIT_Y` transition in `stage1a_state.c`. The PCE controller
+routine at `$46E4` copies `$222D` to `$22`; the area-4 action branch at `$487C`
+tests bit 1 of `$22`. The later write-level poll trace below confirms PCE II
+writes `$02` to the consumed first slot. Hit/damage and enemy response remain
+unverified.
+
+The frame comparison covers the playfield only. Actor poses, event SAT
+visibility/animation, collision and damage, and the Mega CD runtime handoff
+remain separate work. The new `--background-only` and `--no-hud` options keep
+future PCE-to-Mega Drive room comparisons explicit about what is being
+measured.
 
 ## Adding a new stage from a save state
 
@@ -128,8 +945,9 @@ python3 tools/extract_state.py "STATE.mcX" build/state_NAME
 
    `summary.json` shows the `STG` block found in CDRAM, the BAT scroll and the
    palette set.
-3. Pack BAT windows from the state — arguments give the top row of each
-   32x24 crop:
+3. Pack BAT windows from the state — arguments give the top row of each crop.
+   The default is 32×24 cells; use `--width 40 --height 32` for the current
+   STG1A PAL plane, of which 30 rows are visible.
 
 ```
 python3 tools/pack_state_window.py "STATE.mcX" stageN_state ROW0 ROW1
@@ -354,3 +1172,448 @@ ROM and the Genesis Plus GX core, then pass its output directory to
 `tools/pack_genesis_city.py`. The packer keeps both planes, the fixed HUD,
 the four CRAM lines and the linked sprite pieces for the player, the encounter
 and combat. The port controls the encounter timing, leaper movement and damage.
+
+## STG1A area 2: Type 16 asset and runtime — 3 Dec 2026
+
+The complete PCE loop `$42D8` creates object type 16 in object-array slot 22 on
+source update 2. The live record is state `$03`, animation `$2E`, class `$D0`,
+frame `$6F`, at world position `(2296,144)`. Its 12 animation steps each last 10
+source updates; the 108-update RIGHT trace shows changes at updates 2, 11, 21,
+31, 41, 51, 61, 71, 81, 91 and 101. The object stays at the same world
+position in that trace. This identifies its rendered animation, not its name,
+AI, collision or damage behavior.
+
+`tools/extract_stg1a_event_objects.py` now extracts its nine unique art frames.
+The frame decoder sizes its scratch canvas from the PCE SAT descriptors, which
+prevents the upper parts at Y offsets down to `-$42` from being clipped. The
+source SAT has four components per frame. Its descriptor layout is exact when
+anchored at `(246,138)`; this differs from the raw object-coordinate estimate
+`(248,136)`. The [PCE source and 320×240 Mega Drive software scene](../build/stg1a-review-20261203/event-objects/runtime-scenes-type16/room1_pce_vs_md_scene.png)
+and [SAT/frame report](../build/stg1a-review-20261203/event-objects/runtime-scenes-type16/report.json)
+record the comparison. This is a software asset render, not a Mega CD emulator
+capture.
+
+The 64-entry CRAM pack adapts event chunks across the room's available palette
+lines. After adding Type 17's timed animation, the room-1 event block uses 960
+tiles at IDs 837–1796: 528 for Type 17 and 432 for Type 16. It stays below the
+2048-pattern VRAM limit; the action sprites at 1055 load in area 4, where the
+area-2 block is absent. The current report gives 68.03% exact RGB pixels for
+Type 16 (8.383 mean absolute RGB error on an 8-bit channel scale) and 75.35%
+for all packed Type 17 frames (MAE 3.44). The room background remains exact in
+the software scene render. See the [current palette/tile report](../build/stg1a-review-20261203/event-objects/md-adaptation-type17-transition/report.json)
+and [frame comparison](../build/stg1a-review-20261203/event-objects/md-adaptation-type17-transition/room1_frame_comparison.png).
+
+`game/src/stage1a_state.c` now delays Type 16 until the second room update,
+plays the PCE frame durations, uses the SAT-derived anchor and reverses the
+32-pixel chunks when the source horizontal flip is set. The EU/PAL image
+[`build/valis3-stage1a-type16-pal.iso`](../build/valis3-stage1a-type16-pal.iso)
+compiled successfully at 3,217,408 bytes. Running it on an EU BIOS is still
+pending. STG1A also remains incomplete: verified collision/damage behavior
+and the handoff to STG2A are not established. The physical PCE II action
+mapping was confirmed by the later write-level probe.
+The local Mednafen saves are later-stage states, so the source comparison still
+starts from the static STG1A state with synthetic input.
+
+## STG1A area 2: Type 17 transition and expanded asset pack — 3 Dec 2026
+
+The full PCE frame wrapper `$42D8` was run for 108 updates from the static
+STG1A save with neutral input and with synthetic RIGHT. Both traces switch
+Type 17 in slot 23 at update 87: its animation changes from `$2C`/frame 101 to
+`$2D`/frame 102, and its world coordinates are copied from Type 16 in slot 22.
+The animation table `$B25C` advances through 12 frames at 10 source updates
+per frame; the standalone source stepper matches that table. At update 108 the
+source record is at frame 110. These observations establish a timed state
+change in this trace, not the object's identity, AI, hitbox or damage behavior.
+Traces are under
+`../build/stg1a-review-20261203/event-objects/type17-sat-trace/`.
+
+`tools/extract_stg1a_event_objects.py` and
+`tools/pack_stg1a_event_objects_md.py` now include the initial Type 17 pose and
+all unique frames from animation 45. Area 2 uses 960 event tiles at IDs
+837–1796: 528 Type 17 tiles and 432 Type 16 tiles, for 1,797 patterns total
+including the 837-pattern base atlas. That stays below the VDP's 2,048-pattern
+limit. The target remains 320×240 H40/V30 with four 16-color CRAM lines (64
+entries); assets are chunked to Mega Drive sprite sizes. Type 17 maps 3,784 of
+5,022 opaque pixels to exact RGB (75.35%, mean absolute RGB error 3.44/255);
+Type 16 maps 68.03% exactly (MAE 8.383/255). The frame and palette report is
+`../build/stg1a-review-20261203/event-objects/md-adaptation-type17-transition/report.json`.
+
+The first SAT audit exposed a harness bug: `$D4B0` is the PCE routine that
+resets the software SAT cursor/page and initializes `$309A` to 64; `$D4BE`
+consumes that per-frame sprite budget. The synthetic replay only cleared the
+SAT pointer, so it ran out of sprites after update 8. `call_source_frame` now
+runs the original `$D4B0` before each synthetic `$42D8` update. The full wrapper
+emits nine SAT entries at both updates 2 and 87; all four Type 16 and both Type
+17 components match the source descriptors, patterns and screen positions. The corrected
+[update-2 audit](../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update2/report.json)
+and [update-87 audit](../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update87/report.json)
+keep wrapper output separate from manual per-object draws.
+
+The 87-update trace also reveals Type 16's motion, which is invisible in its
+static world-coordinate arrays. Its SAT anchor travels from `(246,138)` at
+update 2 to `(119,200)` at update 87. The source velocity fields are Q4:
+horizontal `-24/16` pixels per update and vertical `31/16`, with vertical
+velocity dropping by one every two updates until it reaches zero. At update
+87 the velocity switches to horizontal `40/16` and vertical `-24/16`; the
+horizontal velocity then drops by one every two updates. Type 17 changes to
+animation 45/frame 102 and takes Type 16's pre-move position `(120,200)` on
+update 87; from update 88 it follows Type 16 one update behind. At update 120
+their SAT anchors are `(184,150)` and `(183,152)`. The full wrapper and
+per-frame SAT extraction were compared through update 120.
+
+`game/src/stage1a_state.c` now integrates those Q4 velocities, preserves
+fractional position, switches the motion vector at update 87 and makes Type 17
+follow one update behind. This replaces the earlier static Type 16 anchor and
+copies the source's visible transition. The [corrected scene comparison](../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update87/room1_pce_vs_md_scene.png)
+shows the PCE render beside the 320×240 Mega Drive adaptation. The generated
+scene is still an offline comparison, not a Mega CD capture.
+
+The EU/PAL image
+[`build/valis3-stage1a-event-motion-20261203.iso`](../build/valis3-stage1a-event-motion-20261203.iso)
+compiled successfully at 3,235,840 bytes. It has not been run in an EU BIOS,
+and the generated scene is not a Mega CD capture. Continue STG1A by verifying
+the Type 16/17 motion, collision/damage and the area-4 → STG2A handoff in a
+compatible runtime. The physical PCE II action mapping is recorded above.
+After STG1A, follow the PCE order: STG2A, STG2B, STG2C,
+STG3A, STG3B, STG4A, STG4B, STG4C and STG5A.
+
+## STG1A area-4 action cadence correction — 3 Dec 2026
+
+I replayed 30 complete `$42D8` updates from the static STG1A save with a
+one-update PCE II edge (`$22=$02`) and no held input. The System Card poll trace
+maps physical PCE II to this edge. The action state remains active through
+source update 23 and returns to the prior pose on update 24. Repeating the
+trace while holding PCE II produced identical SAT descriptors and player
+action state across those 23 updates, so the action does not require a held
+button. The trace is source reconstruction from a static save, not a gameplay
+movie.
+
+The frame-by-frame PCE-to-Mega Drive software comparison covers all 23 updates
+at the 256×224 common crop. Updates 1–7 have 225 differing pixels each;
+updates 8–23 have 99 each, for 99.76% exact pixels across 1,318,912 samples.
+The recurring 99-pixel difference is in the `pattern962` SAT rectangle;
+updates 1–7 add 126 attack-sprite pixels. Palette 8 uses the CDRAM source
+table as a visual candidate, so this remains a software comparison rather
+than hardware color validation. The [23-frame comparison](../build/stg1a-review-20261203/action-frame-audit/md/action-frame-comparison.png),
+[machine-readable report](../build/stg1a-review-20261203/action-frame-audit/md/action-frame-comparison.json),
+and [PCE source trace](../build/stg1a-review-20261203/action-frame-audit/pce-ii-edge-only-trace.json)
+are preserved under `build/stg1a-review-20261203/action-frame-audit/`.
+
+`tools/pack_stg1a_action.py` now packs selected source-update ranges and reads
+their matching PCE render directories. The combined game asset uses 16 unique
+sprite patterns, 131 frame entries and 140 8×8 tiles at IDs 1055–1194, below
+the 2,048-pattern VDP limit. `stage1a_state.c` plays both source sequences and
+keeps the separate `pattern962` actor visible throughout, matching the PCE SAT
+trace. The action tiles are loaded only in area 4 and reuse area-specific VRAM.
+
+The `$2390` counter advances during neutral play: it is 1 at update 1 and
+saturates at 43 by updates 43–44. A separate RUN edge while DOWN is held at
+update 45 resets `$2390`, sets `$2398=32`, `$24B9=24` and `$243C=9`, then moves
+the player 2 pixels per source update through update 76. Update 77 clears
+`$2398` and returns to normal movement. The physical System Card poll reports
+RUN+DOWN as `$48`; pressing RUN after DOWN is held produces new-press `$08` and
+held `$40`. A trace without any earlier PCE II action and a paired trace with
+PCE II produced the same RUN+DOWN result. The dash is independent of the
+visual PCE II action.
+
+The Mega Drive adaptation dashes along the current facing direction. A PCE
+trace now confirms the left-facing case too: after turning left, RUN+DOWN starts
+at update 45 and moves X from 53 to 51, then left by 2 pixels per update until
+the wall clamps X at 16. The source dash window lasts through update 76 and
+ends on 77. The left SAT uses the same action pattern IDs as the right sequence
+with horizontal flip set; the MD sprite list applies `flip` to placement and
+sprite direction.
+
+The existing room-2 script trace holds `$2390=0` through all 1,027 updates and
+the transition into area 4. The port therefore starts the 43-update cooldown
+at zero when room 3 loads, matching that observed route
+([source trace](../build/stg1a-review-20261203/outer-loop/room2-script-1027-with-frames.json)).
+
+`game/src/stage1a_state.c` maps MD A/C to the 23-update PCE II sequence and MD
+Start+Down to the independent 32-update dash after the 43-update cooldown. The
+implementation advances 2 pixels per source update, uses the PCE dash poses,
+and resumes source-like friction after update 32. Start by itself retains the
+existing save/menu behavior.
+
+The PCE-to-Mega Drive software comparison covers all 55 source frames at the
+256×224 common crop: 23 PCE II frames and 32 RUN+DOWN frames. PCE II has 3,159
+different pixels of 1,318,912 (99.76% exact); RUN+DOWN has 3,168 of 1,835,008
+(99.83% exact). Across 3,153,920 pixels, 99.80% match exactly against the
+generated PCE reference images. There are 99 differences per frame in the
+fixed `pattern962` SAT rectangle (x=240–255, y=152–167); the first seven PCE II
+frames add 126 differences around the attack sprites. The PCE images use the
+game color table at CDRAM `$A264`; palettes 5 and 6 match saved VCE CRAM, while
+the target adapts `pattern962` from the source sprite palette at `$A564` to MD
+line 0. The PCE VCE palette 8 remained zero through 30 source updates, so this
+source-table remap is a visual candidate rather than a hardware color
+validation. The [combined
+55-frame comparison](../build/stg1a-review-20261203/action-frame-audit/md-combined/action-frame-comparison.png),
+[machine-readable report](../build/stg1a-review-20261203/action-frame-audit/md-combined/action-frame-comparison.json),
+[PCE II source trace](../build/stg1a-review-20261203/action-frame-audit/pce-ii-edge-only-trace.json)
+and [RUN+DOWN source trace](../build/stg1a-review-20261203/action-frame-audit/pce-run-down-no-ii-trace.json)
+are preserved under `build/stg1a-review-20261203/action-frame-audit/`.
+
+### STG1A palette-8 source-table remap — 3 Dec 2026
+
+I captured PCE VCE and VRAM after updates 1, 7, 23, 24 and 30 of the complete
+area-4 `$42D8` wrapper, with a one-update PCE II edge at update 1. VCE palette
+8 stayed zero throughout. Sprite palettes 5 and 6 stayed unchanged and match
+their CDRAM sprite-table entries word for word. The nonzero palette-8 data for
+`pattern962` is present at CDRAM `$A564`.
+
+`tools/pack_stg1a_action.py` now uses that stored palette as a visual candidate
+for `pattern962`; the generated MD actor uses palette line 0. The existing
+line already belongs to the room's 64-color CRAM, so this does not add colors
+or change the background palette. 34.87% of opaque `pattern962` pixels match
+exact RGB against the room palette. This mapping is still provisional because
+the PCE VCE palette was not loaded in the source trace.
+
+The regenerated 55-frame comparison has 6,327 different pixels out of
+3,153,920 (99.80% exact), down from 8,142. `pattern962` contributes 99
+different pixels per frame; the first seven attack frames add 126 each. The
+EU/PAL image
+[`build/valis3-stage1a-palette8-pal.iso`](../build/valis3-stage1a-palette8-pal.iso)
+compiled successfully at 3,272,704 bytes. Runtime playback remains pending
+because the EU Mega CD BIOS is unavailable. VCE/VRAM snapshots, source trace,
+frame comparison and manifest are preserved under
+`build/stg1a-review-20261203/action-frame-audit/cram-audit/` and
+`build/stg1a-review-20261203/action-frame-audit/md-combined/`.
+
+### STG1A left-facing RUN+DOWN trace — 3 Dec 2026
+
+The full PCE `$42D8` wrapper was run from the static save in area 4. The player
+moved right through update 30, turned left through update 40, then pressed RUN
+while holding DOWN at update 45. `$2390` reached its 43-update cooldown;
+`$2398` opened at 32, and X changed from 53 to 51 at update 45 and by −2 pixels
+per update until the wall stopped it at X=16. The dash window ended on update
+77, matching the right-facing 32-update sequence.
+
+The left SAT uses the same action patterns (688, 664, 840, 836) as the right
+dash, with horizontal flip set. The current MD assets keep the right-facing
+pixels and `stage1a_draw_action_sprites` mirrors positions and sets the VDP
+sprite H-flip from `flip`. A 32-frame left-facing software comparison has 99
+different pixels per frame (99.83% exact); all remaining differences are in
+the provisional `pattern962` palette mapping. This is an offline comparison,
+not a Mega CD capture. Trace, rendered PCE frames and comparison are under
+`build/stg1a-review-20261203/action-frame-audit/left-run-down/`.
+
+The EU/PAL build
+[`build/valis3-stage1a-rundown-20261203.iso`](../build/valis3-stage1a-rundown-20261203.iso)
+compiled successfully at 3,237,888 bytes. It has not been run because an EU
+Mega CD BIOS is unavailable. The source generic enemy-overlap path checks
+`$2398` and calls `$C795` with damage 3; otherwise the player-hit path uses
+`$C728`. No active STG1A enemy was present in the supplied saves, so enemy
+identity, hitbox overlap, HP change and player damage remain unverified.
+
+The next STG1A work is to connect this source-timed collision window to a
+verified stage enemy and its hitbox, then verify the area-4 → STG2A handoff and
+the EU/PAL build in a compatible Mega CD runtime. Later PCE stages remain in
+disc order: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C and STG5A.
+
+### STG1A area-2 contact probe — 3 Dec 2026
+
+With no active STG1A gameplay save available, I ran the complete PCE `$42D8`
+frame wrapper from the static save in area 2 (room index 1), holding right.
+At source update 63, the player and the rendered Type 17 object were both at
+world `(2168, 208)`. I replayed the approach with one-update PCE I (`$22=$01`)
+and PCE II (`$22=$02`) edges at that update; a separate II edge at update 58
+was also captured. The input buffer recorded each edge, but the traces showed
+no change from baseline in player position, player action state `$243C`, HP
+`$238D` (24 throughout), Type 17 state/animation/frame (0/44/101), or SAT.
+
+This does not establish the object's identity or hitbox, nor prove the absence
+of collision behavior in a live playthrough: the probe began from a static save
+and supplied synthetic input. The traces are in
+`build/stg1a-review-20261203/area2-type17-contact/`. STG1A still needs an
+active-gameplay capture or a source collision trace for a verified enemy actor
+before enemy damage and response can be ported with confidence. The later
+event-object collision audit below shows that Type 16/17 are excluded by the
+source collision flags, so they are not evidence for STG1A enemy combat.
+
+As a control, I repeated the contact approach while holding right through
+update 62, then released before update 63 and tested no press, PCE I and PCE II.
+All three traces have the same X positions (2168, 2169, 2170), HP 24, `$243C`
+153, and Type 17 state 0 / animation 44 / frame 101 over updates 62–64. The
+release-control traces are `right-release-baseline.json`,
+`right-release-i-at-63.json` and `right-release-ii-at-63.json` in the same
+directory. This narrows the result to no observable attack or contact response
+in this synthetic setup; it still does not verify a hitbox.
+
+The RUN+DOWN dash sets its retained horizontal velocity from the current facing
+direction, so post-dash friction follows the dash direction. Source traces now
+verify +2 pixels/update facing right and −2 facing left until the left wall. A
+fresh EU/PAL build succeeded at
+[`build/valis3-stage1a-contact-audit-pal.iso`](../build/valis3-stage1a-contact-audit-pal.iso)
+(3,237,888 bytes). Runtime verification remains pending because the EU Mega CD
+BIOS is unavailable.
+
+### STG1A event-actor collision filters — 3 Dec 2026
+
+I disassembled the source collision path and ran `$C23C` against all five event
+actors created for areas 2 and 3: Types 16, 17, 19, 20 and 22. Their live
+`$23F2` values are `$D0`, `$D0`, `$50`, `$50` and `$54`; each has bit `$40` set.
+The actor scan at `$C2A7` tests that bit and skips the actor. The dash damage
+routine `$C795` tests mask `$41`, so the same actors are also ineligible for
+the dash's three-point damage call. Their active flags (`$23D9`), animation
+frames and per-actor timers were valid during the probe.
+
+For each actor, I aligned the PCE player collision center with the actor's
+source collision center and called the original routine once standing and once
+with `$2398` set. I cleared the static save's global `$21 & $0C` gate so the
+collision scan could run, and cleared player invulnerability/crouch bits; the
+event class flags were left untouched. All 10 calls left player HP, actor HP,
+contact timers and active flags unchanged. The saved trace records actor
+coordinates, flags, diagnostic overrides and before/after state in
+[`event-actor-contact.json`](../build/stg1a-review-20261203/collision/event-actor-contact.json);
+the repeatable probe is [`probe_stg1a_event_collision.py`](../tools/probe_stg1a_event_collision.py).
+
+This explains why the earlier area-2 approach trace was not a collision test:
+the room's `$21=$08` flag makes `$C23C` return before scanning actors. Clearing
+that gate still does not make these five scripted event actors collide or take
+dash damage. It does not identify the actual STG1A enemy pool or establish its
+hitbox. Next, trace a normal STG1A enemy spawn/record through `$C23C` and
+`$C795`, then validate the area-4 → STG2A load and 50 Hz build in a compatible
+Mega CD runtime. Later stages remain in PCE disc order.
+
+### STG1A room-0 actor scan — 3 Dec 2026
+
+Starting from the supplied STG1A static state, I ran the original room
+initializer and complete `$42D8` dispatcher with held RIGHT. The scan checks
+all 24 actor slots after every source update. At update 483, player position
+`(752,208)` advances the room index from 0 to 1; no active actor appeared in
+any scanned slot, HP stayed at 24, and the trace made no disc reads. This
+confirms the first room's measured traversal has no active PCE actor records in
+that route. It does not establish that every later room or the whole STG1A
+module has no enemies.
+
+The 483 per-update positions, room flags, actor lists and CPU-step counts are
+preserved in
+[`room0-right-to-exit.json`](../build/stg1a-review-20261203/actor-pool/room0-right-to-exit.json).
+Reproduce with
+`py -3 tools/probe_stg1a_actor_pool.py --updates 520`. The next source task is
+to inventory the remaining STG1A enemy spawn path; the five known event actors
+are explicitly filtered from generic contact/dash damage, and the first room
+has no active actors in this trace.
+
+### STG1A area 4 Type 2 combat — 4 Dec 2026
+
+The PCE frame routine spawns Type 2 in slot 9 when the player reaches X=239.
+The actor has 2 HP, contact damage 2, and a collision centre 12 pixels above
+its anchor. A retreat from the exit ledge exposes the attack. In the contact
+route, player HP goes from 24 to 22 and the damage timer starts at 90 source
+updates. In the dash route, the original `$C23C` calls `$C795`, defeats the
+enemy and leaves player HP at 24. These are original-code traces starting
+from the local static save, with VBlank released by the harness and sound
+calls bypassed. [Contact route](../build/stg1a-pal-combat-20261203/pce-natural-contact.json) ·
+[Dash dispatch trace](../build/stg1a-pal-combat-20261203/pce-dash-dispatch.json)
+
+The port applies the source centre offsets and inclusive whole-pixel bounds.
+The combined horizontal bound is 15 pixels. The vertical bounds are 32
+standing, 24 crouched, and 18 during a dash after releasing DOWN. On dash
+activation with DOWN held, the PCE uses the crouched geometry. At the time of
+these combat runs, the Mega CD encounter approximated flight with an original
+marker; the newer source-art and motion integration is documented below.
+Backing away from the exit before the countdown completes lets the encounter
+continue, as observed in the PCE route.
+
+The European BIOS on Genesis Plus GX ran at 49.701 fps. A standing approach
+caused 24 → 22 HP and retained the 90-update damage timer. A controller-driven
+START+DOWN dash defeated the normal 2 HP actor without costing player HP. An
+isolated run set enemy HP to 20 immediately before the same input and measured
+20 → 17. The existing area-4 transition and cold Continue checks still pass.
+[PAL combat results](../build/stg1a-pal-combat-20261203/final-damage/combat.json) ·
+[Transition regression](../build/stg1a-pal-combat-20261203/final-handoff/handoff.json)
+
+### STG1A Type 2 source art and flight path — 4 Dec 2026
+
+From the static STG1A save I ran 1,300 complete PCE `$42D8` updates with a
+repeatable input route: RIGHT through update 141, LEFT through 180, then
+neutral. The Type 2 first appears in slot 9 at update 141. Its five source
+frames are four 32×24 images and one 32×32 image. The actor's Y coordinates
+are stored relative to the measured 512-pixel PCE camera.
+
+The source route shows the actor absent at update 717, reappearing at 718, then
+again at 929. The 211 updates from 717–927 match the following 211 updates
+from 928–1138 in position, frame, active flag and contact flag. The game now
+plays the first approach and one measured cycle, then loops that verified
+211-update segment. The table stores 787 source updates from 141–927 and
+includes the one-update empty slot. The route is synthetic input from a static
+save, not a Mednafen gameplay movie; the recorded path does not adapt its flight
+to arbitrary player movement.
+
+Frames 75–79 were packed into 164 Mega Drive tiles at IDs 1280–1443. Each
+frame uses two or three transparent sprite overlays across palette lines 0–2,
+so the room, HUD, player, actions and pickups retain the existing 64 CRAM
+colors. The weighted software comparison is 25.32% exact against the stored
+PCE CDRAM sprite table. The supplied save's live PCE VCE palette 0 is all
+zeroes, so the source colors remain candidates. [PCE/MD frame atlas](../build/stg1a-review-20261203/type2-assets/atlas.png) ·
+[packing and motion report](../build/stg1a-review-20261203/type2-assets/report.json) ·
+[1,300-update source trace](../build/stg1a-review-20261203/actor-pool/type2-natural-encounter-1300.json)
+
+`stage1a_state.c` loads and draws these tiles in area 4, replays the source
+frame/position/contact table and synchronizes combat HP with the pickup system.
+The full EU/PAL disc compiled to
+[`valis3-stg1a-type2-20261204b.iso`](../build/valis3-stg1a-type2-20261204b.iso)
+(3,287,040 bytes). This build has not yet been run through the new enemy-art
+route in an emulator. Next, compare the new sprite, camera position, repeated
+flight and hit timing in Mega CD runtime; then check PCE II against other actor
+types, interactive area 3 and remaining event AI before advancing to STG2A in disc
+order.
+
+### STG1A PCE II action against Type 2 — 4 Dec 2026
+
+The initial approach left Valis facing left with Type 2 on her right. In that
+route, PCE II and the neutral control both left the enemy at 2 HP and Valis
+lost 2 HP by contact. Turning Valis to face Type 2 before the same action
+produced a hit. `$C41C` scans the projectile, `$C446` tests overlap, and `$C4F3`
+calls `$C795` when the wave connects. At update 317, contact and the projectile
+hit occurred in the same update with the dash timer at zero. [Away-facing run](../build/stg1a-review-20261203/collision/type2-pce-ii-action.json) · [PCE damage call](../build/stg1a-pce-ii-pal-20261204/pce-timed-hit.json)
+
+With the observed STG1A Valis weapon, the fast wave deals 2 damage and lasts
+7 source updates. The charged wave deals 3 and lasts 23. Both advance 2 pixels
+per source update. The measured hit box adds the wave's 2×22 radii to the
+enemy's 12×10 radii. The port launches and draws the wave from its own world
+coordinates and uses the same 43-update charge threshold for readiness.
+[PCE attack geometry and charge](../build/stg1a-pce-ii-pal-20261204/pce-shot-geometry.json)
+
+The European Mega CD disc ran at 49.701 fps in Genesis Plus GX. A and C
+defeated the normal 2 HP Type 2. With enemy HP set to 20 to measure damage,
+the charged wave left 17 and the fast wave left 18. The away-facing control
+left Type 2 at 2 HP. The dash, UP+C fire spell and STG2A Continue checks also
+passed. [Charged PAL run](../build/stg1a-pce-ii-pal-20261204/charged-measure/action.json) · [Fast PAL run](../build/stg1a-pce-ii-pal-20261204/quick-measure/action.json) · [Reproducible PAL test](../tools/test_stage1a_pal_pce_ii.py)
+
+### Current-source PAL capture attempt — 4 Dec 2026
+
+The current `game/` tree compiled as EU/PAL in a temporary source copy at
+`build/stg1a-pal-runtime-20261204/game-current/valis3.iso` (3,287,040 bytes,
+SHA-256 `F94FA44EC300B24FDBD8AD6DE03C32E8A9CE10EE1A2D088D907C7F62C6C10413`).
+This hash differs from the earlier `valis3-stg1a-type2-20261204b.iso`; use the
+temporary current-source build for further runtime checks. The test used the EU
+BIOS in `build/campaign-save-pal-20261203/system/` and Genesis Plus GX from the
+official Windows x86_64 nightly.
+
+The core reported 49.701 fps and returned 320×240 screenshots. Frame 2748 has
+a black band in rows 224–239. `tools/test_stage1a_pal_combat.py` stopped at its
+frame-2596 assertion: the Type 2 structure at linker symbol `$FFC000` (RAM
+offset `$C000`) was zero through frame 2748. Running the same test against the
+previous PAL disc with this core also failed; the archived
+`verified-combat/combat.json` still records the earlier successful run. This
+does not yet identify a source-code regression. Core version, BRAM loading,
+input timing and the restored room still need to be compared against the
+archived passing capture. Captures and RAM are under
+`build/stg1a-pal-runtime-20261204/combat-current-2/`.
+
+The save states in the user-specified
+`H:\mednafen-1.32.1-win64\mcs` classify by resident CDRAM header as STG2A
+(`.mc0/.mc1`), STG2C (`.mc2`), STG4A (`.mc3/.mc9`) and STG3A (`.mc4/.mc5`);
+none is STG1A. `mcs+` is absent. The Mednafen 1.32.1 MD documentation says its
+Sega CD emulation is nonfunctional, so the PAL target run used Genesis Plus GX.
+[Mednafen MD documentation](https://mednafen.github.io/documentation/md.html).
+
+Next: compare the old passing and current RAM snapshots with the exact BRAM and
+core configuration; confirm which STG1A area is active and why Type 2 stays
+inactive; inspect the 16 black rows against the source map and VDP mode; then
+compare the live sprite frames and camera cycle with the PCE trace. Continue
+with other actor responses and event AI only after this runtime mismatch is
+understood. Finish STG1A before proceeding through the remaining PCE blocks in
+disc order.

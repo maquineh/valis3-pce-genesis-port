@@ -1,0 +1,182 @@
+{
+  "source_trace": "H:\\projetos\\valis3-pce-genesis-port\\build\\stg1a-review-20261203\\full-frames\\room2\\trace.json",
+  "sprite_palette_colors_rgb": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      72
+    ],
+    [
+      36,
+      36,
+      109
+    ],
+    [
+      72,
+      72,
+      72
+    ],
+    [
+      72,
+      72,
+      145
+    ],
+    [
+      109,
+      0,
+      36
+    ],
+    [
+      109,
+      109,
+      109
+    ],
+    [
+      145,
+      72,
+      36
+    ],
+    [
+      145,
+      145,
+      145
+    ],
+    [
+      218,
+      109,
+      72
+    ],
+    [
+      218,
+      182,
+      218
+    ],
+    [
+      255,
+      72,
+      145
+    ],
+    [
+      255,
+      182,
+      145
+    ]
+  ],
+  "sprite_palette_md_words": [
+    0,
+    1024,
+    1570,
+    1092,
+    2116,
+    518,
+    1638,
+    584,
+    2184,
+    1132,
+    3244,
+    2126,
+    2222
+  ],
+  "temporary_md_palette_line": 3,
+  "restore_room_palette_update": 9,
+  "tile_base": 949,
+  "tile_count": 160,
+  "entries": [
+    {
+      "update": 1,
+      "slot": "top",
+      "x": 152,
+      "y": 8,
+      "tile_offset": 0,
+      "tile_count": 16,
+      "visible_pixels": 74
+    },
+    {
+      "update": 4,
+      "slot": "top",
+      "x": 152,
+      "y": 9,
+      "tile_offset": 16,
+      "tile_count": 16,
+      "visible_pixels": 74
+    },
+    {
+      "update": 5,
+      "slot": "top",
+      "x": 152,
+      "y": 9,
+      "tile_offset": 32,
+      "tile_count": 16,
+      "visible_pixels": 74
+    },
+    {
+      "update": 5,
+      "slot": "left",
+      "x": 14,
+      "y": 218,
+      "tile_offset": 48,
+      "tile_count": 16,
+      "visible_pixels": 135
+    },
+    {
+      "update": 5,
+      "slot": "right",
+      "x": 62,
+      "y": 218,
+      "tile_offset": 64,
+      "tile_count": 16,
+      "visible_pixels": 135
+    },
+    {
+      "update": 6,
+      "slot": "left",
+      "x": 14,
+      "y": 208,
+      "tile_offset": 80,
+      "tile_count": 16,
+      "visible_pixels": 504
+    },
+    {
+      "update": 6,
+      "slot": "right",
+      "x": 62,
+      "y": 208,
+      "tile_offset": 96,
+      "tile_count": 16,
+      "visible_pixels": 504
+    },
+    {
+      "update": 7,
+      "slot": "left",
+      "x": 14,
+      "y": 200,
+      "tile_offset": 112,
+      "tile_count": 16,
+      "visible_pixels": 731
+    },
+    {
+      "update": 7,
+      "slot": "right",
+      "x": 62,
+      "y": 200,
+      "tile_offset": 128,
+      "tile_count": 16,
+      "visible_pixels": 731
+    },
+    {
+      "update": 8,
+      "slot": "top",
+      "x": 152,
+      "y": 10,
+      "tile_offset": 144,
+      "tile_count": 16,
+      "visible_pixels": 74
+    }
+  ],
+  "comparison_scope": "captured PCE sprite pixels that differ from the matching background BAT render"
+}

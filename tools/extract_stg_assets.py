@@ -6,15 +6,16 @@ Verified layout (from the real Stage 2 save state and STG2A):
     +0x800  high-entropy region (runtime role not identified)
     +0xC00  Shift-JIS stage text
     +0x1000 variable stage data (record-like fields and, in some blocks, text)
-    +0x6E40 raw 4bpp tile graphics (tile index 0x100 upward, 32 bytes/tile)
+    +0x6000 raw 4bpp tile graphics (tile index 0x100 upward, 32 bytes/tile)
 Every block is exactly 40 user sectors (81920 bytes).
 
 Outputs (build/stg_extract/):
     <name>_header.bin, <name>_pal.bin, <name>_text.bin,
     <name>_objects.bin (raw, not decoded), <name>_tiles.bin, manifest.json
 
-The raw tiles of STG2A are cross-checked against the live VRAM dump taken
-from the user's Mednafen save state. The gameplay BAT has not been matched
+Raw tiles of STG1A and STG2A are checked against the live VRAM dumps from
+their Mednafen save states. The first 1024 patterns map directly to PCE tile
+indices $100-$4FF in both. The gameplay BAT has not been matched
 to the +0x800 or +0x1000 data; the stage-chunk decoder found so far writes
 tile bytes. The `_objects.bin` output is a raw slice, not a decoded record
 table; the source region varies between stages and can contain text.
@@ -26,9 +27,11 @@ import sys
 sys.path.insert(0, 'tools')
 
 from pce_state import decompress, parse as parse_state
+from cd_data import read_mode1_user_sectors
 
 TRACK = 'build/extracted/data/track_02.bin'
 STATE = 'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc0'
+STATE_STG1A = 'states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1'
 OUT = 'build/stg_extract'
 
 BLOCKS = [
@@ -41,26 +44,29 @@ HEADER = 0x200
 PAL = 0x200
 TEXT = 0xC00
 OBJECTS = 0x1000
-TILES = 0x6E40
+TILES = 0x6000
 BLOCK = 0x14000
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     disc = open(TRACK, 'rb').read()
-    manifest = {'source': TRACK, 'block_bytes': BLOCK, 'tile_base': 0x100,
+    manifest = {'source': TRACK, 'block_bytes': BLOCK,
+                'sector_reader': 'MODE1/2352 payloads (2048 B per sector)',
+                'tile_base': 0x100,
                 'tile_offset': TILES, 'stages': []}
 
-    # live Stage 2 VRAM for verification
-    vram = None
-    if os.path.exists(STATE):
-        v = parse_state(decompress(STATE))
-        if 'VRAM' in v:
-            vram = v['VRAM'][2]
+    # Live Stage 1A and Stage 2A VRAM for direct tile-index verification.
+    vrams = {}
+    for name, path in (('STG1A', STATE_STG1A), ('STG2A', STATE)):
+        if os.path.exists(path):
+            v = parse_state(decompress(path))
+            if 'VRAM' in v:
+                vrams[name] = v['VRAM'][2]
 
     for sector, name in BLOCKS:
-        off = sector * 2352 + 16
-        blk = disc[off:off + BLOCK]
+        blk = read_mode1_user_sectors(disc, sector, 40)
+        assert len(blk) == BLOCK
         assert blk[:5] == name.encode(), (name, blk[:5])
         open(os.path.join(OUT, '%s_header.bin' % name), 'wb').write(blk[:HEADER])
         open(os.path.join(OUT, '%s_pal.bin' % name), 'wb').write(blk[PAL:PAL + 0x400])
@@ -71,19 +77,25 @@ def main():
         count = len(tiles) // 32
 
         matched = None
-        if name == 'STG2A' and vram is not None:
+        first_1024 = None
+        vram = vrams.get(name)
+        if vram is not None:
             matched = 0
+            first_1024 = 0
             for t in range(count):
                 tile = tiles[t * 32:(t + 1) * 32]
-                if vram[(0x100 + t) * 32:(0x101 + t) * 32] == tile:
-                    matched += 1
+                is_match = vram[(0x100 + t) * 32:(0x101 + t) * 32] == tile
+                matched += is_match
+                if t < 1024:
+                    first_1024 += is_match
 
         manifest['stages'].append({
             'name': name, 'sector': sector, 'tiles': count,
             'tile_bytes': len(tiles), 'vram_matched_tiles': matched,
+            'vram_exact_first_1024': first_1024,
         })
-        print('%s sector %3d: %4d tiles  vram_match=%s' %
-              (name, sector, count, matched))
+        print('%s sector %3d: %4d tiles  vram_match=%s first_1024=%s' %
+              (name, sector, count, matched, first_1024))
 
     json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=2)
     print('wrote', os.path.join(OUT, 'manifest.json'))

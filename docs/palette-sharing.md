@@ -18,7 +18,7 @@ it with:
 ```powershell
 py -3 tools/pack_state_window.py "states\Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc2" stage2c_state 0 8 16 24 --palette-order 2,3,0,14 --reserve-line3 8,9,15 --pack-all-palettes
 py -3 tools/pack_state_window.py "Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc3" stage2c_b_state 34 --columns 32 --reserve-line3 8,9,15 --pack-all-palettes
-py -3 tools/pack_state_window.py states/stg3a_additional.mc4 stage3a_state 32 32 --columns 0,32 --palette-order 2,1,0,2 --reserve-line3 8,9,15 --pack-all-palettes
+py -3 tools/pack_state_window.py states/stg3a_additional.mc4 stage3a_state 32 32 --columns 0,32 --palette-order 0,1,2,2 --reserve-line3 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --pack-all-palettes
 py -3 tools/gen_player_spr.py
 py -3 tools/test_stage_palette.py
 py -3 tools/test_stage2c_palette.py

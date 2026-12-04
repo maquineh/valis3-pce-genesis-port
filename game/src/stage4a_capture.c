@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "stage_physics.h"
 #include "stage_combat.h"
+#include "stage_pickups.h"
 #include "stage4a_enemy_logic.h"
 #include "stage4a_combat.h"
 #include "scene_save.h"
@@ -154,10 +155,11 @@ static void stage_input(void)
   u16 previous_x = stage_player.x;
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
+    if (!campaign_lose_life()) return;
     stage_player.x=SPAWN_X; stage_player.y=SPAWN_Y;
     stage_player.vy=0; stage_player.grounded=0;
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
-    stage_combat.hp=STG4A_PLAYER_HP; stage_combat.invulnerable=90;
+    stage_combat.hp=campaign_items.hp; stage_combat.invulnerable=90;
     stage_enemies[0].hp=8; stage_enemies[1].hp=212;
     skull_anim_tick[0] = skull_anim_tick[1] = 9;
     column_anim_tick = 11;
@@ -199,9 +201,18 @@ static void stage_input(void)
                         stage_enemies[1].alive && !column_recovery &&
                         !stage_enemies[1].hit_flash);
     }
-    stg4a_combat_step(&stage_combat, stage_enemies, &skull_motion, column_shots,
-                      swords, stage_player.x, stage_player.y,
-                      (bios_joy1_hit & (PAD_A | PAD_C)) != 0, column_recovery);
+    u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
+    u8 damage = 3 + campaign_items.power;
+    u8 magic = 0;
+    if (attack && stage_spell_input()) {
+      for (u8 i = 0; stage_combat.attack_cooldown <= 1 && i < STG4A_SWORDS; ++i)
+        if (!swords[i].life) { magic = stage_items_cast(stage_player.x + 8, stage_player.y); break; }
+      attack = magic != 0;
+      if (magic == ITEM_FIRE || magic == ITEM_THUNDER) damage += 2;
+    }
+    stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
+                            swords, stage_player.x, stage_player.y, attack, column_recovery,
+                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE);
   }
   {
     u8 i;
@@ -293,6 +304,7 @@ static void player_draw(void)
       bios_sprlist[slot].pos_y=136;
     }
   }
+  stage_items_draw(9 + STG4A_SHOTS, 0, camera_x, 0, 256);
   bios_copy_sprlist();
 }
 
@@ -310,6 +322,8 @@ void main(void)
   bios_load_vdp_regs(stage_vdp_regs);
   bios_vdp_disp_disable();
   stage_load();
+  stage_items_begin(SCENE_ID, &stage_combat.hp);
+  stage_items_upload();
   bios_vdp_disp_enable();
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
@@ -321,6 +335,9 @@ void main(void)
   {
     bios_vblank_wait_default();
     stage_input();
+    if (stage_items_game_over()) return;
+    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+                     !stage_combat.game_over, stage_combat.facing, stage_combat.attack_flash);
     player_draw();
     stage_scroll();
 

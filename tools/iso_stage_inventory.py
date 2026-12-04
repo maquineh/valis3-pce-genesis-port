@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, 'tools')
 from PIL import Image, ImageDraw
+from cd_data import read_mode1_user_sectors
 
 TRACK = 'build/extracted/data/track_02.bin'
 OUT = 'build/gfx/stg_inventory'
@@ -21,7 +22,7 @@ BLOCKS = [
     (464, 'STG3A'), (504, 'STG3B'), (544, 'STG4A'), (584, 'STG4B'),
     (624, 'STG4C'), (664, 'STG5A'),
 ]
-TILES = 0x6E40
+TILES = 0x6000
 PAL = 0x264
 TEXT = 0xC00
 BLOCK = 0x14000
@@ -81,8 +82,8 @@ def main():
     rows = []
     thumbs = []
     for sector, name in BLOCKS:
-        off = sector * 2352 + 16
-        blk = disc[off:off + BLOCK]
+        blk = read_mode1_user_sectors(disc, sector, 40)
+        assert len(blk) == BLOCK
         assert blk[:5] == name.encode(), (name, blk[:5])
         idx = blk[0x10]
         rooms = blk[0x11]
@@ -115,11 +116,16 @@ def main():
 
     with open(DOC, 'w', encoding='utf-8') as fh:
         fh.write('# ISO stage inventory\n\n')
-        fh.write('Track 2 of `Valis_3_(NTSC-J)_[TJCD0009].cue` contains ten '
-                 '`STG` blocks of 40 user sectors (81920 B) each.  The header '
-                 'at `+0x10` is the stage index, `+0x11` the room/area count, '
-                 '`+0x13` the chapter.  Raw 4bpp tiles start at `+0x6E40`; '
-                 'palette data at `+0x264`; Shift-JIS text at `+0xC00`.\n\n')
+        fh.write('Track 2 of the Japanese retail disc contains ten STG blocks '
+                 'of 40 MODE1 user-data sectors (81920 B) each. The extractor '
+                 'skips each raw sector header and ECC.\n\n'
+                 'The header at +0x10 is the stage index, +0x11 is the room '
+                 'count, and +0x13 is the chapter.\n'
+                 'Raw 4bpp tiles start at logical +0x6000 (sector 12) and use '
+                 'direct PCE tile IDs $100-$7FF; the first 1024 patterns match '
+                 'the STG1A and STG2A saves. Earlier +0x6E40 is the raw-track '
+                 'address for sector 12, not the logical payload offset.\n'
+                 'Palette data is at +0x264; Shift-JIS text is at +0xC00.\n\n')
         fh.write('| block | sector | idx | rooms | ch | tiles | save state | module |\n')
         fh.write('|-------|--------|-----|-------|----|-------|------------|--------|\n')
         mods = {'STG1A': '`STAGE1A.MMD`', 'STG2A': '`STAGE2.MMD` + `STAGE2A2.MMD`', 'STG2B': '`STAGE2B.MMD`',
@@ -132,8 +138,8 @@ def main():
         fh.write('\nTile sheets: `build/gfx/stg_inventory/<NAME>_tiles.png`; '
                  'contact sheet: `build/gfx/stg_inventory/contact.png`.\n\n')
         fh.write('The four blocks **STG3B, STG4B, STG4C and STG5A** '
-                 'are present in the ISO with their tiles, palettes, text and '
-                 'object records, but no save state covers them.  Their BAT is '
+                 'are present in the ISO with their raw tile bytes, palettes, text and '
+                 'undecoded variable/object bytes, but no save state covers them.  Their BAT is '
                  'generated at runtime, so a gameplay F5 state is required to '
                  'pack them like the others.\n')
 

@@ -91,8 +91,9 @@ class StagePaletteTests(unittest.TestCase):
     def test_reordered_palettes_preserve_the_generated_background(self):
         cases = (
             ('stage3a_state', ROOT / 'states' / 'stg3a_additional.mc4',
-             ['32', '32', '--columns', '0,32', '--reserve-line3', '8,9,15',
-              '--pack-all-palettes'], '2,1,0,2'),
+             ['32', '32', '--columns', '0,32', '--reserve-line3',
+              '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15', '--pack-all-palettes'],
+             '0,1,2,2'),
         )
         for stage, state, pack_args, order in cases:
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as temp:

@@ -13,7 +13,7 @@ from test_title_menu_integration import save_records
 def checkpoints(directory):
     data = (directory / 'scd_U.brm').read_bytes()
     return {struct.unpack_from('>4H', data, offset + 4)
-            for offset, version in save_records(data) if version == 2 and data[offset + 5] == 1}
+            for offset, version in save_records(data) if version >= 2 and data[offset + 5] == 1}
 
 
 def main():

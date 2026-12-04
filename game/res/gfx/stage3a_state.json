@@ -15,30 +15,34 @@
   "maps_bytes": 3072,
   "pal_bytes": 128,
   "pce_palettes": [
-    2,
-    1,
     0,
+    1,
+    2,
     2
   ],
   "pal_map": {
-    "0": 2,
+    "0": 0,
     "1": 1,
-    "2": 3
+    "2": 1
   },
   "fallback_pce_palette": null,
   "palette_mode": "exact-color-pack",
-  "line3_used_indices": [
-    0,
+  "line3_used_indices": [],
+  "reserved_line3": [
     1,
     2,
     3,
     4,
     5,
-    6
-  ],
-  "reserved_line3": [
+    6,
+    7,
     8,
     9,
+    10,
+    11,
+    12,
+    13,
+    14,
     15
   ]
 }

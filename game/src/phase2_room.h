@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "stage_physics.h"
 #include "stage_combat.h"
+#include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"
 #include "engine.h"
@@ -42,6 +43,7 @@ static void encounter_init(void)
 #endif
   stage_combat_init(&stage_combat, stage_enemies, room_left + ENEMY_X, original_floor - 16,
                     room_left + PATROL_LEFT, room_left + PATROL_RIGHT, 0, 0, 0, 0);
+  stage_combat.hp = campaign_items.hp;
   stage_enemies[0].direction = 0;
   stage_enemies[1].alive = stage_enemies[1].hp = 0;
   enemy_tick = walk_tick = 0;
@@ -51,6 +53,7 @@ static void room_input(void)
 {
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
+    if (!campaign_lose_life()) return;
     stage_player = (StagePhysics){SPAWN_X, SPAWN_Y, 0, 0};
     encounter_init();
     screen_no = (u8)(room_left >> 8);
@@ -81,14 +84,14 @@ static void room_input(void)
   if (pad & (PAD_LEFT | PAD_RIGHT)) ++walk_tick;
   else walk_tick = 0;
   ++enemy_tick;
-  u8 hit = stage_combat_step_pose(&stage_combat, stage_enemies,
+  u8 hit = stage_items_attack(&stage_combat, stage_enemies,
                                 attack && !stage_player.slide_timer,
                                 stage_player.x, stage_player.y, SPAWN_X, SPAWN_Y,
                                 (enemy_tick & PATROL_MASK) == 0,
                                 stage_player.slide_timer != 0);
-  if (stage_player.slide_timer && stage_combat_slide_damage(
+  if (stage_player.slide_timer && stage_combat_slide_power(
         &stage_combat, stage_enemies, stage_player.x, stage_player.y,
-        &stage_player.slide_hit)) hit = 1;
+        &stage_player.slide_hit, campaign_items.power)) hit = 1;
   if (attack && !stage_player.slide_timer)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
@@ -122,10 +125,11 @@ static void room_draw(void)
 #endif
   draw_actor(4, STAGE_TILES + 48 * (4 + pose), e->x - (s16)room_left - 16,
              DISPLAY_FLOOR - 64, 48, 64, 2, e->direction, e->alive && !(e->hit_flash & 1), 7);
+  stage_items_draw(7, 0, room_left, dy, 256);
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
     for (u8 i = 0; i < 12; ++i)
-      plane_map[32 + 4 + i] = i < 4 * stage_combat.hp ? screen_map()[32 + 4 + i] : 0;
+      plane_map[32 + 4 + i] = i * 2 < stage_combat.hp ? screen_map()[32 + 4 + i] : 0;
     bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA + VDP_PLANE_POS(0, 1, Width64)) | VRAM_W,
                   31, 0, &plane_map[32]);
     displayed_hp = stage_combat.hp;
@@ -159,12 +163,18 @@ void main(void)
   screen_no = displayed_screen = (u8)(room_left >> 8);
   for (u16 i = 0; i < 32 * 28; ++i) plane_map[i] = screen_map()[i];
   displayed_hp = 255;
+  stage_items_begin(SCENE_ID, &stage_combat.hp);
+  stage_items_upload();
   bios_vdp_disp_enable();
   bios_vblank_wait_default();
   bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 31, 27, plane_map);
   for (;;) {
     bios_vblank_wait_default();
     room_input();
+    if (stage_items_game_over()) return;
+    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+                       !stage_combat.game_over, stage_combat.facing,
+                       stage_combat.attack_flash && !stage_spell_input());
     room_draw();
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, WORLD_WIDTH - 24)) {
       engine_transition_scene(NEXT_SCENE, NEXT_SCENE, NEXT_X, NEXT_Y, &next_module);

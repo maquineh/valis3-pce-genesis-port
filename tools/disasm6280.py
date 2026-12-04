@@ -41,6 +41,7 @@ OPCODES = {
     0x79: ("ADC", "aby"), 0x7A: ("PLY", "imp"), 0x7D: ("ADC", "abx"),
     0x7E: ("ROR", "abx"), 0x81: ("STA", "izx"), 0x84: ("STY", "zp"),
     0x85: ("STA", "zp"), 0x86: ("STX", "zp"), 0x88: ("DEY", "imp"),
+    0x89: ("BIT", "imm"),
     0x8A: ("TXA", "imp"), 0x8B: ("TXY", "imp"), 0x8C: ("STY", "abs"),
     0x8D: ("STA", "abs"), 0x8E: ("STX", "abs"), 0x90: ("BCC", "rel"),
     0x91: ("STA", "izy"), 0x92: ("STA", "izp"), 0x94: ("STY", "zpx"),

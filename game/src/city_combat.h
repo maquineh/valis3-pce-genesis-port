@@ -3,8 +3,13 @@ extern const u16 city_combat[];
 static const u16 *combat_poses, *charge_cells;
 static s16 wave_x, wave_feet;
 static s8 recoil;
-static u8 hurt, charge, last_charge, wave_life, wave_left, wave_damage;
+static u8 hurt, charge, charge_phase, last_charge, wave_life, wave_left, wave_damage, wave_magic;
 static void draw_pose_table(const u16 *table, u8 pose, s16 x, s16 y, u8 flip);
+
+static u8 charge_limit(void)
+{
+  return power_level * 14;
+}
 
 static void load_combat(void)
 {
@@ -15,7 +20,8 @@ static void load_combat(void)
   u16 table_words = *bank++;
   combat_poses = bank;
   charge_cells = bank + table_words;
-  charge = 42;
+  charge = charge_limit();
+  charge_phase = 0;
   last_charge = 255;
   hurt = wave_life = 0;
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(base-2)),charge_cells+43*22,32);
@@ -50,11 +56,17 @@ static void start_wave(u8 life, u8 damage)
   wave_feet = feet;
   wave_life = life;
   wave_damage = damage;
+  wave_magic = ITEM_NO_MAGIC;
 }
 
 static void cast_city_magic(void)
 {
-  start_wave(16,3+strength);
+  u8 cost = item_spell_cost(equipped_magic);
+  if (mana < cost) return;
+  mana -= cost;
+  start_wave(equipped_magic == ITEM_THUNDER ? 8 : 16,
+             equipped_magic == ITEM_ICE ? 1 : 2 + power_level);
+  wave_magic = equipped_magic;
   engine_audio_command(CMD_PLAY_SFX,CITY_SFX_MAGIC);
 }
 
@@ -62,13 +74,22 @@ static void step_sword(void)
 {
   if (wave_life) {
     --wave_life;
-    wave_x += wave_left ? -6 : 6;
+    if (wave_magic != ITEM_THUNDER) wave_x += wave_left ? -6 : 6;
   }
   if (attack == 8) {
-    start_wave(1+charge/5,1+strength);
-    charge = 0;
-  } else if (charge < 42) {
-    ++charge;
+    /* Range uses the fraction charged so a full level-one bar keeps the
+     * city's baseline reach. Each level adds one more step and damage. */
+    u8 scaled = power_level == 1 ? 3 * charge : power_level == 2 ? (3 * charge) >> 1 : charge;
+    start_wave(power_level + scaled/5,power_level);
+    charge = charge_phase = 0;
+  } else if (charge < charge_limit()) {
+    /* 42 charge units take 67 updates normally and 45 after Energy Speed. */
+    u8 period = fast_charge ? 45 : 67;
+    charge_phase += 42;
+    if (charge_phase >= period) {
+      charge_phase -= period;
+      ++charge;
+    }
   }
 }
 
@@ -77,16 +98,34 @@ static u8 remaining_hp(u8 health, u8 damage)
   return health > damage ? health-damage : 0;
 }
 
+static u8 sword_contact(s16 dx, s16 dy)
+{
+  s16 ahead = facing ? dx : -dx;
+  return attack && attack <= 12 && ahead >= -8 && ahead <= 32 && dy >= -39 && dy <= 26;
+}
+
 static u8 sword_damage(s16 enemy_x, s16 enemy_feet)
 {
   s16 dx = enemy_x-(s16)xpos, dy = enemy_feet-(s16)feet;
-  s16 ahead = facing ? dx : -dx;
-  if (attack && attack <= 12 && ahead >= -8 && ahead <= 32 && dy >= -39 && dy <= 26)
-    return 1+strength;
+  if (sword_contact(dx, dy)) return power_level;
   if (!wave_life) return 0;
-  ahead = wave_left ? wave_x-enemy_x : enemy_x-wave_x;
+  if (wave_magic == ITEM_THUNDER) {
+    s16 screen_x = enemy_x - camera;
+    return screen_x >= 0 && screen_x < 256 && enemy_feet >= 32 && enemy_feet <= 224
+      ? wave_damage : 0;
+  }
+  s16 ahead = wave_left ? wave_x-enemy_x : enemy_x-wave_x;
   dy = enemy_feet-wave_feet;
   return ahead >= -8 && ahead <= 22 && dy >= -40 && dy <= 22 ? wave_damage : 0;
+}
+
+static u8 foe_hit_duration(u8 normal, s16 x, s16 y)
+{
+  if (wave_life && wave_magic == ITEM_ICE && !sword_contact(x - (s16)xpos, y - (s16)feet)) {
+    wave_life = 0;
+    return 36;
+  }
+  return normal;
 }
 
 static void draw_fighter(u8 normal_pose, s16 x)
@@ -100,7 +139,12 @@ static void draw_fighter(u8 normal_pose, s16 x)
   } else {
     draw_pose_table(poses,normal_pose,x,feet,!facing);
   }
-  if (wave_life) draw_pose_table(combat_poses,11,wave_x-camera,wave_feet,wave_left);
+  if (wave_life) {
+    if (wave_magic == ITEM_NO_MAGIC)
+      draw_pose_table(combat_poses,11,wave_x-camera,wave_feet,wave_left);
+    else
+      draw_city_icon(wave_magic,wave_x-camera,wave_feet-24);
+  }
 }
 
 static void draw_hit(s16 screen_x, s16 enemy_feet, u8 flash)

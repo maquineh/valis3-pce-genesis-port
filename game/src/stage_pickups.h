@@ -1,0 +1,175 @@
+#ifndef VALIS_STAGE_PICKUPS_H
+#define VALIS_STAGE_PICKUPS_H
+
+#include "campaign_items.h"
+#include "engine.h"
+#include "stage_combat.h"
+#include <main/bios.h>
+#include <main/io.def.h>
+#include <main/vdp.h>
+
+typedef struct {
+  u16 x;
+  u8 y, kind, room, boxed;
+} StagePickup;
+
+/* World-space placements for the playable layouts in this build. */
+#define PICKUP(x,y,kind) {x,y,kind,0,0}
+#define ITEM_CRATE(x,y,kind) {x,y,kind,0,1}
+static const StagePickup stage_pickup_layout[][3] = {
+  [FILE_STAGE2_MMD] = {ITEM_CRATE(112,152,ITEM_POWER), PICKUP(180,152,ITEM_HEAL), PICKUP(280,152,ITEM_SMALL_MP)},
+  [FILE_STAGE2A2_MMD] = {ITEM_CRATE(120,164,ITEM_SPEED), PICKUP(176,164,ITEM_RECOVER), PICKUP(340,104,ITEM_LARGE_MP)},
+  [FILE_STAGE2B_MMD] = {PICKUP(96,120,ITEM_FIRE), PICKUP(168,120,ITEM_SMALL_MP), PICKUP(296,120,ITEM_1UP)},
+  [FILE_STAGE2C_MMD] = {PICKUP(148,48,ITEM_ICE), PICKUP(216,48,ITEM_HEAL), PICKUP(360,48,ITEM_LARGE_MP)},
+  [FILE_STAGE2C_GREEN_MMD] = {PICKUP(96,112,ITEM_SMALL_MP), PICKUP(150,112,ITEM_FIRE), PICKUP(190,112,ITEM_HEAL)},
+  [FILE_STAGE2C_B_MMD] = {ITEM_CRATE(96,152,ITEM_SPEED), PICKUP(150,152,ITEM_LARGE_MP), PICKUP(200,152,ITEM_THUNDER)},
+  [FILE_STAGE2_BOSS_MMD] = {PICKUP(88,152,ITEM_RECOVER), PICKUP(112,152,ITEM_SMALL_MP), PICKUP(144,152,ITEM_THUNDER)},
+  [FILE_STAGE3A_MMD] = {ITEM_CRATE(88,152,ITEM_POWER), PICKUP(112,152,ITEM_1UP), PICKUP(320,152,ITEM_ICE)},
+  [FILE_STAGE4A_MMD] = {PICKUP(96,120,ITEM_LARGE_MP), PICKUP(136,120,ITEM_THUNDER), PICKUP(188,120,ITEM_HEAL)},
+  [FILE_STAGE4A_ALT_MMD] = {PICKUP(72,88,ITEM_RECOVER), PICKUP(144,88,ITEM_SMALL_MP), ITEM_CRATE(220,88,ITEM_SPEED)},
+  [FILE_STAGE1A_MMD] = {ITEM_CRATE(112,184,ITEM_POWER), PICKUP(176,184,ITEM_LARGE_MP), {112,184,ITEM_FIRE,3,0}}
+};
+#undef ITEM_CRATE
+#undef PICKUP
+
+enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT = 3 };
+static u8 pickup_scene, drop_ticks[STAGE_PICKUP_COUNT], drop_kind[STAGE_PICKUP_COUNT];
+static u8 pickup_fx, magic_fx, magic_kind;
+static u16 fx_x, fx_y;
+static s16 magic_x, magic_y;
+
+static inline void stage_items_upload(void)
+{
+  u16 tile = pickup_scene == FILE_STAGE1A_MMD ? STG1A_ITEM_TILE : STAGE_ITEM_TILE;
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = to_vdp_addr(vram_addr_from_tileidx(tile)) | VRAM_W;
+  for (u16 i = 0; i < ITEM_TILE_COUNT * 16; ++i) vdp_data_16 = city_item_bin[i];
+}
+
+static inline void stage_items_begin(u8 scene, u8 *hp)
+{
+  pickup_scene = scene;
+  if (hp) *hp = campaign_items.hp;
+  pickup_fx = magic_fx = 0;
+  for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) drop_ticks[i] = 0;
+}
+
+static inline u8 stage_items_cast(s16 x, s16 y)
+{
+  u8 kind = campaign_items.magic;
+  if (kind == ITEM_NO_MAGIC) return 0;
+  u8 cost = item_spell_cost(kind);
+  if (campaign_items.mana < cost) return 0;
+  campaign_items.mana -= cost;
+  magic_kind = kind;
+  magic_x = x;
+  magic_y = y;
+  magic_fx = 16;
+  engine_audio_command(CMD_PLAY_SFX, CITY_SFX_MAGIC);
+  return kind;
+}
+
+static inline u8 stage_spell_input(void)
+{
+  return (bios_joy1_hold & PAD_UP) && (bios_joy1_hit & PAD_C) && campaign_items.magic != ITEM_NO_MAGIC;
+}
+
+static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
+                                    u8 active, u8 right, u8 swing)
+{
+  if (hp) campaign_items.hp = *hp;
+  if (pickup_fx) --pickup_fx;
+  if (magic_fx) --magic_fx;
+  if (!active) return;
+  u16 *taken = &campaign_items.collected[pickup_scene];
+  for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
+    const StagePickup *item = &stage_pickup_layout[pickup_scene][i];
+    u16 flag = 1u << i;
+    if (item->room != room || (*taken & flag)) continue;
+    s16 dx = (s16)item->x - (s16)x, dy = (s16)item->y - (s16)feet;
+    u8 kind = item->kind;
+    if (item->boxed) {
+      if (!drop_ticks[i]) {
+        s16 ahead = right ? dx : -dx;
+        if (swing && ahead >= -6 && ahead <= 34 && dy > -45 && dy < 12) {
+          drop_ticks[i] = ITEM_DROP_TICKS;
+          drop_kind[i] = item_box_contents(kind, campaign_items.power);
+        }
+        continue;
+      }
+      if (!--drop_ticks[i]) { *taken |= flag; continue; }
+      kind = drop_kind[i];
+    }
+    if (dx <= -14 || dx >= 14 || dy <= -45 || dy >= 4) continue;
+    apply_pickup(kind, &campaign_items.hp, &campaign_items.mana, &campaign_items.power,
+                 &campaign_items.speed, &campaign_items.magic, &campaign_items.lives);
+    *taken |= flag;
+    fx_x = item->x;
+    fx_y = item->y;
+    pickup_fx = 16;
+    engine_audio_command(CMD_PLAY_SFX, CITY_SFX_ITEM);
+  }
+  if (hp) *hp = campaign_items.hp;
+}
+
+static inline u8 stage_items_sprite(u8 last, s16 x, s16 y, u8 kind, u16 width)
+{
+  if (last >= 63 || x < -7 || x >= (s16)width || y < 0 || y >= 224) return last;
+  u8 slot = last + 1;
+  u16 tile = pickup_scene == FILE_STAGE1A_MMD ? STG1A_ITEM_TILE : STAGE_ITEM_TILE;
+  bios_sprlist[last].next = slot;
+  bios_sprlist[slot].pos_x = 128 + x;
+  bios_sprlist[slot].pos_y = 128 + y;
+  bios_sprlist[slot].tile = tile + kind;
+  bios_sprlist[slot].width = bios_sprlist[slot].height = 0;
+  bios_sprlist[slot].palette = 3;
+  bios_sprlist[slot].priority = 1;
+  bios_sprlist[slot].h_flip = bios_sprlist[slot].v_flip = 0;
+  bios_sprlist[slot].next = 0;
+  return slot;
+}
+
+static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, u16 width)
+{
+  u16 taken = campaign_items.collected[pickup_scene];
+  for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
+    const StagePickup *item = &stage_pickup_layout[pickup_scene][i];
+    if (item->room != room || (taken & (1u << i))) continue;
+    u8 kind = item->boxed ? (drop_ticks[i] ? drop_kind[i] : ITEM_BOX) : item->kind;
+    last = stage_items_sprite(last, item->x - camera - 4, item->y + y_offset - 4, kind, width);
+  }
+  if (pickup_fx)
+    last = stage_items_sprite(last, fx_x - camera - 4, fx_y + y_offset - (16 - pickup_fx), ITEM_SPARK, width);
+  if (magic_fx)
+    stage_items_sprite(last, magic_x - camera - 4, magic_y + y_offset - (16 - magic_fx), magic_kind, width);
+}
+
+static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
+                                    u16 x, u16 y, u16 spawn_x, u16 spawn_y,
+                                    u8 move, u8 crouch)
+{
+  StageAttackStyle style = {campaign_items.power, campaign_items.speed ? 12 : 18,
+                            30, 8, 0, 0};
+  if (attack && stage_spell_input()) {
+    u8 magic = !crouch && c->attack_cooldown <= 1 ? stage_items_cast(x + 8, y) : 0;
+    attack = magic != 0;
+    if (magic) {
+      style.reach = magic == ITEM_THUNDER ? 128 : 62;
+      style.damage = magic == ITEM_ICE ? 1 : campaign_items.power + 1;
+      style.sweep = magic == ITEM_THUNDER;
+      style.freeze = magic == ITEM_ICE;
+    }
+  }
+  return stage_combat_step_tuned(c, e, attack, x, y, spawn_x, spawn_y, move, crouch, style);
+}
+
+static inline u8 stage_items_game_over(void)
+{
+  extern u8 next_module;
+  if (campaign_items.lives) return 0;
+  engine_stop_cdda();
+  next_module = FILE_GAME_MMD;
+  return 1;
+}
+
+#endif

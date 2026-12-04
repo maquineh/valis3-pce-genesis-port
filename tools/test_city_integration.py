@@ -14,12 +14,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+key,type=Path,required=True)
+    parser.add_argument('--campaign-transfer', action='store_true',
+                        help='check the inventory on exit and after STG2A loads')
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=False)
     symbols=(args.artifacts/'build/stage1.mmd.elf.sym').read_text()
     def symbol(name):
         return int(re.search(r'^([0-9a-fA-F]+)\s+[bB]\s+'+name+r'$',symbols,re.M)[1],16)&65535
     offsets={key:symbol(key) for key in ('room','xpos','feet','camera','enemies','hp','attack','facing','late_foes','boss_hp','boss_x','boss_feet')}
+    handoff = {}
+    stats = ('hp', 'mana', 'power_level', 'fast_charge', 'equipped_magic', 'lives')
+    if args.campaign_transfer:
+        kernel = (args.artifacts/'build/ipx.mmd.elf.sym').read_text()
+        resident = int(re.search(r'^([0-9a-fA-F]+)\s+B\s+campaign_items$',kernel,re.M)[1],16)&65535
+        city_stats = [symbol(name) for name in stats]
+        stage = (args.artifacts/'build/stage2.mmd.elf.sym').read_text()
+        stage_items = int(re.search(r'^([0-9a-fA-F]+)\s+b\s+pickup_scene$',stage,re.M)[1],16)&65535
+        stage_hp = int(re.search(r'^([0-9a-fA-F]+)\s+b\s+stage_combat$',stage,re.M)[1],16)&65535
     core=ct.CDLL(str(args.core.resolve()))
     core.retro_get_memory_data.argtypes=[ct.c_uint]
     core.retro_get_memory_data.restype=ct.c_void_p
@@ -61,12 +72,18 @@ def main():
             if 13 <= scene <= 19 and (not chapters or chapters[-1][1] != scene):
                 chapters.append((f, scene))
             if scene==3 and rooms and rooms[-1]!=6:rooms.append(6)
+            if args.campaign_transfer and scene==3 and byte(stage_items)==3 and 'entered' not in handoff:
+                handoff['entered'] = dict(zip(stats, (byte(resident+i) for i in range(len(stats)))))
+                assert handoff['exited'] == handoff['entered'], handoff
+                assert handoff['entered']['hp'] == byte(stage_hp), handoff
             if scene==2:
                 r,x,y=(word(offsets[k]) for k in ('room','xpos','feet'))
                 if not city_ready:
                     city_ready = (r, x, y) == (0, 32, 192)
                     if not city_ready:
                         return button in keys
+                if args.campaign_transfer and r==5:
+                    handoff['exited'] = dict(zip(stats, (byte(offset) for offset in city_stats)))
                 if not rooms or rooms[-1]!=r:rooms.append(r)
                 cam=struct.unpack_from('<h',data,offsets['camera'])[0]
                 screen=x-cam
@@ -152,6 +169,9 @@ def main():
     (args.output/'play.json').write_text(json.dumps(trace))
     (args.output/'visual-checks.json').write_text(json.dumps(dict(scroll_rooms=sorted(scroll_checks),roof_seam_deltas=transition_deltas,scroll_failures=scroll_failures)))
     (args.output/'story.json').write_text(json.dumps(chapters))
+    if args.campaign_transfer:
+        assert set(handoff) == {'exited', 'entered'}, handoff
+        (args.output/'handoff.json').write_text(json.dumps(handoff, indent=2) + '\n')
     assert [chapter for _,chapter in chapters]==list(range(13,20)), chapters
     print('rooms',rooms,'defeated',sorted(victories),'cleared gap',jumped,flush=True)
     assert rooms==[0,1,2,3,4,5,6] and victories=={0,1} and jumped

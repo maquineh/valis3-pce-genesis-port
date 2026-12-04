@@ -3,22 +3,35 @@
 
 int main(void)
 {
-  unsigned char data[64], legacy[64] = { 'V', '3', 'S', 1, FILE_STAGE2_MMD,
-                                        FILE_STAGE2_MMD ^ 0xa5 };
+  unsigned char data[CHECKPOINT_BYTES];
+  unsigned char legacy[CHECKPOINT_BYTES] = { 'V', '3', 'S', 1, FILE_STAGE2_MMD,
+                                             FILE_STAGE2_MMD ^ 0xa5 };
+  unsigned char position_only[CHECKPOINT_BYTES] = { 'V', '3', 'S', 2, FILE_STAGE2B_MMD,
+                                                    1, 1, 24, 0, 128, 0, 42 };
   static const unsigned char crc_sample[] = "123456789";
-  SceneCheckpoint input = { FILE_STAGE2B_MMD, 1, 280, 128, 42, 2 };
+  SceneCheckpoint input = { .scene = FILE_STAGE2B_MMD, .has_position = 1,
+                            .x = 280, .y = 128, .sequence = 42, .version = CHECKPOINT_VERSION,
+                            .items = { 14, 18, 3, 1, ITEM_THUNDER, 5, {0} } };
   SceneCheckpoint decoded;
   unsigned char i;
   if (checkpoint_crc(crc_sample, 9) != 0x29b1) return 1;
+  input.items.collected[FILE_STAGE1_MMD] = 0xa005;
+  input.items.collected[FILE_STAGE2_BOSS_MMD] = 4;
   checkpoint_encode(data, &input);
   if (!checkpoint_decode(data, &decoded) || decoded.scene != input.scene ||
       decoded.x != input.x || decoded.y != input.y ||
-      decoded.sequence != input.sequence || !decoded.has_position) return 2;
-  /* Any single-bit corruption of the protected payload must be rejected. */
-  for (i = 0; i < 14; ++i) {
-    data[i] ^= 1;
-    if (checkpoint_decode(data, &decoded)) return 3;
-    data[i] ^= 1;
+      decoded.sequence != input.sequence || !decoded.has_position ||
+      decoded.version != CHECKPOINT_VERSION || decoded.items.hp != 14 || decoded.items.mana != 18 ||
+      decoded.items.power != 3 || decoded.items.speed != 1 || decoded.items.magic != ITEM_THUNDER ||
+      decoded.items.lives != 5 || decoded.items.collected[FILE_STAGE1_MMD] != 0xa005 ||
+      decoded.items.collected[FILE_STAGE2_BOSS_MMD] != 4) return 2;
+  for (i = 0; i < CHECKPOINT_BYTES; ++i) {
+    unsigned char bit;
+    for (bit = 1; bit; bit <<= 1) {
+      data[i] ^= bit;
+      if (checkpoint_decode(data, &decoded)) return 3;
+      data[i] ^= bit;
+    }
   }
   if (!checkpoint_decode(legacy, &decoded) || decoded.version != 1 ||
       decoded.has_position || decoded.scene != FILE_STAGE2_MMD) return 4;
@@ -35,5 +48,15 @@ int main(void)
   if (!checkpoint_decode(data, &decoded) || decoded.has_position) return 8;
   if (!checkpoint_newer(0, 65535) || checkpoint_newer(65535, 0) ||
       checkpoint_newer(2, 2)) return 9;
+  inventory_write_word(position_only + 12, checkpoint_crc(position_only, 12));
+  if (!checkpoint_decode(position_only, &decoded) || decoded.version != 2 ||
+      decoded.x != 280 || decoded.y != 128 || decoded.sequence != 42 ||
+      decoded.items.power != 1 || decoded.items.hp != ITEM_HP_MAX ||
+      decoded.items.lives != ITEM_LIVES_START || decoded.items.magic != ITEM_NO_MAGIC) return 10;
+  for (i = 0; i <= FILE_STAGE2_BOSS_MMD; ++i)
+    if (decoded.items.collected[i]) return 11;
+  input.items.lives = ITEM_LIVES_MAX + 1;
+  checkpoint_encode(data, &input);
+  if (checkpoint_decode(data, &decoded)) return 12;
   return 0;
 }

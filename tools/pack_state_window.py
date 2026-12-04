@@ -5,7 +5,9 @@ Usage:
       [--columns C0,C1,...] [--palette-order P0,P1,P2,P3]
       [--reserve-line3 I0,I1,...]
 
-Each ROWn is the top row of a 32x24 screen taken from the captured 64x64 BAT.
+Each ROWn is the top row of a crop taken from the captured 64x64 BAT. Use
+--width and --height to export a different size, such as a 40x30 Mega Drive
+PAL viewport. The defaults preserve existing resources.
 """
 import json
 import argparse
@@ -49,6 +51,12 @@ def main():
                         help='use a retail palette when a capture was taken during a fade')
     parser.add_argument('--columns', type=comma_ints,
                         help='BAT start column for each screen (default: same column)')
+    parser.add_argument('--width', type=int, default=SCREEN_COLS,
+                        help='crop width in 8x8 cells (default: 32)')
+    parser.add_argument('--height', type=int, default=SCREEN_ROWS,
+                        help='crop height in 8x8 cells (default: 24)')
+    parser.add_argument('--out-dir', default='game/res/gfx',
+                        help='resource output directory (default: game/res/gfx)')
     parser.add_argument('--palette-order', type=comma_ints,
                         help='permutation of the four selected PCE palettes')
     parser.add_argument('--reserve-line3', type=comma_ints,
@@ -58,6 +66,9 @@ def main():
     args = parser.parse_intermixed_args()
     state, name = args.state, args.name
     rows = args.rows or [0]
+    crop_width, crop_height = args.width, args.height
+    if not 1 <= crop_width <= 64 or not 1 <= crop_height <= 64:
+        parser.error('--width and --height must be in 1..64 cells')
     col0 = 0
     if rows and rows[0] >= 1000:      # optional COL0 encoded as 1000+col
         col0 = rows[0] - 1000
@@ -69,10 +80,10 @@ def main():
             parser.error('use --columns or the legacy 1000+COL0 argument, not both')
         if len(args.columns) != len(rows):
             parser.error('--columns must contain one column per screen')
-        screen_cols = args.columns
+        screen_columns = args.columns
     else:
-        screen_cols = [col0] * len(rows)
-    if any(not 0 <= col < 64 for col in screen_cols):
+        screen_columns = [col0] * len(rows)
+    if any(not 0 <= col < 64 for col in screen_columns):
         parser.error('screen columns must be BAT columns in 0..63')
     if any(not 0 <= row < 64 for row in rows):
         parser.error('screen rows must be BAT rows in 0..63')
@@ -101,10 +112,10 @@ def main():
     screens = []
     pal_counts = Counter()
     raw_screens = []
-    for r0, c0 in zip(rows, screen_cols):
+    for r0, c0 in zip(rows, screen_columns):
         raw = []
-        for y in range(SCREEN_ROWS):
-            for x in range(SCREEN_COLS):
+        for y in range(crop_height):
+            for x in range(crop_width):
                 # The PCE BAT is a 64x64 ring. A viewport near its right or
                 # bottom edge crosses back to column/row zero.
                 word = words[((r0 + y) & 63) * 64 + ((c0 + x) & 63)]
@@ -250,13 +261,15 @@ def main():
             for i in range(16):
                 m = pce_color_to_md(cw[pce_pal * 16 + i])
                 pal += m.to_bytes(2, "big")
-    os.makedirs('game/res/gfx', exist_ok=True)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     for suffix, data in (('tiles', tiles), ('maps', maps), ('pal', pal)):
-        with open('game/res/gfx/%s_%s.bin' % (name, suffix), 'wb') as output:
+        with (out_dir / ('%s_%s.bin' % (name, suffix))).open('wb') as output:
             output.write(data)
 
-    info = {'source': state, 'screens': len(screens), 'rows': rows,
-            'columns': screen_cols, 'col0': col0,
+    info = {'source': state, 'screens': len(screens), 'width': crop_width,
+            'height': crop_height, 'rows': rows,
+            'columns': screen_columns, 'col0': col0,
             'tiles': len(order), 'tiles_bytes': len(tiles),
             'maps_bytes': len(maps), 'pal_bytes': len(pal),
             'pce_palettes': top, 'pal_map': pal_map,
@@ -265,7 +278,7 @@ def main():
             'line3_used_indices': sorted(used[3]), 'reserved_line3': reserved}
     if args.pal:
         info['palette_source'] = args.pal
-    with open('game/res/gfx/%s.json' % name, 'w') as output:
+    with (out_dir / ('%s.json' % name)).open('w') as output:
         json.dump(info, output, indent=2)
     print(json.dumps(info, indent=2))
 

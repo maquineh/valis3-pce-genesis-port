@@ -25,6 +25,9 @@ DISC_PATH:=disc
 
 ## Optimisation flags for the 68000
 CC_FLAGS?=-O2 -fomit-frame-pointer -ffunction-sections -fdata-sections
+ifeq ($(VIDEO),PAL)
+CC_FLAGS+=-DVALIS3_PAL
+endif
 AS_FLAGS?=
 LD_FLAGS?=
 
@@ -80,6 +83,8 @@ clean:
 $(DISC_PATH)/ipx.mmd: \
 	ipx_layout.s \
 	main/ipx_init.s \
+	campaign_items_ram.s \
+	city_items_res.s \
 	ipx.c
 
 ## The sub-CPU kernel loaded by sp.s during boot.
@@ -105,7 +110,6 @@ $(DISC_PATH)/stage1.mmd: \
 	std_init.s \
 	city.c \
 	city_res.s \
-	city_items_res.s \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 2: real save-state BAT/VRAM/CRAM snapshot

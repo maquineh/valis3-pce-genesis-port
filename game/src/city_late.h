@@ -90,7 +90,7 @@ static void late_step(void)
     for(u8 i=0;i<7;++i) {
       CityFoe *e=&late_foes[i];
       if(e->flash)--e->flash;
-      if(!e->hp || e->x>(s16)xpos+152 || e->x<(s16)xpos-180)continue;
+      if(!e->hp || e->flash>20 || e->x>(s16)xpos+152 || e->x<(s16)xpos-180)continue;
       ++e->tick;
       if(e->kind==1) {
         if(e->tick==78)e->speed=e->x>(s16)xpos ? -1 : 1;
@@ -110,7 +110,7 @@ static void late_step(void)
       if(e->kind==2)foot+=(e->tick&32)?(e->tick&31)/2:15-(e->tick&31)/2;
       u8 damage=sword_damage(e->x,foot);
       if(!e->flash && damage) {
-        e->hp=remaining_hp(e->hp,damage); e->flash=20;
+        e->hp=remaining_hp(e->hp,damage); e->flash=foe_hit_duration(20,e->x,foot);
         engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
       }
       s16 dx=e->x-(s16)xpos,dy=foot-(s16)feet;
@@ -144,7 +144,7 @@ static void late_step(void)
   }
   u8 damage=sword_damage(boss_x,boss_feet);
   if(!boss_flash && damage) {
-    boss_hp=remaining_hp(boss_hp,damage); boss_flash=24;
+    boss_hp=remaining_hp(boss_hp,damage); boss_flash=foe_hit_duration(24,boss_x,boss_feet);
     engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
   }
   s16 dx=boss_x-(s16)xpos,dy=boss_feet-(s16)feet;

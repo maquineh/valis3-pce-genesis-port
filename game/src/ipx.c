@@ -6,6 +6,7 @@
  *   - run the game loop / module scheduler
  */
 #include "shared.h"
+#include "campaign_items.h"
 #include <main/bios.h>
 #include <main/gate_arr.h>
 #include <main/io.h>
@@ -14,7 +15,7 @@
 #include <system.h>
 #include <types.h>
 
-u8 next_module;
+extern u8 next_module;
 
 void vblank_user(void)
 {
@@ -30,6 +31,7 @@ void main(void)
   bios_palette[1] = 0xEEE;
   bios_vdp_update_flags |= BIOS_MASK_COPY_PALETTE;
 
+  campaign_items_reset();
   next_module = FILE_GAME_MMD;
   enable_interrupts();
 
