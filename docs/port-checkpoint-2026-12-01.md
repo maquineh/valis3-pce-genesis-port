@@ -1616,3 +1616,30 @@ paleta PCE ao vivo do STG1A. Só então avançar pelas fases restantes na ordem
 do disco PCE. Preserve
 `dist/valis3_mcd.json`, que tem uma edição local do usuário, e não inclua
 artefatos não rastreados de `build/` no próximo commit.
+
+## Retomada — câmera depois do hit Type 2 — 4 de dezembro de 2026
+
+O ISO oficial `valis3-stg1a-checkpoint-20261204.iso` permanece intacto e já
+passou no dash com BRAM normal/aprimorada. Em `game/src/stage1a_state.c`, a
+candidata PAL separada agora usa a zona morta PCE X=112–143, inverte a
+velocidade horizontal no primeiro update de entrada oposta e grava HScroll
+direto no VDP. A ISO é
+`build/valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso`, SHA-256
+`6036B8A3B041B7E25491A9A9A5726A29F502473C14768AD6E590D807A823CDAD`.
+
+O dash foi revalidado nessa candidata: contato reduz HP 24→22; o inimigo de
+2 HP é derrotado; o alvo diagnóstico perde 3 HP. Ambos os fixtures passaram
+(normal no quadro 2751; aprimorado no 2752). A comparação PCE↔PAL continua com
+482/482 X/Y e poses do Type 2 exatos. O scroll VDP agora varia e o fundo
+desloca; a câmera fica a 1 px do PCE no update 180 e coincide no update 181.
+Depois do contato, falta reproduzir o deslocamento pós-hit do PCE: no update
+631, o PCE chega a câmera105/Valis screen143; o alvo fica em câmera60/screen112,
+com Type 2 deslocado 45 px. O intervalo após o hit também mantém o HScroll do
+alvo perto de59. Consulte o relatório/CSV em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-camera-deadzone-reversal-r2-20261204/`.
+
+Próxima ação: rastrear no PCE `$C23C` o deslocamento horizontal e a recuperação
+após contato com Type 2; implementar esse resultado no alvo e repetir a
+comparação e o teste do dash. Só fechar STG1A depois de resolver esse caminho,
+capturar a paleta VCE ao vivo e documentar os limites de spawns/controle da
+área 3. Preserve `dist/valis3_mcd.json` e mantenha builds e capturas em `build/`.

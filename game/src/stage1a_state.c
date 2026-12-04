@@ -61,6 +61,8 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM1_TYPE17_SWAP_UPDATE 87
 #define STAGE1A_ROOM0_CAMERA_MAX 512
 #define STAGE1A_ROOM3_WALL_X 248
+#define STAGE1A_ROOM3_CAMERA_LEFT 112
+#define STAGE1A_ROOM3_CAMERA_RIGHT 143
 #define STAGE1A_ROOM3_CAMERA_MAX 105
 #define STAGE1A_ROOM3_EXIT_START_X 242
 #define STAGE1A_ROOM3_EXIT_DELAY 95
@@ -651,12 +653,17 @@ static u16 stage1a_camera_for_room0(u16 world_x)
     STAGE1A_ROOM0_CAMERA_MAX : camera;
 }
 
-static u16 stage1a_camera_for_room3(u16 world_x)
+static u16 stage1a_camera_for_room3(u16 world_x, u16 camera_x)
 {
-  if (world_x <= 143) return 0;
-  u16 camera = world_x - 143;
-  return camera > STAGE1A_ROOM3_CAMERA_MAX ?
-    STAGE1A_ROOM3_CAMERA_MAX : camera;
+  /* The PCE trace keeps Valis in a 112–143 pixel horizontal dead zone. */
+  u16 screen_x = world_x > camera_x ? world_x - camera_x : 0;
+  if (screen_x > STAGE1A_ROOM3_CAMERA_RIGHT)
+    camera_x = world_x - STAGE1A_ROOM3_CAMERA_RIGHT;
+  else if (screen_x < STAGE1A_ROOM3_CAMERA_LEFT)
+    camera_x = world_x > STAGE1A_ROOM3_CAMERA_LEFT ?
+      world_x - STAGE1A_ROOM3_CAMERA_LEFT : 0;
+  return camera_x > STAGE1A_ROOM3_CAMERA_MAX ?
+    STAGE1A_ROOM3_CAMERA_MAX : camera_x;
 }
 
 static void stage1a_run_down_step(u16 *x, u8 flip)
@@ -672,10 +679,10 @@ static void stage1a_run_down_step(u16 *x, u8 flip)
 
 static void stage1a_set_scroll(u16 camera_x)
 {
-  u16 scroll[2];
-  scroll[0] = (u16)-camera_x;
-  scroll[1] = 0;
-  bios_dma_xfer(to_vdp_addr(STAGE1A_HSCROLL_ADDR), (u8 *)scroll, 2);
+  /* Write the Plane A word directly; the BIOS DMA path left $BC00 unchanged. */
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = to_vdp_addr(STAGE1A_HSCROLL_ADDR) | VRAM_W;
+  vdp_data_16 = (u16)-camera_x;
 }
 
 static void stage1a_set_vertical_scroll(s16 scroll_y)
@@ -808,13 +815,16 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
   static const u16 pce_dx_q8[6] = {
     0x0010, 0x0020, 0x0040, 0x0080, 0x0100, 0x0180
   };
+  /* The measured source trace reverses on the first opposite input update. */
   if ((pad & PAD_RIGHT) && !(pad & PAD_LEFT)) {
     *flip = 0;
-    if (*x_speed < 20) *x_speed += 4;
+    if (*x_speed < 0) *x_speed = 20;
+    else if (*x_speed < 20) *x_speed += 4;
     if (*x_speed > 20) *x_speed = 20;
   } else if ((pad & PAD_LEFT) && !(pad & PAD_RIGHT)) {
     *flip = 1;
-    if (*x_speed > -20) *x_speed -= 4;
+    if (*x_speed > 0) *x_speed = -20;
+    else if (*x_speed > -20) *x_speed -= 4;
     if (*x_speed < -20) *x_speed = -20;
   } else if (*x_speed > 0) {
     --*x_speed;
@@ -1011,6 +1021,7 @@ void main(void)
   u8 player_hp;
   u8 action_charge = 0, run_down_window = 0;
   s8 x_speed = 0, y_speed = 0;
+  u16 camera_x = 0;
   u16 room3_exit_ticks = 0;
 
   bios_load_vdp_regs_default();
@@ -1042,6 +1053,7 @@ void main(void)
   }
   stage_items_begin(FILE_STAGE1A_MMD, &player_hp);
   stage1a_load_room(room, blank);
+  if (room == 3) camera_x = stage1a_camera_for_room3(x, camera_x);
 
   for (;;)
   {
@@ -1118,6 +1130,7 @@ void main(void)
           if (stage_items_game_over()) return;
           x = stage1a_player_spawn_x[room];
           y = stage1a_player_spawn_y[room];
+          camera_x = 0;
           flip = action_tick = action_charge = run_down_window = 0;
           x_fraction = jump_hold_updates = 0;
           x_speed = y_speed = 0;
@@ -1139,6 +1152,7 @@ void main(void)
       room = 3;
       x = stage1a_player_spawn_x[room];
       y = stage1a_player_spawn_y[room];
+      camera_x = 0;
       x_fraction = jump_hold_updates = 0;
       x_speed = y_speed = 0;
       grounded = 1;
@@ -1167,11 +1181,13 @@ void main(void)
 
     u16 camera = 0;
     if (room == 0) {
-      camera = stage1a_camera_for_room0(x);
+      camera_x = stage1a_camera_for_room0(x);
+      camera = camera_x;
       stage1a_update_room0_stream(camera, blank);
       stage1a_set_scroll(camera);
     } else if (room == 3) {
-      camera = stage1a_camera_for_room3(x);
+      camera_x = stage1a_camera_for_room3(x, camera_x);
+      camera = camera_x;
       stage1a_set_scroll(camera);
     }
 

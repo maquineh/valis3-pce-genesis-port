@@ -109,7 +109,9 @@ def main():
         registers = snapshot[registers_offset:registers_offset + 0x20]
         hscroll_offset = vram_offset + ((registers[13] & 0x3F) << 10)
         hscroll_bytes = snapshot[hscroll_offset:hscroll_offset + 2]
-        hscroll = struct.unpack('>h', hscroll_bytes)[0]
+        # Genesis Plus GX serializes the VDP's internal uint16 storage in host
+        # byte order; on this core, VRAM words are little-endian in the state.
+        hscroll = struct.unpack('<h', hscroll_bytes)[0]
         vdp_scroll_x = -hscroll
 
         # Genesis Plus GX saves the VDP sprite attribute table first in its

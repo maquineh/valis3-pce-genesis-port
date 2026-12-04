@@ -252,7 +252,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; Type 2 pose/position match the trace but camera diverges and VDP HScroll stays zero; live VCE transfer, off-route actors and area-3 source limits remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; camera candidate now scrolls VDP and matches through direction reversal, but post-hit camera diverges up to 45 px; live VCE transfer, off-route actors and area-3 source limits remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -274,7 +274,7 @@ PCE campaign progression.
 
 | order | PCE block | sector | areas/rooms | current status |
 |---:|---|---:|---:|---|
-| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; live VCE transfer, PAL capture of the HUD-on interval, off-route actors and area-3 source limits remain open |
+| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; camera candidate applies VDP scroll but post-hit path still differs; live VCE transfer, off-route actors and area-3 source limits remain open |
 | 2 | STG2A | 344 | 3 | two room prototypes |
 | 3 | STG2B | 384 | 2 | forest prototype |
 | 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
@@ -1770,6 +1770,37 @@ the frame comparison. STG1A remains open.
 The [frame comparison report](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/report.json),
 [per-frame CSV](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/comparison.csv)
 and all 482 PNG captures are under `build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/frames/`.
+
+### PAL camera correction candidate — 4 Dec 2026
+
+The follow-up changes in `game/src/stage1a_state.c` use a stateful PCE camera
+dead zone at screen X=112–143, immediately reverse horizontal speed on the
+first opposite input update, and write Plane A's HScroll word directly to the
+VDP. The previous BIOS DMA call left `$BC00` at zero in the runtime capture.
+The official ISO above remains unchanged; this separate PAL candidate is
+[`valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso`](../build/valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso),
+SHA-256
+`6036B8A3B041B7E25491A9A9A5726A29F502473C14768AD6E590D807A823CDAD`.
+
+The same 482-frame route still matches Type 2 world X/Y and pose in every
+sample. VDP scroll now changes with the camera, and the background differs
+between PAL frames 2597 and 3007. Through the left turn, the camera is within
+1 pixel of PCE at update 180 and exact at update 181. Across all 481 visible
+Type 2 frames, 12 camera samples match exactly and the maximum gap is 45
+pixels; the VDP scroll word equals the PCE camera in 37 samples. The remaining
+gap follows the Type 2 hit: PCE moves Valis right from X≈176 to X=242–248,
+while the target has no corresponding post-hit movement, so its camera stays
+around X=58–60 as the PCE camera reaches 99–105. At PCE update 631, the Type 2
+is 45 pixels to the right in the target; Valis is at screen X=112 instead of
+143. This leaves the post-hit response and later camera path open.
+
+The [candidate frame report](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-camera-deadzone-reversal-r2-20261204/report.json)
+and [per-frame CSV](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-camera-deadzone-reversal-r2-20261204/comparison.csv)
+include the captured SAT positions and HScroll values. On this candidate,
+normal and upgraded BRAM combat checks still pass: contact takes 2 HP, dash
+defeats the normal Type 2 and a 20-HP diagnostic Type 2 loses 3 HP. Reports:
+[normal](../build/stg1a-checkout-pal-20261204/camera-reversal-combat-normal-20261204/combat.json) ·
+[upgraded](../build/stg1a-checkout-pal-20261204/camera-reversal-combat-upgraded-20261204/combat.json).
 
 ## STG1A room-2 actor replay — 4 Dec 2026
 
