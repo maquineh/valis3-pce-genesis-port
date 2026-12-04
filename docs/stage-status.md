@@ -2444,3 +2444,18 @@ contém slots `.mc0`–`.mc5` e `.mc9`, mas os tags residentes são STG2A, STG2C
 STG3A e STG4A; nenhum é STG1A. `mcs+` não existe. O único snapshot local de
 STG1A continua em `states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1`.
 Assim, a cobertura quadro a quadro acima segue limitada ao input sintético.
+
+### Área 4: posição vertical na janela capturada
+
+Nos 289 updates do PC Engine, o scroll Y do VDC permanece em 56, a origem Y
+da câmera de atores permanece em 512 e o jogador permanece em Y=208 em relação
+à câmera. O Type 2 mantém Y=192 em todas as 41 amostras ativas do PCE e nas
+34 amostras ativas da RAM do Mega CD, onde o ator já usa coordenadas da tela.
+
+Nas imagens, usei os pixels rosa próximos ao X do jogador como referência.
+Em todos os 209 pares em que a seleção encontrou pixels dos dois lados, a
+primeira linha rosa aparece 24 px abaixo no Mega CD. A última linha varia
+entre 23 e 25 px abaixo. Os outros 32 pares não forneceram uma amostra dos
+dois lados com esse filtro. O resultado mede a posição dos pixels renderizados
+nesse trecho; a coordenada de mundo e a posição visual do sprite são medidas
+distintas.

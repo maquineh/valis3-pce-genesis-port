@@ -1987,3 +1987,20 @@ validar as 64 entradas CRAM com uma captura de gameplay, e comparar visualmente
 a saída de fase. Depois fechar o gate de controle da área 3 e o quadro misto da
 transição de paleta. Só após STG1A completo retomar as próximas fases na ordem
 do disco PCE.
+
+## Auditoria vertical da janela da área 4 — 4 de dezembro de 2026
+
+Base publicada `2ffe3c2`. A auditoria leu as capturas e os dumps existentes.
+Nos 289 updates PCE, o VDC registra scroll Y=56 e a câmera de atores registra
+Y=512. O jogador permanece em Y=208 relativo à câmera. O Type 2 permanece em
+Y=192 relativo à câmera nos 41 updates PCE ativos e em Y=192 nas 34 amostras
+ativas da RAM do Mega CD.
+
+Para a posição visual do jogador, nas capturas PCE/PAL 2390–2630, procurei
+pixels RGB com `R >= 140`, `R >= G + 45`, `B >= G + 14` e `B >= 75`, a até
+24 px do X do jogador PCE e a partir da linha 150. Em 209 dos 241 pares
+havia pixels selecionados nas duas imagens. A primeira linha selecionada no
+Mega CD ficou 24 px abaixo da correspondente PCE nos 209 pares. A última
+ficou 23 px abaixo em 69 pares, 24 px abaixo em 137 e 25 px abaixo em 3. O
+filtro não mede a pose inteira e deixa 32 pares sem resultado. A auditoria
+não altera o jogo nem os arquivos de captura.
