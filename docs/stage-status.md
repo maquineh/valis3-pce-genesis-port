@@ -28,8 +28,10 @@ separate when reading this status:
   offline analysis asset and is not loaded by the auto-script.
   Background/HUD use palette lines 0–2; Valis and selected sprites use line 3,
   within the 64-color CRAM. Type 2 uses transparent overlays across existing
-  palette lines 0–2 and changes no room colors. The four static room maps and HUD compare exactly
-  against PCE. The first-area 33-frame, area-3 81-frame and area-4 8-frame
+  palette lines 0–2 and changes no room colors. The four static room maps and
+  extracted HUD BAT fragments compare exactly against PCE; the asset check
+  does not establish when the HUD is visible during play. The first-area
+  33-frame, area-3 81-frame and area-4 8-frame
   sweeps compare 6,995,968 overlapping pixels with zero color differences
   (world columns 0–95, 0–191 and 0–44 respectively).
   The separate area-3 full-loop comparison also matches all 1,027 captured
@@ -60,8 +62,8 @@ separate when reading this status:
   appearing in the frame-79
   pose. Against a 20-HP diagnostic enemy, the dash deals 3 damage; the live
   target has 2 HP. Area 4 reaches STG2A and cold Continue restores both the
-  checkpoint and a saved non-spawn position. Event AI, the rest of the actor
-  pool and the animated HUD remain open. The static-save trace is not a native
+  checkpoint and a saved non-spawn position. Event AI, off-route actor behavior
+  and the animated HUD remain open. The static-save trace is not a native
   gameplay recording.
 - `game/src/stage1.c` and `stage1_all_*` are an older PCE-stage experiment.
   The map/tile relationship was not verified and the current makefile does not
@@ -81,9 +83,15 @@ one-update follow are implemented in `stage1a_state.c`. The user-specified
 STG4A (`.mc3/.mc9`) and STG3A (`.mc4/.mc5`), but no STG1A gameplay state;
 `mcs+` is absent. The area-4 → STG2A transition, Type 2 contact and RUN+DOWN
 hit, both PCE II wave strengths, and fire spell passed in the current EU/PAL
-runtime. `STAGE1A.MMD` still needs a synchronized PCE VCE capture and a full
-account of HUD timing. The PCE II action mapping is supported by the System
-Card poll trace and the original game routines.
+runtime. `STAGE1A.MMD` still needs a synchronized live PCE VCE capture and
+off-route actor evidence. HUD timing is partially measured: source-rendered
+room IDs 0, 1 and 3 show no HUD during their first 30 neutral updates, while
+the room-2 auto-script shows it at update 384 and hides it again by update 1027.
+The 1,027-frame software comparison reproduces those map states exactly. The
+PAL capture at the end of that script has entered room 3 with no HUD; a PAL
+capture of the visible update-384 interval is still open. The PCE II action
+mapping is supported by the System Card poll trace and the original game
+routines.
 The captured area-3 path is a 1,027-update auto-script and already matches the
 source frames in software; it does not contain a control phase. The action's
 visual frames and PCE II trigger are established. The observed source route
@@ -125,7 +133,13 @@ limits and conversion rules](hardware-limits.md).
 
 The port preserves the PCE's 8×8 pixel art at 1:1 scale. `STG1A` uses a
 40×32-cell area crop beginning at PCE BAT row 7, matching the runtime BYR=$38
-scroll. H40/V30 displays 40×30 cells; Plane B carries the fixed HUD. Area 1
+scroll. H40/V30 displays 40×30 cells. Plane B receives the extracted 40×4
+BAT region labeled HUD. Its visible state follows the room script: PCE captures
+show no HUD during the first 30 neutral updates of room IDs 0, 1 and 3, and
+the room-2 script brings it into view at source update 384 before hiding it
+again by update 1027. Software rendering matches all 1,027 frames; the PAL
+capture at script completion is HUD-free, while a PAL capture at update 384
+remains open. Area 1
 extends to 104 columns and streams through a 64-column Plane A ring, the VDP's
 512-pixel horizontal map width. Each area remaps background colors across MD
 lines 0–2, with line 3 reserved for Valis, within the 64 shared CRAM entries.
@@ -230,7 +244,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps/HUD exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; live VCE transfer, HUD timing, alternate actor behavior and area-3 source limits remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; live VCE transfer, PAL capture of the HUD-on interval, off-route actors and area-3 source limits remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -252,7 +266,7 @@ PCE campaign progression.
 
 | order | PCE block | sector | areas/rooms | current status |
 |---:|---|---:|---:|---|
-| 1 | STG1A | 304 | 4 | active; four maps/HUD exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; live VCE transfer, HUD timing, alternate actor behavior and area-3 source limits remain open |
+| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; live VCE transfer, PAL capture of the HUD-on interval, off-route actors and area-3 source limits remain open |
 | 2 | STG2A | 344 | 3 | two room prototypes |
 | 3 | STG2B | 384 | 2 | forest prototype |
 | 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
@@ -284,9 +298,9 @@ updates the room index in order. Area 4's initializer reaches dispatch code
 room IDs 0–3. Each map snapshot completes without a disc read. The runtime BAT
 differs from the saved room 0 by 0, 892, 1,150 and 879 words respectively. The
 PCE sets BYR to 56, so the Mega Drive packer crops BAT row 7, column 0 into a
-40×32-cell plane. H40/V30 shows the first 40×30 cells at 320×240. The fixed
-40×4 HUD comes from BAT rows 50–53. Each room gets its own palette remap:
-background and HUD use lines 0–2, and the four captured player poses keep line
+40×32-cell plane. H40/V30 shows the first 40×30 cells at 320×240. A separate
+40×4 BAT region from rows 50–53 was extracted as the HUD asset. Each room gets
+its own palette remap: background and HUD use lines 0–2, and the four captured player poses keep line
 3. The shared atlas now has 644 tile variants, plus 192 actor tiles and one
 blank tile (837/2,048 VDP tiles). Area 1's 104×30, area 3's 200×30 and area
 4's 53×30 maps are packed column-major. The 68000 streams area 1 through a
@@ -296,9 +310,10 @@ the source camera scroll. The full-loop static-save trace now packs area 3's
 an interactive area-3 player/camera path. See the full-loop comparison below.
 
 `tools/compare_stg1a_room_pack.py` compares each packed map against the PCE
-runtime BAT at the PCE's `(0,56)` scroll, and the HUD against its saved BAT.
-All 81,920 playfield pixels and 10,240 HUD pixels per area match the converted
-PCE CRAM colors exactly. Side-by-side captures are in the
+runtime BAT at the PCE's `(0,56)` scroll, and the HUD asset against its saved
+BAT region. All 81,920 playfield pixels and 10,240 HUD pixels per area match
+the converted PCE CRAM colors exactly. This verifies extracted pixels and
+palette mapping, not the HUD's on-screen timing. Side-by-side captures are in the
 [four-area montage](../build/stg1a-review-20261203/room-pack-comparison/room-montage.png)
 and [comparison report](../build/stg1a-review-20261203/room-pack-comparison/report.json).
 Rebuild the snapshots, assets and comparison with:
@@ -1643,12 +1658,14 @@ PAL's 240-line mode and `R12=$81` selects 40-cell/320-pixel width. The black
 rows 224–239 in the area-4 capture are drawn inside the active image; they are
 not a 224-line capture limit.
 
-The four static room maps and HUD compare exactly in the software map audit:
-zero color mismatches for 81,920 playfield pixels and 10,240 HUD pixels per
-room. The combined background/player/blank atlas uses 837 of 2,048 VDP tile
-patterns. STG1A backgrounds use CRAM lines 0–2 and Valis uses line 3, keeping
-the conversion within the four 16-color lines. The PAL target remains 320×240
-with no more than 64 CRAM colors on screen.
+The four static room maps and extracted HUD BAT regions compare exactly in the
+software map audit: zero color mismatches for 81,920 playfield pixels and
+10,240 HUD pixels per room. This checks extracted pixel and palette data; it
+does not establish on-screen HUD timing. The combined background/player/blank
+atlas uses 837 of 2,048 VDP tile patterns. STG1A backgrounds use CRAM lines
+0–2 and Valis uses line 3, keeping the conversion within the four 16-color
+lines. The PAL target remains 320×240 with no more than 64 CRAM colors on
+screen.
 
 `tools/test_stage1a_pal_combat.py` now decodes the current Type 2 Q4 position,
 trace index and HP field, and follows a route that crosses the PCE X=239 spawn
@@ -1688,8 +1705,12 @@ The user-provided Mednafen folder still contains later-stage saves, not an
 STG1A gameplay state. The PCE data here comes from the static STG1A save plus
 repeatable synthetic input through the original routines. The observed actor
 roster is known for all four areas, and the current PAL combat/handoff passes.
-STG1A is not closed: live VCE transfer and HUD timing still need review, the
-area-3 source route exposes no player-control interval, and alternate spawns
-cannot be ruled out without gameplay evidence. Keep the source-faithful
-auto-script until that evidence appears. Continue these STG1A checks before
-STG2A, then follow the PCE sector order.
+HUD timing is partially mapped: source captures of rooms 0, 1 and 3 show no
+HUD in their first 30 neutral updates; room 2's script shows HP/MP and clock
+at update 384, then returns to no HUD at update 1027. The software comparison
+matches all 1,027 source frames exactly. The PAL capture at frame 3930 is at
+script completion and room 3 entry, with no HUD; a PAL capture at the HUD-on
+update 384 remains open. STG1A is not closed: live VCE transfer, off-route
+spawns and the area-3 player-control gate still need evidence. Keep the
+source-faithful auto-script until a PCE trace shows a control interval.
+Continue these STG1A checks before STG2A, then follow the PCE sector order.

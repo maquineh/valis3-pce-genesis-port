@@ -1434,9 +1434,33 @@ STG1A continua aberta. A pasta Mednafen indicada não contém save de gameplay
 STG1A; os traces PCE usam a save estática com entradas sintéticas. O roster
 observado contém zero atores ativos na área 1, Types 16/17 na área 2,
 Types 19/20/22 no script da área 3 e o inimigo Type 2 na área 4. Só Type 2
-participa do combate genérico observado. Revisar a temporização do HUD e a
-transferência VCE ao vivo. O caminho observado da área 3 mantém o gate de
-física ativo por 1.027 updates; preservar o auto-script até aparecer evidência
-PCE de controle. Também não é possível excluir spawns alternativos sem uma
-save de gameplay. Depois dessas verificações, seguir para STG2A e os demais
-blocos na ordem dos setores PCE.
+participa do combate genérico observado. A transferência VCE ao vivo ainda
+precisa de captura. O caminho observado da área 3 mantém o gate de física
+ativo por 1.027 updates; preservar o auto-script até aparecer evidência PCE
+de controle. Também não é possível excluir spawns alternativos sem uma save
+de gameplay. Depois dessas verificações, seguir para STG2A e os demais blocos
+na ordem dos setores PCE.
+
+## HUD de STG1A: quadros PCE e estado atual — 4 de dezembro de 2026
+
+- A pasta `H:\mednafen-1.32.1-win64\mcs` continua contendo saves de STG2A,
+  STG2C, STG3A e STG4A, sem estado de gameplay STG1A. `mcs+` não existe.
+- Reexecutei o inicializador PCE `$42A3` e o loop `$42D8` para os rooms 0, 1
+  e 3 a partir do save estático, com entrada neutra por 30 updates e zero
+  leituras de CD. Os quadros 1, 2, 10 e 30 não mostram a faixa da HUD. A
+  folha de comparação está em
+  `build/stg1a-checkout-pal-20261204/pce-hud-frames-contact.png`; os traces e
+  imagens individuais estão em `pce-room0-hud-neutral/`,
+  `pce-room1-hud-neutral/` e `pce-room4-hud-neutral/` dentro da mesma pasta.
+- No room 2 (área 3), os quadros PCE 384 e 512 mostram HP/MP e relógio; o
+  quadro 1027 volta sem essa faixa. O comparador reproduz todos os 1.027
+  quadros contra os mapas e sprites convertidos, com zero diferenças nos
+  58.892.288 pixels sobrepostos. É uma comparação de renderizadores em
+  software; o relatório está em
+  `build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json`.
+- A captura PAL da rota completa no frame 3930 termina o script e entra no
+  room 3 sem HUD, de acordo com os quadros PCE amostrados para a entrada da
+  área 4. Ainda falta uma captura PAL sincronizada no update 384, durante a
+  janela em que a HUD aparece no script da área 3. Portanto, a região BAT
+  50–53 está extraída exatamente, mas a comparação estática desse recorte não
+  deve ser tratada como prova de HUD permanente.
