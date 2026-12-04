@@ -47,19 +47,22 @@ separate when reading this status:
   PCE update while `$2398` counts down. Both fit in area 4's 64-color CRAM and
   have a 99.80%-exact software comparison across 55 frames. The regenerated
   pack uses saved VCE colors for sprite palettes 5 and 6 and uses the source
-  CDRAM sprite palette 8 at `$A564` for `pattern962`; the static-save VCE still
-  leaves palette 8 empty, so that sprite's live gameplay colors remain
-  unverified. Area 4's Type 2 contact and dash damage pass PAL tests. Its five
-  source frames and an approach/flight path are now packed in 164 tiles; the
+  CDRAM sprite palette 8 at `$A564` for `pattern962`. The raw retail palette
+  block matches all nontransparent colors in Type 2 palette 0 and every color
+  in palette 8; the static-save VCE itself is zero for both. Area 4's Type 2
+  contact and dash damage pass PAL tests. Its five source frames and an
+  approach/flight path are packed in 164 tiles; the
   software comparison is 25.32% exact under the stored sprite-color table.
-  The live PCE VCE palette in the supplied save is zero, so those colors remain
-  candidates. The current EU/PAL build runs at 49.701 fps with 320×240 active
-  pixels. The Type 2 activates at frame 2598 and contact reduces player HP from
-  24 to 22 at frame 2748 with the reference BRAM. The full PAL contact/dash
-  test passed on the earlier build. The current dash and visual match remain
-  unverified. Fast and charged PCE II hits against Type 2 passed in the earlier
-  PAL run; responses of other actors, event AI and the animated HUD remain open.
-  The static-save trace is not a native gameplay recording.
+  The source palette values are known from the retail asset, although the live
+  PCE VCE transfer is not captured. The current EU/PAL build runs at 49.701 fps
+  with 320×240 active pixels. Current-source PAL runtime tests pass standing
+  contact, dash, fast and charged PCE II, fire spell, and the Type 2 visual
+  appearing in the frame-79
+  pose. Against a 20-HP diagnostic enemy, the dash deals 3 damage; the live
+  target has 2 HP. Area 4 reaches STG2A and cold Continue restores both the
+  checkpoint and a saved non-spawn position. Event AI, the rest of the actor
+  pool and the animated HUD remain open. The static-save trace is not a native
+  gameplay recording.
 - `game/src/stage1.c` and `stage1_all_*` are an older PCE-stage experiment.
   The map/tile relationship was not verified and the current makefile does not
   build that source. See [the Stage 1 correction](stage-1-correction.md).
@@ -77,14 +80,18 @@ one-update follow are implemented in `stage1a_state.c`. The user-specified
 `H:\mednafen-1.32.1-win64\mcs` contains STG2A (`.mc0/.mc1`), STG2C (`.mc2`),
 STG4A (`.mc3/.mc9`) and STG3A (`.mc4/.mc5`), but no STG1A gameplay state;
 `mcs+` is absent. The area-4 → STG2A transition, Type 2 contact and RUN+DOWN
-hit passed in earlier PAL builds. `STAGE1A.MMD` still needs a valid current
-Type 2 art/flight runtime comparison and full event behavior. The PCE II action mapping is now
-supported by the System Card poll trace and the original game routines.
+hit, both PCE II wave strengths, and fire spell passed in the current EU/PAL
+runtime. `STAGE1A.MMD` still needs a synchronized PCE VCE capture and a full
+account of HUD timing. The PCE II action mapping is supported by the System
+Card poll trace and the original game routines.
 The captured area-3 path is a 1,027-update auto-script and already matches the
 source frames in software; it does not contain a control phase. The action's
-visual frames and PCE II trigger are established. Fast and charged PCE II
-shots damage Type 2 in the PAL tests; responses of other targets remain
-untested.
+visual frames and PCE II trigger are established. The observed source route
+has no active actor in area 1, Types 16/17 in area 2, Types 19/20/22 in the
+scripted area 3, and Type 2 in area 4. The first five event types are excluded
+from PCE contact and dash damage; Type 2 is the only observed combat enemy.
+Check for alternate spawns and off-route behavior if an STG1A gameplay save
+becomes available.
 Do not treat the CITY route or the old ten-screen map experiment as evidence
 that STG1A is complete. Finish and integrate it before starting later stages,
 then follow the disc order listed below.
@@ -101,17 +108,20 @@ approximated surface can return the player to a scene spawn.
 
 The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
 viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
-title still use H32. The current STG1A diagnostic ISO is
-`build/stg1a-pal-runtime-20261204/game-current/valis3.iso` (3,287,040 bytes),
-compiled with `make all REGION=EU VIDEO=PAL` in the `megacd-build` image.
+title still use H32. The current EU/PAL ISO is
+`build/valis3-stg1a-checkpoint-20261204.iso` (3,287,040 bytes, SHA-256
+`383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`),
+compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
 US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
 `E66FA1DC5820D254611FDCDBA0662372`). In the current-source Genesis Plus GX run,
-VDP registers confirm 320×240 active output at 49.701 fps. Rows 224–239 are
-black inside that viewport in both the current and earlier build. The earlier
-US-security/PAL run remains diagnostic only. See [the hardware limits and
-conversion rules](hardware-limits.md).
+VDP registers confirm H40/V30: `R1=$7C` enables PAL's 240-line mode and
+`R12=$81` enables 40-cell/320-pixel width. The screenshot is 320×240 at
+49.701 fps. Rows 224–239 render black in the tested area-4 scene; the capture
+is not clipped to 224 lines. The PAL target's four 16-color CRAM lines carry
+backgrounds, actors and effects within the 64-color limit. See [the hardware
+limits and conversion rules](hardware-limits.md).
 
 The port preserves the PCE's 8×8 pixel art at 1:1 scale. `STG1A` uses a
 40×32-cell area crop beginning at PCE BAT row 7, matching the runtime BYR=$38
@@ -220,7 +230,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps/HUD exact; source-driven areas 1–4 and Type 2 art/flight compile; new Type 2 visuals need runtime comparison; interactive area 3, PCE II effects and event AI remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps/HUD exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; live VCE transfer, HUD timing, alternate actor behavior and area-3 source limits remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -242,7 +252,7 @@ PCE campaign progression.
 
 | order | PCE block | sector | areas/rooms | current status |
 |---:|---|---:|---:|---|
-| 1 | STG1A | 304 | 4 | active; four maps; streams for areas 1 and 4; measured motion/floor for areas 1, 2 and 4; source-matched area-3 auto-script; Type 2 combat and exit passed earlier PAL runs; new Type 2 visuals need runtime comparison; PCE II has no Type 2 response in the measured encounter; interactive area 3 and other event AI pending |
+| 1 | STG1A | 304 | 4 | active; four maps/HUD exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; live VCE transfer, HUD timing, alternate actor behavior and area-3 source limits remain open |
 | 2 | STG2A | 344 | 3 | two room prototypes |
 | 3 | STG2B | 384 | 2 | forest prototype |
 | 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
@@ -1358,7 +1368,8 @@ I captured PCE VCE and VRAM after updates 1, 7, 23, 24 and 30 of the complete
 area-4 `$42D8` wrapper, with a one-update PCE II edge at update 1. VCE palette
 8 stayed zero throughout. Sprite palettes 5 and 6 stayed unchanged and match
 their CDRAM sprite-table entries word for word. The nonzero palette-8 data for
-`pattern962` is present at CDRAM `$A564`.
+`pattern962` is present at CDRAM `$A564` and matches the retail palette block.
+Source colors are known even though the live VCE transfer was not captured.
 
 `tools/pack_stg1a_action.py` now uses that stored palette as a visual candidate
 for `pattern962`; the generated MD actor uses palette line 0. The existing
@@ -1544,8 +1555,9 @@ Frames 75–79 were packed into 164 Mega Drive tiles at IDs 1280–1443. Each
 frame uses two or three transparent sprite overlays across palette lines 0–2,
 so the room, HUD, player, actions and pickups retain the existing 64 CRAM
 colors. The weighted software comparison is 25.32% exact against the stored
-PCE CDRAM sprite table. The supplied save's live PCE VCE palette 0 is all
-zeroes, so the source colors remain candidates. [PCE/MD frame atlas](../build/stg1a-review-20261203/type2-assets/atlas.png) ·
+PCE CDRAM sprite table. The raw retail palette block matches every
+nontransparent color in Type 2 palette 0; the supplied save's live VCE palette
+0 is zero, so the actual runtime transfer is not directly observed. [PCE/MD frame atlas](../build/stg1a-review-20261203/type2-assets/atlas.png) ·
 [packing and motion report](../build/stg1a-review-20261203/type2-assets/report.json) ·
 [1,300-update source trace](../build/stg1a-review-20261203/actor-pool/type2-natural-encounter-1300.json)
 
@@ -1553,11 +1565,10 @@ zeroes, so the source colors remain candidates. [PCE/MD frame atlas](../build/st
 frame/position/contact table and synchronizes combat HP with the pickup system.
 The full EU/PAL disc compiled to
 [`valis3-stg1a-type2-20261204b.iso`](../build/valis3-stg1a-type2-20261204b.iso)
-(3,287,040 bytes). This build has not yet been run through the new enemy-art
-route in an emulator. Next, compare the new sprite, camera position, repeated
-flight and hit timing in Mega CD runtime; then check PCE II against other actor
-types, interactive area 3 and remaining event AI before advancing to STG2A in disc
-order.
+(3,287,040 bytes). At the time this note was written, the new enemy-art route
+had not been run. Current-source PAL captures now show the Type 2 frame-79 pose
+in gameplay; the exact source-color transfer and remaining event behavior are
+tracked in the latest validation section below.
 
 ### STG1A PCE II action against Type 2 — 4 Dec 2026
 
@@ -1581,13 +1592,14 @@ the charged wave left 17 and the fast wave left 18. The away-facing control
 left Type 2 at 2 HP. The dash, UP+C fire spell and STG2A Continue checks also
 passed. [Charged PAL run](../build/stg1a-pce-ii-pal-20261204/charged-measure/action.json) · [Fast PAL run](../build/stg1a-pce-ii-pal-20261204/quick-measure/action.json) · [Reproducible PAL test](../tools/test_stage1a_pal_pce_ii.py)
 
-### Current-source PAL capture and diagnosis — 4 Dec 2026
+### Initial current-source PAL capture and diagnosis — 4 Dec 2026
 
 The current `game/` tree compiled as EU/PAL in a temporary source copy at
 `build/stg1a-pal-runtime-20261204/game-current/valis3.iso` (3,287,040 bytes,
 SHA-256 `F94FA44EC300B24FDBD8AD6DE03C32E8A9CE10EE1A2D088D907C7F62C6C10413`).
-This hash differs from the earlier `valis3-stg1a-type2-20261204b.iso`; use the
-temporary current-source build for further runtime checks. The test used the EU
+This hash differs from the earlier `valis3-stg1a-type2-20261204b.iso`; it was a
+temporary diagnostic build, superseded by the official-script ISO recorded
+below. The test used the EU
 BIOS in `build/campaign-save-pal-20261203/system/` and Genesis Plus GX from the
 official Windows x86_64 nightly.
 
@@ -1597,8 +1609,8 @@ archived `verified-combat/standing-save/scd_E.brm`, the earlier ISO passed
 symbol `$FFC000` but uses a different layout with Q4 X and HP at offset `+9`.
 The current build activates Type 2 at frame 2598 with X392 and HP 2. Player HP
 falls from 24 to 22 at frame 2748. The earlier ISO activates at 2596 and deals
-contact damage at 2744. The existing regression script still assumes the
-earlier layout and frame numbers.
+contact damage at 2744. The initial regression script still assumed the
+earlier layout and frame numbers; that decoder and route were corrected below.
 
 The initial runs used a different BRAM with a different inventory and save
 history. The input script reverses direction at frame 2597. Extending the
@@ -1615,5 +1627,69 @@ none is STG1A. `mcs+` is absent. The Mednafen 1.32.1 MD documentation says its
 Sega CD emulation is nonfunctional, so the PAL target run used Genesis Plus GX.
 [Mednafen MD documentation](https://mednafen.github.io/documentation/md.html).
 
-Still open in the current build: the full dash regression and a visual
-comparison of the live sprite frames and camera cycle with the PCE trace.
+This preliminary probe's pending items were resolved by the current-source
+runtime validation below. It remains useful as the record of why the original
+frame assertion was stale.
+
+### Current-source PAL runtime validation — 4 Dec 2026
+
+The official EU/PAL build from the current checkout is
+[`valis3-stg1a-checkpoint-20261204.iso`](../build/valis3-stg1a-checkpoint-20261204.iso)
+(3,287,040 bytes, SHA-256
+`383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`). It was
+run with the same Genesis Plus GX core and EU BIOS at 49.701 fps. The core
+captured 320×240 images. The MegaDev SDK definitions confirm `R1=$7C` selects
+PAL's 240-line mode and `R12=$81` selects 40-cell/320-pixel width. The black
+rows 224–239 in the area-4 capture are drawn inside the active image; they are
+not a 224-line capture limit.
+
+The four static room maps and HUD compare exactly in the software map audit:
+zero color mismatches for 81,920 playfield pixels and 10,240 HUD pixels per
+room. The combined background/player/blank atlas uses 837 of 2,048 VDP tile
+patterns. STG1A backgrounds use CRAM lines 0–2 and Valis uses line 3, keeping
+the conversion within the four 16-color lines. The PAL target remains 320×240
+with no more than 64 CRAM colors on screen.
+
+`tools/test_stage1a_pal_combat.py` now decodes the current Type 2 Q4 position,
+trace index and HP field, and follows a route that crosses the PCE X=239 spawn
+threshold for both BRAM fixtures. On the current ISO, standing contact changes
+player HP 24→22; the source damage timer starts at 90 updates. The dash defeats
+the normal 2-HP Type 2 without player damage. Raising its HP to 20 measures a
+3-point dash hit. The normal fixture defeats it at PAL frame 2749; the upgraded
+fixture defeats it at frame 2750. [Normal-fixture report](../build/stg1a-checkout-pal-20261204/combat-current-root-normal/combat.json) ·
+[upgraded-fixture report](../build/stg1a-checkout-pal-20261204/combat-current-root-upgraded/combat.json).
+
+All six `tools/test_stage1a_pal_pce_ii.py` cases also pass on this ISO: charged
+and quick waves deal 3 and 2 damage; facing away or using the neutral control
+leaves Type 2 unharmed; RUN+DOWN defeats it without launching a wave; and
+UP+C spends 4 MP on fire without launching the normal weapon. The PCE source
+maps fast/charged waves to 7/23 updates, 2 pixels per source update and a
+43-update charge threshold. [Current charged report](../build/stg1a-checkout-pal-20261204/pceii-current-charged/action.json) ·
+[quick report](../build/stg1a-checkout-pal-20261204/pceii-current-quick/action.json).
+
+The source palette values are now tied to the retail asset, not guessed from
+the static VCE. In `STG1A_pal.bin`, the nontransparent entries for Type 2
+palette 0 match CDRAM `$A464`, and palette 8 matches `$A564` exactly; only the
+transparent color 0 in palette 0 differs. The 64-color Mega Drive adaptation
+still matches 25.32% of opaque Type 2 pixels exactly because it must share the
+existing room and actor CRAM colors. The current runtime screenshot shows the
+extracted Type 2 frame 79 during contact and dash; the [runtime crop](../build/stg1a-checkout-pal-20261204/type2-visual/type2-runtime-crops.png)
+places those captures beside the PCE and packed frame-79 assets. The PCE save's
+live VCE palette is zero, so a synchronized original-game color capture remains
+unavailable. [Palette-source comparison](../build/stg1a-checkout-pal-20261204/type2-visual/palette-source-verification.json).
+
+`tools/test_stage1a_pal_handoff.py` passes on this same ISO from both a fresh
+and upgraded campaign. The full route collects the area-1 items, plays the
+1,027-update area-3 source script, reaches area 4, enters STG2A, and survives a
+cold Continue. A second run restores upgraded inventory, and an additional
+save/reboot restores a non-spawn STG2A position. [Handoff report](../build/stg1a-checkout-pal-20261204/handoff-current-20261204/handoff.json).
+
+The user-provided Mednafen folder still contains later-stage saves, not an
+STG1A gameplay state. The PCE data here comes from the static STG1A save plus
+repeatable synthetic input through the original routines. The observed actor
+roster is known for all four areas, and the current PAL combat/handoff passes.
+STG1A is not closed: live VCE transfer and HUD timing still need review, the
+area-3 source route exposes no player-control interval, and alternate spawns
+cannot be ruled out without gameplay evidence. Keep the source-faithful
+auto-script until that evidence appears. Continue these STG1A checks before
+STG2A, then follow the PCE sector order.

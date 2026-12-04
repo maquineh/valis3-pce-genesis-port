@@ -1391,3 +1391,52 @@ STG1A continua incompleta; preservar a ordem de campanha PCE antes de avançar.
 - A ISO atual ficou validada para o modo de vídeo e o contato do Type 2 no
   caso medido. O dash nessa ISO e a comparação visual do ator e da câmera
   quadro a quadro seguem em aberto.
+
+## Validação PAL da fonte atual — 4 de dezembro de 2026
+
+Esta seção substitui as pendências do diagnóstico preliminar acima. A ISO
+oficial `build/valis3-stg1a-checkpoint-20261204.iso` tem 3.287.040 bytes e
+SHA-256 `383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`.
+O Genesis Plus GX com BIOS EU executou a 49,701 fps e capturou 320×240. Nos
+registradores do VDP, `R1=$7C` confirma PAL/240 linhas e `R12=$81` confirma
+H40/320 pixels. As linhas pretas 224–239 são conteúdo renderizado da área 4,
+não corte do emulador.
+
+- `tools/test_stage1a_pal_combat.py` foi corrigido para a estrutura Q4 atual e
+  usa a rota que ativa Type 2 também com a BRAM aprimorada. O teste passou com
+  BRAM normal e aprimorada: contato 24→22 HP, dash mata o inimigo de 2 HP, e
+  o dash mede 3 pontos de dano ao elevar HP do alvo para 20. As saídas estão
+  em `build/stg1a-checkout-pal-20261204/combat-current-root-{normal,upgraded}/`.
+- Os seis casos `tools/test_stage1a_pal_pce_ii.py` passaram na mesma ISO:
+  onda rápida/carregada (2/3 dano), ataque de costas, controle sem ataque,
+  dash sem disparo e magia UP+C com custo de 4 MP. Evidências em
+  `build/stg1a-checkout-pal-20261204/pceii-current-*/`.
+- `tools/test_stage1a_pal_handoff.py` passou na rota nova e na campanha
+  aprimorada. Ambas chegam a STG2A; Continue a frio recupera inventário e uma
+  posição salva fora do spawn. Relatório em
+  `build/stg1a-checkout-pal-20261204/handoff-current-20261204/handoff.json`.
+- O teste visual mostra Type 2 no frame PCE 79 no runtime PAL. A imagem de
+  recortes e ativos PCE/MD está em
+  `build/stg1a-checkout-pal-20261204/type2-visual/type2-runtime-crops.png`.
+  O bloco de paleta retail confirma todas as cores não transparentes de
+  Type 2 palette 0 e toda a palette 8 usada por `pattern962`; o VCE salvo no
+  estado estático permanece zero, então a transferência ao vivo ainda não foi
+  capturada. A comparação entre o bloco retail e o CDRAM está em
+  `build/stg1a-checkout-pal-20261204/type2-visual/palette-source-verification.json`.
+  A adaptação do inimigo mantém o limite de 64 cores CRAM e compara
+  25,32% dos pixels opacos exatamente à tabela de origem.
+- O mapa/HUD dos quatro cômodos tem zero diferenças no comparador de tiles.
+  Fundo/jogador/espaço usam 837 de 2.048 padrões do VDP. A captura final e
+  relatório de combate ficam em `build/stg1a-checkout-pal-20261204/`; não
+  publicar seus binários de build no lugar de `dist/`.
+
+STG1A continua aberta. A pasta Mednafen indicada não contém save de gameplay
+STG1A; os traces PCE usam a save estática com entradas sintéticas. O roster
+observado contém zero atores ativos na área 1, Types 16/17 na área 2,
+Types 19/20/22 no script da área 3 e o inimigo Type 2 na área 4. Só Type 2
+participa do combate genérico observado. Revisar a temporização do HUD e a
+transferência VCE ao vivo. O caminho observado da área 3 mantém o gate de
+física ativo por 1.027 updates; preservar o auto-script até aparecer evidência
+PCE de controle. Também não é possível excluir spawns alternativos sem uma
+save de gameplay. Depois dessas verificações, seguir para STG2A e os demais
+blocos na ordem dos setores PCE.

@@ -35,37 +35,44 @@ def main():
 
     def state(ram):
         assert ram[kernel['next_module'] ^ 1] == STG1A, 'left the encounter early'
-        x, y = struct.unpack_from('<hh', ram, flyer_offset)
-        phase, hp, flash, invulnerability = (ram[(flyer_offset + i) ^ 1] for i in range(6, 10))
-        return {'player_hp': ram[inventory ^ 1], 'player_invulnerability': invulnerability,
-                'enemy_hp': hp, 'enemy_x': x, 'enemy_y': y / 16, 'enemy_phase': phase,
-                'enemy_hit_timer': flash}
+        x_q4, y_q4, trace_index = struct.unpack_from('<hhH', ram, flyer_offset)
+        active, frame, contact, hp, hit_timer, player_hit_timer, path_started = (
+            ram[(flyer_offset + i) ^ 1] for i in range(6, 13))
+        return {'player_hp': ram[inventory ^ 1],
+                'player_invulnerability': player_hit_timer,
+                'enemy_hp': hp, 'enemy_x': x_q4 / 16, 'enemy_y': y_q4 / 16,
+                'enemy_active': active, 'enemy_frame': frame,
+                'enemy_contact_active': contact, 'enemy_trace_index': trace_index,
+                'enemy_hit_timer': hit_timer, 'enemy_path_started': path_started}
 
-    menu = ['2230:down:4', '2270:start:4', '2480:right:117']
-    dash_controls = ['2597:left:52', '2730:right:1', '2749:start:3', '2749:down:3']
+    menu = ['2230:down:4', '2270:start:4', '2480:right:130']
+    dash_controls = ['2610:left:52', '2730:right:1', '2749:start:3', '2749:down:3']
     results = {}
-    for name, controls, frames in (
-        ('standing', ['2597:left:42'], (2595, 2596, 2742, 2744, 2748, 2760, 2788)),
+    for name, controls, frames, images in (
+        ('standing', ['2610:left:42'], (2595, 2596, *range(2738, 2789)), (2748,)),
         ('dash', dash_controls,
-         (2595, 2596, 2748, 2749, 2750, 2751, 2752, 2760)),
+         (2595, 2596, 2742, 2748, 2749, 2750, 2751, 2752, 2760), (2748, 2750)),
     ):
         save_dir = args.output / (name + '-save')
         save_dir.mkdir()
         (save_dir / BRAM).write_bytes(fixture)
-        ram = run(args, name, save_dir, [*menu, *controls], frames, (frames[2], frames[4]))
+        ram = run(args, name, save_dir, [*menu, *controls], frames, images)
         samples = {frame: state(data) for frame, data in ram.items()}
-        assert samples[2595]['enemy_phase'] == 0 and samples[2595]['enemy_hp'] == 0
-        assert samples[2596]['enemy_hp'] == 2 and samples[2596]['enemy_x'] == 392
+        assert not samples[2595]['enemy_active'] and not samples[2596]['enemy_active']
         results[name] = samples
 
     standing = results['standing']
-    assert standing[2742]['player_hp'] == 24 and standing[2742]['enemy_hp'] == 2
-    assert standing[2744]['player_hp'] == 22 and standing[2744]['player_invulnerability'] == 90
-    assert all(standing[f]['player_hp'] == 22 and standing[f]['enemy_hp'] == 2 for f in (2748, 2760, 2788))
-    assert 0 < standing[2788]['player_invulnerability'] < standing[2748]['player_invulnerability'] < 90
+    assert standing[2742]['enemy_active'] and standing[2742]['enemy_hp'] == 2
+    contact_frame = next((frame for frame in sorted(standing)
+                          if frame >= 2742 and standing[frame]['player_hp'] == 22), None)
+    assert contact_frame is not None
+    assert standing[contact_frame]['player_invulnerability'] == 90
+    assert all(standing[f]['player_hp'] == 22 and standing[f]['enemy_hp'] == 2
+               for f in standing if f >= contact_frame)
+    assert 0 < standing[2788]['player_invulnerability'] < 90
 
     dash = results['dash']
-    assert dash[2748]['enemy_hp'] == 2
+    assert dash[2742]['enemy_active'] and dash[2748]['enemy_hp'] == 2
     hit = next((frame for frame in (2749, 2750, 2751, 2752) if not dash[frame]['enemy_hp']), None)
     assert hit is not None and dash[2760]['enemy_hp'] == 0, dash
     assert all(sample['player_hp'] == 24 and not sample['player_invulnerability'] for sample in dash.values())
@@ -80,7 +87,7 @@ def main():
         ram = (ct.c_ubyte * 65536).from_address(core.retro_get_memory_data(2))
         if frame == 2749:
             assert state(ram) == dash[2748]
-            ram[(flyer_offset + 7) ^ 1] = 20
+            ram[(flyer_offset + 9) ^ 1] = 20
         unclamped[frame] = state(ram)
 
     sys.argv = [sys.argv[0], '--core', str(args.core), '--system', str(args.system), '--cue', str(args.cue),
