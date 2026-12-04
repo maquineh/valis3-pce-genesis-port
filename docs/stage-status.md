@@ -2397,6 +2397,20 @@ transferência CRAM/VCE idêntica.
 | 277 | 2620 | 43.766 / 44.128 | 99,18% |
 | 289 | 2630 | 43.319 / 43.744 | 99,03% |
 
+Depois renderizei os 289 updates PCE e capturei todos os 241 quadros PAL da
+janela 2390–2630. A cadência 6:5 mapeia cada quadro PAL para um update PCE
+distinto. No recorte 256×224, ignorando HUD e os retângulos SAT da fonte, o
+acordo normalizado por quadro ficou entre 98,81% e 99,34% (mediana 99,21%, média
+99,19%). A menor amostra é PCE 125/PAL 2494. A normalização escolhe por quadro
+a cor Mega Drive mais frequente na mesma posição para cada cor PCE; portanto,
+isso mede alinhamento visual da cena, não igualdade dos valores RGB/VCE/CRAM.
+O CSV com todos os pares, relatório e painel estão em
+[`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-r1/pal-comparison/comparison.csv),
+[`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-r1/pal-comparison/report.json)
+e [`comparison-panel.png`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-r1/pal-comparison/comparison-panel.png).
+O probe reproduz neutro até PCE update 108, RIGHT em 109–252 e depois neutro;
+continua sintético sobre o snapshot estático, não cobre toda a fase nem combate.
+
 Também comparei o Type 2 usando o slot PCE 9 e a estrutura `stage1a_type2` na
 RAM 68000. Calibrei a entrada do Mega CD em dois quadros PAL antes do evento
 aparente do harness para igualar o momento em que o jogo consome o botão no
@@ -2424,3 +2438,9 @@ handoff para STG2A e Continue frio. O relatório está em
 Isso valida a transição funcional, não uma comparação visual quadro a quadro
 da saída. O gate de controle da área 3 e o quadro misto de paleta continuam
 abertos; a revisão final da STG2A espera o fechamento do STG1A.
+
+O diretório Mednafen informado pelo usuário, `H:\mednafen-1.32.1-win64\mcs`,
+contém slots `.mc0`–`.mc5` e `.mc9`, mas os tags residentes são STG2A, STG2C,
+STG3A e STG4A; nenhum é STG1A. `mcs+` não existe. O único snapshot local de
+STG1A continua em `states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1`.
+Assim, a cobertura quadro a quadro acima segue limitada ao input sintético.

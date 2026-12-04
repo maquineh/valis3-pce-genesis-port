@@ -1956,13 +1956,34 @@ superada por esta série de 34 quadros. A comparação segue baseada no snapshot
 estático com input sintético; o teste de saída/handoff para STG2A continua
 aprovado no ISO PAL citado acima.
 
-O usuário indicou saves de gameplay em `H:\mednafen-1.32.1-win64\mcs` (também
-tentamos `mcs+`, inexistente). A inspeção inicial encontrou os slots `.mc0`–`.mc5`
-e `.mc9`; ainda é necessário identificar por conteúdo se algum deles contém
-gameplay útil de STG1A antes de substituir os replays sintéticos.
+## Retomada — comparação completa do trecho da área 4 — 4 de dezembro de 2026
 
-Próximo: classificar os saves Mednafen informados e localizar gameplay ativo de
-STG1A; usar esse estado para comparar quadro a quadro PCE↔PAL, câmera vertical,
-CRAM e eventos de saída. Em seguida fechar o gate de controle da área 3 e o
-quadro misto da paleta. Só após STG1A completo, retomar as próximas fases na
-ordem do disco PCE.
+Branch `checkpoint/2026-12-01-frames`, sobre o commit `35dce38`. Preserve
+`dist/valis3_mcd.json` e os artefatos já existentes em `build/`, `dist/` e
+`.agents/`.
+
+O usuário informou saves Mednafen em `H:\mednafen-1.32.1-win64\mcs`. Li os slots
+`.mc0`–`.mc5` e `.mc9`: os módulos residentes são STG2A (`.mc0/.mc1`), STG2C
+(`.mc2`), STG4A (`.mc3/.mc9`) e STG3A (`.mc4/.mc5`). Nenhum contém STG1A. O
+irmão `mcs+` não existe. O snapshot STG1A local continua sendo
+`states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1`, estático;
+por isso a série abaixo usa input sintético.
+
+Renderizei os 289 updates PCE da sala 3 (neutro até 108, RIGHT 109–252 e neutro
+depois) e capturei cada quadro PAL 2390–2630 do ISO H40/PAL a 49,701 fps. O
+mapeamento temporal é PCE update `1 + floor((quadro PAL − 2390) × 6/5)`, cobrindo
+241 updates PCE distintos em 241 quadros PAL. No crop 256×224, com HUD e
+retângulos SAT PCE mascarados e normalização de RGB por posição, o acordo por
+quadro vai de 98,8058% a 99,3414%; mediana 99,2142% e média 99,1919%. O mínimo
+fica no PCE 125/PAL 2494. Isso avalia alinhamento espacial do trecho, não prova
+igualdade da paleta CRAM/VCE nem cobre a fase inteira/combate.
+
+`tools/compare_stg1a_area4_pal_frames.py` gera o replay e a comparação. As 289
+imagens PCE, as 241 capturas PAL, o CSV completo, o resumo e o painel estão em
+`build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-r1/`.
+
+Próximo trabalho: comparar câmera vertical e outros estados/spawns da área 4,
+validar as 64 entradas CRAM com uma captura de gameplay, e comparar visualmente
+a saída de fase. Depois fechar o gate de controle da área 3 e o quadro misto da
+transição de paleta. Só após STG1A completo retomar as próximas fases na ordem
+do disco PCE.
