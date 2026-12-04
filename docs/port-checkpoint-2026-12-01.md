@@ -1460,7 +1460,47 @@ na ordem dos setores PCE.
   `build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json`.
 - A captura PAL da rota completa no frame 3930 termina o script e entra no
   room 3 sem HUD, de acordo com os quadros PCE amostrados para a entrada da
-  área 4. Ainda falta uma captura PAL sincronizada no update 384, durante a
-  janela em que a HUD aparece no script da área 3. Portanto, a região BAT
+  área 4. A captura PAL do frame 3333 agora confirma a HUD no update 384.
+  Portanto, a região BAT
   50–53 está extraída exatamente, mas a comparação estática desse recorte não
   deve ser tratada como prova de HUD permanente.
+
+## STG1A room-2 actor replay — 4 Dec 2026
+
+The Stage 1A area-3 script draws Types 19, 20 and 22 from the PCE SAT trace's
+1,028 rows (initial row plus source updates 1–1027). Rows are packed into six
+bytes and decoded on the 68000, saving 3,084 ROM bytes versus the original
+uncompressed table. The trace preserves observed positions, frame IDs, frame
+origins and visibility intervals. The PCE save folder supplied by the user
+still has no STG1A gameplay state; the trace starts from the static state and
+uses synthetic input through the original `$42D8` loop.
+
+The late event pack contains 1,548 ROM tiles and fits the four 16-color CRAM
+lines. Its weighted exact-RGB match is 74.48% over the late actor pixels. Type
+22 uses VDP tiles 1109–1360, Type 19 uses 1361–1488 and Type 20 uses 1489–1520.
+The frequently alternating Type 19 frames 50/51 and Type 20 frame 52 are
+preloaded into map-free pattern intervals at 226–353, 630–757 and 490–521;
+the generator verifies those ranges against all room-2 maps and its HUD. The
+rest of the late frames stream through their active banks. Before the palette
+switch, the current Type 20 frame is copied from the base event atlas into the
+map-free bank 437–444, avoiding its original atlas offsets above Plane A's
+tile-1536 boundary.
+
+The current EU/PAL ISO is `build/stg1a-room2-early-type20-final-pal.iso`
+(3,364,864 bytes; SHA-256
+`8559DE6DFEADE6261DFEE99CC4AA84CF82E994A0340A8A6335EA1426D5470F0C`). Genesis
+Plus GX ran at 49.701 fps and captured 320×240. PCE and Mega CD frames were
+compared at updates 384, 512, 608–611, 696, 796 and 1020. The new bank makes
+early Type 20 visible at 384/512 without corrupting Plane A; its colors still
+differ from the PCE palette. Update 384 includes the HUD and update 1027 does
+not. Captures after the switch are stable from update 609; update 608 still
+shows one mixed-color frame. The synthetic route reaches area 4 and then STG2A
+at frame 4150. Current captures are in
+`build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/`; PCE
+source frames are in `pce-edge-updates/` and `pce-late-updates/`.
+
+STG1A remains open for the transition frame, early actor palette matching, a
+live PCE VCE capture, alternate spawns and evidence that area 3 ever accepts
+player control. Keep the auto-script source-faithful until a PCE gameplay
+capture shows a control interval; then continue through the remaining stages
+in PCE disc order.

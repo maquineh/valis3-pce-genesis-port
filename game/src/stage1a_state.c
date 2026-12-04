@@ -2,6 +2,8 @@
 #include "captured_window.h"
 #include "stage1a_state_assets.h"
 #include "stage1a_event_assets.h"
+#include "stage1a_room2_actor_replay.h"
+#include "stage1a_room2_late_event_assets.h"
 #include "stage1a_action_assets.h"
 #include "stage1a_room2_script_assets.h"
 #include "stage1a_room2_script_sprites.h"
@@ -13,7 +15,10 @@ extern u8 res_stage1a_state_tiles[], res_window_player[];
 extern u8 res_stage1a_room2_script_maps[], res_stage1a_room2_script_tiles[];
 extern u8 res_stage1a_room2_script_sprites[], res_stage1a_room2_script_pal[];
 extern u8 res_stage1a_room2_script_intro_pal[];
+extern u8 res_stage1a_room2_script_pal_late[];
 extern u8 res_stage1a_room1_event_tiles[];
+extern u8 res_stage1a_room2_event_tiles[];
+extern u8 res_stage1a_room2_late_event_tiles[];
 extern u8 res_stage1a_action_sprites[];
 extern u8 res_stage1a_type2_sprites[];
 extern u8 res_stage1a_room0_stream_map[], res_stage1a_room3_stream_map[];
@@ -38,13 +43,17 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
   res_stage1a_room2_hud, res_stage1a_room3_hud
 };
 static u8 *room_event_tiles[STAGE1A_ROOM_COUNT] = {
-  (u8 *)0, res_stage1a_room1_event_tiles, (u8 *)0, (u8 *)0
+  (u8 *)0, res_stage1a_room1_event_tiles,
+  res_stage1a_room2_event_tiles, (u8 *)0
 };
 static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
-  0, STAGE1A_ROOM1_EVENT_TILE_COUNT, 0, 0
+  0, STAGE1A_ROOM1_EVENT_TILE_COUNT,
+  STAGE1A_ROOM2_EVENT_TILE_COUNT, 0
 };
 
 #define STAGE1A_HSCROLL_ADDR 0xBC00
+#define STAGE1A_ROOM2_EVENT_TILE_BASE 1109
+#define STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE 437
 #define STAGE1A_ROOM0_EXIT_X 752
 #define STAGE1A_ROOM1_EXIT_Y 368
 #define STAGE1A_ROOM1_WALL_X 155
@@ -61,10 +70,34 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
 static u16 stage1a_stream_base_column;
 static u16 stage1a_room2_script_tick;
 static u8 stage1a_room2_script_map_index;
+static u8 stage1a_room2_late_type22_loaded;
+static u8 stage1a_room2_late_type19_frame;
+static u8 stage1a_room2_late_type20_frame;
+static u8 stage1a_room2_early_type20_frame;
 static u8 stage1a_room1_event_tick;
 static u8 stage1a_room1_event_triggered;
 static Stage1AFlyer stage1a_type2;
 static Stage1AWave stage1a_wave;
+
+typedef struct {
+  s16 type19_y, type20_y, type22_y;
+  u8 type19_frame, type20_frame, flags;
+} Stage1ARoom2ActorReplay;
+
+static void stage1a_room2_actor_replay_get(u16 update,
+                                            Stage1ARoom2ActorReplay *actor)
+{
+  const Stage1ARoom2ActorReplayPacked *packed =
+    &stage1a_room2_actor_replay[update];
+  actor->type19_y = (s16)packed->type19_y_plus32 - 32;
+  actor->type20_y = packed->type20_y_low |
+    (((u16)packed->type20_frame_hi_y20 & 0x80) << 1);
+  actor->type22_y = packed->type22_y_low |
+    (((u16)packed->type19_frame_hi_y22 & 0x80) << 1);
+  actor->type19_frame = packed->type19_frame_hi_y22 & 0x7F;
+  actor->type20_frame = packed->type20_frame_hi_y20 & 0x7F;
+  actor->flags = packed->flags;
+}
 
 static void stage1a_draw_type2(u16 camera, u8 *next_slot)
 {
@@ -166,6 +199,9 @@ static s16 stage1a_integrate_q4(s16 velocity_q4, u8 *fraction)
 
 static void stage1a_update_event_objects(u8 room)
 {
+  /* Area 3's scripted segment follows the source SAT replay table below. */
+  if (room == 2) return;
+
   u16 type16_previous_x = 0;
   u8 type16_previous_x_fraction = 0;
   u32 type16_previous_y = 0;
@@ -283,45 +319,223 @@ static void stage1a_update_event_objects(u8 room)
   }
 }
 
+static const Stage1ARoom2LateAsset *stage1a_room2_late_asset(
+  u8 object_type, u8 frame_id);
+
+static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
+                                     s16 anchor_x, s16 anchor_y,
+                                     u8 *next_slot)
+{
+  const Stage1AEventFrame *base_frame = (const Stage1AEventFrame *)0;
+  const Stage1ARoom2LateFrame *late_frame =
+    (Stage1ARoom2LateFrame *)0;
+  const Stage1AEventChunk *base_chunks = stage1a_event_chunks;
+  const Stage1ARoom2LateChunk *late_chunks = stage1a_room2_late_chunks;
+  u16 first_chunk, chunk_count;
+  u8 frame_width, frame_flip;
+  s16 frame_origin_x, frame_origin_y;
+  u16 tile_base, tile_offset_base = 0;
+
+  if (room == 2 && stage1a_room2_script_tick >=
+                   STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
+    for (u8 i = 0; i < STAGE1A_ROOM2_LATE_FRAME_COUNT; ++i) {
+      const Stage1ARoom2LateFrame *candidate =
+        &stage1a_room2_late_frames[i];
+      if (candidate->object_type == object_type &&
+          candidate->frame == frame_id) {
+        late_frame = candidate;
+        break;
+      }
+    }
+    if (!late_frame) return;
+    first_chunk = late_frame->first_chunk;
+    chunk_count = late_frame->chunk_count;
+    frame_width = late_frame->width;
+    frame_flip = late_frame->horizontal_flip;
+    frame_origin_x = late_frame->origin_x;
+    frame_origin_y = late_frame->origin_y;
+    const Stage1ARoom2LateAsset *late_asset =
+      stage1a_room2_late_asset(object_type, frame_id);
+    if (!late_asset) return;
+    tile_base = late_asset->vdp_tile_base;
+  } else {
+    base_frame = stage1a_event_frame(room, object_type, frame_id);
+    if (!base_frame) return;
+    first_chunk = base_frame->first_chunk;
+    chunk_count = base_frame->chunk_count;
+    frame_width = base_frame->width;
+    frame_flip = base_frame->horizontal_flip;
+    frame_origin_x = base_frame->origin_x;
+    frame_origin_y = base_frame->origin_y;
+    tile_base = room == 2
+      ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
+    if (room == 2 && object_type == 20 && stage1a_room2_script_tick <
+        STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
+      tile_base = STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE;
+      tile_offset_base = base_chunks[first_chunk].tile_offset;
+    }
+  }
+
+  for (u16 n = 0; n < chunk_count; ++n) {
+    if (*next_slot >= 80) return;
+    s16 chunk_x, chunk_y;
+    u16 tile_offset;
+    u8 chunk_width, chunk_height, palette_line;
+    if (late_frame) {
+      const Stage1ARoom2LateChunk *chunk =
+        &late_chunks[first_chunk + n];
+      chunk_x = chunk->x;
+      chunk_y = chunk->y;
+      tile_offset = chunk->tile_offset;
+      chunk_width = chunk->width;
+      chunk_height = chunk->height;
+      palette_line = chunk->palette;
+    } else {
+      const Stage1AEventChunk *chunk =
+        &base_chunks[first_chunk + n];
+      chunk_x = chunk->x;
+      chunk_y = chunk->y;
+      tile_offset = chunk->tile_offset;
+      chunk_width = chunk->width;
+      chunk_height = chunk->height;
+      palette_line = chunk->palette;
+    }
+    if (tile_offset_base) tile_offset -= tile_offset_base;
+    s16 chunk_screen_x = frame_flip
+      ? frame_width - chunk_x - chunk_width : chunk_x;
+    s16 origin_x = frame_flip
+      ? -frame_origin_x - frame_width : frame_origin_x;
+    s16 x = anchor_x + origin_x + chunk_screen_x;
+    s16 y = anchor_y + frame_origin_y + chunk_y;
+    if (x >= 320 || x + chunk_width <= 0 ||
+        y >= 240 || y + chunk_height <= 0)
+      continue;
+
+    u8 slot = *next_slot;
+    if (slot) bios_sprlist[slot - 1].next = slot;
+    bios_sprlist[slot].pos_x = 128 + x;
+    bios_sprlist[slot].pos_y = 128 + y;
+    bios_sprlist[slot].width = chunk_width / 8 - 1;
+    bios_sprlist[slot].height = chunk_height / 8 - 1;
+    bios_sprlist[slot].tile = tile_base + tile_offset;
+    bios_sprlist[slot].palette = palette_line;
+    bios_sprlist[slot].priority = 1;
+    bios_sprlist[slot].h_flip = frame_flip;
+    bios_sprlist[slot].v_flip = 0;
+    bios_sprlist[slot].next = slot + 1;
+    ++*next_slot;
+  }
+}
+
+static const Stage1ARoom2LateAsset *stage1a_room2_late_asset(
+  u8 object_type, u8 frame_id)
+{
+  for (u8 i = 0; i < STAGE1A_ROOM2_LATE_ASSET_COUNT; ++i) {
+    const Stage1ARoom2LateAsset *asset = &stage1a_room2_late_assets[i];
+    if (asset->object_type == object_type && asset->frame == frame_id)
+      return asset;
+  }
+  return (const Stage1ARoom2LateAsset *)0;
+}
+
+static void stage1a_load_room2_late_asset(u8 object_type, u8 frame_id)
+{
+  const Stage1ARoom2LateAsset *asset =
+    stage1a_room2_late_asset(object_type, frame_id);
+  if (!asset) return;
+  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
+                            asset->vdp_tile_base)),
+    res_stage1a_room2_late_event_tiles +
+      (u32)asset->rom_tile_offset * 32,
+    asset->tile_count * 16);
+}
+
+static void stage1a_load_room2_early_type20(u8 frame_id)
+{
+  const Stage1AEventFrame *frame = stage1a_event_frame(2, 20, frame_id);
+  if (!frame) return;
+  const Stage1AEventChunk *chunk = &stage1a_event_chunks[frame->first_chunk];
+  u16 tile_count = ((u16)frame->width * frame->height) >> 6;
+  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
+                            STAGE1A_ROOM2_TYPE20_EARLY_TILE_BASE)),
+    res_stage1a_room2_event_tiles + (u32)chunk->tile_offset * 32,
+    tile_count * 16);
+  stage1a_room2_early_type20_frame = frame_id;
+}
+
+static void stage1a_update_room2_late_actor_tiles(void)
+{
+  if (stage1a_room2_script_tick >= STAGE1A_ROOM2_ACTOR_REPLAY_COUNT) return;
+  if (stage1a_room2_script_tick <
+      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
+    Stage1ARoom2ActorReplay replay;
+    stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
+    const Stage1ARoom2ActorReplay *actor = &replay;
+    if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
+        actor->type20_frame != stage1a_room2_early_type20_frame)
+      stage1a_load_room2_early_type20(actor->type20_frame);
+    return;
+  }
+
+  if (!stage1a_room2_late_type22_loaded) {
+    bios_vdp_disp_disable();
+    stage1a_load_room2_late_asset(22, 125);
+    bios_vdp_disp_enable();
+    stage1a_room2_late_type22_loaded = 1;
+  }
+  Stage1ARoom2ActorReplay replay;
+  stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
+  const Stage1ARoom2ActorReplay *actor = &replay;
+  if (stage1a_room2_script_tick ==
+      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE)
+    return;
+  if (actor->type19_frame != stage1a_room2_late_type19_frame) {
+    if (actor->type19_frame != 50 && actor->type19_frame != 51)
+      stage1a_load_room2_late_asset(19, actor->type19_frame);
+    stage1a_room2_late_type19_frame = actor->type19_frame;
+    return;
+  }
+  if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
+      actor->type20_frame != stage1a_room2_late_type20_frame) {
+    stage1a_load_room2_late_asset(20, actor->type20_frame);
+    stage1a_room2_late_type20_frame = actor->type20_frame;
+  }
+}
+
+static void stage1a_draw_room2_actor_replay(u8 *next_slot)
+{
+  if (stage1a_room2_script_tick >= STAGE1A_ROOM2_ACTOR_REPLAY_COUNT) return;
+  Stage1ARoom2ActorReplay replay;
+  stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
+  const Stage1ARoom2ActorReplay *actor = &replay;
+  if (actor->type19_frame &&
+      actor->type19_frame == stage1a_room2_late_type19_frame)
+    stage1a_draw_event_frame(2, 19, actor->type19_frame,
+      STAGE1A_ROOM2_TYPE19_SCREEN_X, actor->type19_y, next_slot);
+  if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
+      actor->type20_frame == (stage1a_room2_script_tick <
+        STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE
+        ? stage1a_room2_early_type20_frame : stage1a_room2_late_type20_frame))
+    stage1a_draw_event_frame(2, 20, actor->type20_frame,
+      STAGE1A_ROOM2_TYPE20_SCREEN_X, actor->type20_y, next_slot);
+  if (actor->type19_frame)
+    stage1a_draw_event_frame(2, 22, 125,
+      STAGE1A_ROOM2_TYPE22_SCREEN_X, actor->type22_y, next_slot);
+}
+
 static void stage1a_draw_event_sprites(u8 room, u8 *next_slot)
 {
+  if (room == 2) {
+    stage1a_draw_room2_actor_replay(next_slot);
+    return;
+  }
+
   for (u8 i = 0; i < STAGE1A_EVENT_OBJECT_COUNT; ++i) {
     Stage1AEventObject *object = &stage1a_events[i];
-    if (object->room != room) continue;
-    if (object->spawn_delay) continue;
+    if (object->room != room || object->spawn_delay) continue;
     if (object->anchor_y >= 32768UL) continue;
-    const Stage1AEventFrame *frame =
-      stage1a_event_frame(room, object->object_type, object->frame);
-    if (!frame) continue;
-
-    for (u8 n = 0; n < frame->chunk_count; ++n) {
-      if (*next_slot >= 80) return;
-      const Stage1AEventChunk *chunk =
-        &stage1a_event_chunks[frame->first_chunk + n];
-      s16 chunk_x = frame->horizontal_flip
-        ? frame->width - chunk->x - chunk->width : chunk->x;
-      s16 frame_origin_x = frame->horizontal_flip
-        ? -frame->origin_x - frame->width : frame->origin_x;
-      s16 x = (s16)object->anchor_x + frame_origin_x + chunk_x;
-      s16 y = (s16)object->anchor_y + frame->origin_y + chunk->y;
-      if (x >= 320 || x + chunk->width <= 0 ||
-          y >= 240 || y + chunk->height <= 0)
-        continue;
-
-      u8 slot = *next_slot;
-      if (slot) bios_sprlist[slot - 1].next = slot;
-      bios_sprlist[slot].pos_x = 128 + x;
-      bios_sprlist[slot].pos_y = 128 + y;
-      bios_sprlist[slot].width = chunk->width / 8 - 1;
-      bios_sprlist[slot].height = chunk->height / 8 - 1;
-      bios_sprlist[slot].tile = STAGE1A_EVENT_TILE_BASE + chunk->tile_offset;
-      bios_sprlist[slot].palette = chunk->palette;
-      bios_sprlist[slot].priority = 1;
-      bios_sprlist[slot].h_flip = frame->horizontal_flip;
-      bios_sprlist[slot].v_flip = 0;
-      bios_sprlist[slot].next = slot + 1;
-      ++*next_slot;
-    }
+    stage1a_draw_event_frame(room, object->object_type, object->frame,
+      (s16)object->anchor_x, (s16)object->anchor_y, next_slot);
   }
 }
 
@@ -490,21 +704,25 @@ static void stage1a_update_room2_script(void)
            stage1a_room2_script_updates[
              stage1a_room2_script_map_index + 1]) {
     ++stage1a_room2_script_map_index;
-    if (stage1a_room2_script_map_index ==
-        STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_MAP)
-      bios_load_pal_update((Palette *)res_stage1a_room2_script_pal);
+    u8 palette_switch = stage1a_room2_script_map_index ==
+      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_MAP;
+    if (palette_switch) bios_vdp_disp_disable();
+    if (palette_switch)
+      bios_load_pal_update((Palette *)res_stage1a_room2_script_pal_late);
     stage1a_load_room2_script_map(stage1a_room2_script_map_index);
+    if (palette_switch) bios_vdp_disp_enable();
   }
 }
 
-static void stage1a_draw_room2_script_sprites(void)
+static void stage1a_draw_room2_script_sprites(u8 *next_slot)
 {
-  u8 count = 0;
   for (u8 i = 0; i < STAGE1A_ROOM2_SCRIPT_SPRITE_COUNT; ++i) {
     const Stage1ARoom2ScriptSprite *frame =
       &stage1a_room2_script_sprites[i];
     if (frame->update != stage1a_room2_script_tick) continue;
-    u8 slot = count++;
+    if (*next_slot >= 80) return;
+    u8 slot = *next_slot;
+    if (slot) bios_sprlist[slot - 1].next = slot;
     bios_sprlist[slot].pos_x = 128 + frame->x;
     bios_sprlist[slot].pos_y = 128 + frame->y;
     bios_sprlist[slot].width = 3;
@@ -516,9 +734,8 @@ static void stage1a_draw_room2_script_sprites(void)
     bios_sprlist[slot].h_flip = 0;
     bios_sprlist[slot].v_flip = 0;
     bios_sprlist[slot].next = slot + 1;
+    ++*next_slot;
   }
-  if (count) bios_sprlist[count - 1].next = 0;
-  else bios_sprlist[0].next = 0;
 }
 
 static u16 stage1a_floor_y(u8 room, u16 x)
@@ -644,6 +861,12 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room1_event_tick = 0;
     stage1a_room1_event_triggered = 0;
   }
+  if (room == 2) {
+    stage1a_room2_late_type22_loaded = 0;
+    stage1a_room2_late_type19_frame = 0xFF;
+    stage1a_room2_late_type20_frame = 0xFF;
+    stage1a_room2_early_type20_frame = 0xFF;
+  }
   bios_vdp_disp_disable();
   if (room == 2)
     bios_load_pal_update((Palette *)res_stage1a_room2_script_intro_pal);
@@ -651,11 +874,14 @@ static void stage1a_load_room(u8 room, u16 blank)
     bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
   else
     bios_load_pal_update((Palette *)room_palettes[room]);
-  if (room_event_tile_counts[room])
+  if (room_event_tile_counts[room]) {
+    u16 event_tile_base = room == 2
+      ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             STAGE1A_EVENT_TILE_BASE)),
+                             event_tile_base)),
                            room_event_tiles[room],
                            room_event_tile_counts[room] * 16);
+  }
   if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
                              STAGE1A_ROOM2_SCRIPT_TILE_BASE)),
@@ -685,6 +911,12 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_script_tick = 0;
     stage1a_room2_script_map_index = 0;
     stage1a_load_room2_script_map(0);
+    stage1a_load_room2_early_type20(52);
+    stage1a_load_room2_late_asset(19, 50);
+    stage1a_load_room2_late_asset(19, 51);
+    stage1a_load_room2_late_asset(20, 52);
+    stage1a_room2_late_type19_frame = 50;
+    stage1a_room2_late_type20_frame = 52;
   } else if (room == 0 && STAGE1A_ROOM0_STREAM_COLS) {
     stage1a_stream_base_column = 0;
     for (u16 column = 0; column < 64; ++column)
@@ -842,7 +1074,10 @@ void main(void)
         room3_exit_ticks = x >= STAGE1A_ROOM3_EXIT_START_X ? room3_exit_ticks + 1 : 0;
       }
       stage1a_update_event_objects(room);
-      if (room == 2) stage1a_update_room2_script();
+      if (room == 2) {
+        stage1a_update_room2_script();
+        stage1a_update_room2_late_actor_tiles();
+      }
     }
 
     if (room == 2 && stage1a_room2_script_tick >=
@@ -889,7 +1124,11 @@ void main(void)
     u8 pose = !grounded ? 3 :
       ((x == previous_x && y == previous_y) ? 0 : 1 + ((x >> 4) & 1));
     if (room == 2) {
-      stage1a_draw_room2_script_sprites();
+      u8 sprite_end = 0;
+      stage1a_draw_room2_script_sprites(&sprite_end);
+      stage1a_draw_event_sprites(room, &sprite_end);
+      if (sprite_end) bios_sprlist[sprite_end - 1].next = 0;
+      else bios_sprlist[0].next = 0;
     } else {
       u8 items_active = room == 0 || room == 3;
       if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);

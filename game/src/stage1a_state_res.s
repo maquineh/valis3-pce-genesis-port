@@ -28,8 +28,20 @@ GLABEL res_stage1a_room2_script_pal
 .incbin "../res/gfx/stage1a_room2_script_pal.bin"
 .align 2
 
+GLABEL res_stage1a_room2_script_pal_late
+.incbin "../res/gfx/stage1a_room2_script_pal_late.bin"
+.align 2
+
 GLABEL res_stage1a_room1_event_tiles
 .incbin "../res/gfx/stage1a_room1_event_tiles.bin"
+.align 2
+
+GLABEL res_stage1a_room2_event_tiles
+.incbin "../res/gfx/stage1a_room2_event_tiles.bin"
+.align 2
+
+GLABEL res_stage1a_room2_late_event_tiles
+.incbin "../res/gfx/stage1a_room2_late_event_tiles.bin"
 .align 2
 
 GLABEL res_stage1a_room0_pal

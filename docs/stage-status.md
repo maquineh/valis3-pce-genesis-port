@@ -13,9 +13,15 @@ separate when reading this status:
   `$42D8` outer loop: it advances into area 4 after 1,027 source updates. The
   source trace keeps `$21` bit 2 set throughout, so player physics stays gated;
   the port reproduces this observed interval as an auto-script. No interactive
-  area-3 segment appears in that trace. Area 4 loads its 53×30 streamed map and uses
-  source-measured floor, movement, wall and camera limits. PAL H40/V30 targets 320×240
-  (40×30 cells); the static PCE crop begins at BAT row 7. The atlas has 644
+  area-3 segment appears in that trace. The auto-script now also replays the
+  source SAT positions and frames for Type 19/20/22 through update 1027 using
+  a 1,028-row table. Its late animation assets stay within the 64-color CRAM;
+  Type 19 frames 50/51 and Type 20 frame 52 are preloaded into room-2 map-free
+  VDP ranges, while later frames stream through tile IDs 1109–1520. The PAL
+  capture matches the actors from update 609 onward; update 608 still shows a
+  one-frame mixed-color map/palette transition. Area 4 loads its 53×30 streamed
+  map and uses source-measured floor, movement, wall and camera limits. PAL
+  H40/V30 targets 320×240 (40×30 cells); the static PCE crop begins at BAT row 7. The atlas has 644
   room/HUD tile variants, 192 player tiles and one blank tile: 837 of 2,048 VDP slots.
   Area 2 adds 960 event tiles at IDs 837–1796: 528 for Type 17's initial and
   timed animation frames, and 432 for Type 16. Area 3's auto-script uses 112
@@ -24,13 +30,14 @@ separate when reading this status:
   two or three overlaid 32×24/32×32 sprites per frame. These are
   area-specific VRAM allocations that reuse tile IDs; the highest index
   currently documented is 1,796 of the
-  VDP's 2,048 patterns. The separate 398-tile area-3 event extraction is an
-  offline analysis asset and is not loaded by the auto-script.
+  VDP's 2,048 patterns. The earlier separate 398-tile area-3 event extraction
+  remains an offline analysis asset; the current actor replay uses its own
+  runtime assets.
   Background/HUD use palette lines 0–2; Valis and selected sprites use line 3,
   within the 64-color CRAM. Type 2 uses transparent overlays across existing
   palette lines 0–2 and changes no room colors. The four static room maps and
-  extracted HUD BAT fragments compare exactly against PCE; the asset check
-  does not establish when the HUD is visible during play. The first-area
+  extracted HUD BAT fragments compare exactly against PCE; a PAL capture at
+  source update 384 now confirms the HUD is shown there. The first-area
   33-frame, area-3 81-frame and area-4 8-frame
   sweeps compare 6,995,968 overlapping pixels with zero color differences
   (world columns 0–95, 0–191 and 0–44 respectively).
@@ -88,8 +95,8 @@ off-route actor evidence. HUD timing is partially measured: source-rendered
 room IDs 0, 1 and 3 show no HUD during their first 30 neutral updates, while
 the room-2 auto-script shows it at update 384 and hides it again by update 1027.
 The 1,027-frame software comparison reproduces those map states exactly. The
-PAL capture at the end of that script has entered room 3 with no HUD; a PAL
-capture of the visible update-384 interval is still open. The PCE II action
+PAL capture at the end of that script has entered room 3 with no HUD. A PAL
+capture at update 384 now confirms the HUD-visible interval. The PCE II action
 mapping is supported by the System Card poll trace and the original game
 routines.
 The captured area-3 path is a 1,027-update auto-script and already matches the
@@ -116,9 +123,9 @@ approximated surface can return the player to a scene spawn.
 
 The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
 viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
-title still use H32. The current EU/PAL ISO is
-`build/valis3-stg1a-checkpoint-20261204.iso` (3,287,040 bytes, SHA-256
-`383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`),
+title still use H32. The latest EU/PAL ISO is
+`build/stg1a-room2-preload-final-pal.iso` (3,368,960 bytes, SHA-256
+`6E1F57619A2FC39DA58939C802C675FC2823BE07B43BF45464FC5B39DBC7913A`),
 compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
 US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
@@ -138,8 +145,8 @@ BAT region labeled HUD. Its visible state follows the room script: PCE captures
 show no HUD during the first 30 neutral updates of room IDs 0, 1 and 3, and
 the room-2 script brings it into view at source update 384 before hiding it
 again by update 1027. Software rendering matches all 1,027 frames; the PAL
-capture at script completion is HUD-free, while a PAL capture at update 384
-remains open. Area 1
+capture at script completion is HUD-free, and PAL frame 3333 shows the HUD at
+update 384. Area 1
 extends to 104 columns and streams through a 64-column Plane A ring, the VDP's
 512-pixel horizontal map width. Each area remaps background colors across MD
 lines 0–2, with line 3 reserved for Valis, within the 64 shared CRAM entries.
@@ -151,8 +158,8 @@ palette at update 608. The base room/HUD/player atlas occupies tile IDs
 at 949–1108. Area 4 loads 140 action tiles at 1055–1194. These area-specific
 allocations reuse VRAM; the highest index currently documented is 1,796 of
 the VDP's 2,048 patterns.
-The separate 398-tile area-3 event extraction is an offline analysis asset,
-not loaded by the auto-script. The main 68000 handles input, source-rate
+The earlier 398-tile area-3 event extraction is an offline analysis asset;
+the runtime room-2 actor replay is a separate pack. The main 68000 handles input, source-rate
 physics, map streaming and VDP updates; the Sega CD's second 68000 and Word
 RAM can stage CD assets, but do not expand the video limits.
 
@@ -546,8 +553,9 @@ analysis pack extracts 398 event tiles for
 area 3: types 19 and 20 remain exact in line 3, and type 22 now matches all
 2,919 opaque pixels exactly across lines 0–2. The previous Type 17-only
 palette baseline used four palette-line layers and matched 555/567 RGB pixels
-(97.88%); the combined Type 16/17 allocation is documented below. The event
-sprite blob for area 3 remains an analysis asset and is not loaded by the auto-script. The initial
+(97.88%); the combined Type 16/17 allocation is documented below. The earlier
+398-tile event sprite blob for area 3 remains an analysis asset; the runtime
+auto-script uses the separate Type 19/20/22 replay pack. The initial
 single-line results under
 [`event-objects/md-adaptation`](../build/stg1a-review-20261203/event-objects/md-adaptation/)
 are retained as a baseline. The updated [area-2 comparison](../build/stg1a-review-20261203/palette-line-layers-v2/room1_frame_comparison.png),
@@ -1709,8 +1717,52 @@ HUD timing is partially mapped: source captures of rooms 0, 1 and 3 show no
 HUD in their first 30 neutral updates; room 2's script shows HP/MP and clock
 at update 384, then returns to no HUD at update 1027. The software comparison
 matches all 1,027 source frames exactly. The PAL capture at frame 3930 is at
-script completion and room 3 entry, with no HUD; a PAL capture at the HUD-on
-update 384 remains open. STG1A is not closed: live VCE transfer, off-route
+script completion and room 3 entry, with no HUD. PAL frame 3333 captures the
+HUD-on update 384. STG1A is not closed: live VCE transfer, off-route
 spawns and the area-3 player-control gate still need evidence. Keep the
 source-faithful auto-script until a PCE trace shows a control interval.
 Continue these STG1A checks before STG2A, then follow the PCE sector order.
+
+## STG1A room-2 actor replay — 4 Dec 2026
+
+The source SAT trace now drives Types 19, 20 and 22 in the scripted area 3.
+`game/src/stage1a_room2_actor_replay.h` contains 1,028 packed six-byte rows:
+the initial row and one row for each of the 1,027 source updates. The 9-bit
+positions and frame IDs are decoded on the 68000, saving 3,084 ROM bytes
+against the uncompressed table. The renderer uses the PCE frame origins,
+screen positions and animation IDs instead of the earlier constant-velocity
+approximation. Type 19 frame 72 is included in the extracted asset set.
+
+The late room-2 art pack contains 1,548 ROM tiles and a 64-color palette. The
+weighted exact-RGB match across its actor frames is 74.48%. The VDP layout keeps
+Type 22 at 1109–1360, Type 19 at 1361–1488 and Type 20 at 1489–1520. Type 19
+frames 50/51 and Type 20 frame 52 are preloaded at 226–353, 630–757 and
+490–521. The packer checks these banks against all 23 room-2 maps and the HUD
+BAT before emitting them. Before the palette switch, Type 20's current eight
+tiles are copied into the additional map-free bank 437–444; its original atlas
+offset would overlap Plane A at tile 1536. The actor banks remain below that
+boundary, and the fast 50/51 animation avoids repeated full-frame transfers.
+
+The latest EU/PAL build is
+[`stg1a-room2-early-type20-final-pal.iso`](../build/stg1a-room2-early-type20-final-pal.iso)
+(3,364,864 bytes; SHA-256
+`8559DE6DFEADE6261DFEE99CC4AA84CF82E994A0340A8A6335EA1426D5470F0C`). Genesis
+Plus GX ran it at 49.701 fps and captured 320×240. The full synthetic route
+reached area 4 and then STG2A at frame 4150.
+
+| PCE update | PCE frame | PAL host frame | Comparison |
+|---:|---|---:|---|
+| 384 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0384.png) | [3333](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3333.png) | HUD is present; early Type 20 now draws from bank 437–444 without changing the room map. Sprite colors differ from the PCE palette. |
+| 512 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0512.png) | [3440](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3440.png) | Type 19/20 geometry is visible; no Plane A pattern corruption. Early actor palette still needs closer matching. |
+| 608 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0608.png) | [3519](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3519.png) | One mixed-color transition frame remains at the map/palette switch. |
+| 609–611 | [PCE 609](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0609.png), [610](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0610.png), [611](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0611.png) | [3520](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3520.png), [3521](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3521.png), [3522](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3522.png) | Palette and map are stable; actor frames and positions advance with the source replay. |
+| 696 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0696.png) | [3596](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3596.png) | Later Type 19 frame is visible. |
+| 796 | [PCE](../build/stg1a-room2-replay-20261204/pce-late-updates/frame_0796.png) | [3680](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3680.png) | Scripted actor remains visible at the recorded source position. |
+| 1020 | [PCE](../build/stg1a-room2-replay-20261204/pce-late-updates/frame_1020.png) | [3867](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3867.png) | Near the end of the script; area 4 follows at frame 3930. |
+
+These captures use the static STG1A save and synthetic input, not a native
+gameplay save. Live VCE capture, alternate spawns, early actor palette matching,
+the transition frame and the area-3 control gate remain open. Keep the
+source-faithful auto-script until a PCE gameplay capture shows a control
+interval; continue the remaining stages in PCE disc order after these STG1A
+items are resolved.

@@ -28,7 +28,9 @@ STATE = ROOT / 'states' / (
 OBJECT_TYPES = (17, 16, 22, 19, 20)
 # The full $42D8 frame trace switches Type 17 to animation $2D at source
 # update 87, with Type 16's position copied into the object slot.
-EXTRA_ANIMATIONS = {17: (45,)}
+# The room-2 frame trace switches Type 19 from animation $1E to $22 at
+# source update 700 and uses its frame 72 during the later loop.
+EXTRA_ANIMATIONS = {17: (45,), 19: (34,)}
 RECORD_BASE = 0xA09C
 RECORD_SIZE = 19
 ANIM_TABLE = 0xA744
