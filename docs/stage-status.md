@@ -1789,17 +1789,57 @@ per-frame VCE words, so its folder name is not evidence of a live CRAM capture.
 Raw PCE and Genesis Plus GX RGB pixels also use different output curves; an
 actor comparison must normalize those outputs or compare indexed colors.
 
-The update-608 transition replaces all 1,280 Plane A cells and changes the
-palette. The PAL route still shows one mixed frame at host frame 3519 and a
-stable map/palette at 3520. I tried removing the display toggle, per-row DMA,
-and a padded-map DMA; those attempts did not fix the capture, and the padded
-asset exceeded the `MODULE_ROM` region. An IRQ-locked BIOS map-load variant
-also retained the one-frame transition. All experimental runtime changes were
-reverted; executable source files match baseline commit `92ee226`. The local
+Before the page-flip implementation recorded below, the update-608 transition
+replaced all 1,280 Plane A cells and changed the palette in place. The PAL
+route showed one mixed frame at host frame 3519 and a stable map/palette at
+3520. Removing the display toggle, per-row DMA, padded-map DMA, and an
+IRQ-locked BIOS map load did not fix it; the padded asset also exceeded the
+`MODULE_ROM` region. Those experiments were discarded at that point. The
+follow-up section below supersedes this pre-fix status. The local
 `dist/valis3_mcd.json` edit is user-owned and stays outside checkpoint commits.
 
-Next, inspect the BIOS map/DMA path and VDP destination changes with a small
-diagnostic transfer, then implement a VBlank-safe map/palette swap that keeps
-the 40×32 source map compact and fits the module ROM. Keep the 64-color CRAM
-budget and source update timing. STG1A remains the priority before moving to
-STG2A and later blocks in PCE disc order.
+At that point, the next task was to inspect the BIOS map/DMA path and VDP
+destination changes, then implement a VBlank-safe map/palette swap. That
+investigation and the first page-flip implementation are recorded below.
+
+## STG1A room-2 VDP page flip and frame comparison — 4 Dec 2026
+
+The BIOS map and DMA routines were inspected. The room-2 transition now stages
+the next compact 40×32 BAT into the inactive Plane name-table block using 640
+32-bit VDP writes. Plane B is temporarily pointed at the currently visible map
+and given the same vertical scroll as Plane A, keeping the staged table hidden.
+The late palette is queued one PCE update before the switch; at the next loop's
+VBlank boundary, both plane-base registers are redirected to the staged table.
+The two hardware tables are the existing `$C000`/`$E000` VRAM regions, so this
+does not add map data to `MODULE_ROM` or increase the four-line, 64-color CRAM
+budget. The switch now happens before the visible line scan.
+
+The EU/PAL build
+[`stg1a-room2-doublebuffer-pal.iso`](../build/stg1a-room2-doublebuffer-pal.iso)
+has SHA-256
+`678A1ECE35E9445ED282234158544F6ACF924BD01A32232837AE48D014140D3F`. The
+4,200-frame Genesis Plus GX route ran at 49.701 fps, entered area 4, and
+reached STG2A by frame 4150. Host frame 3518 records script tick 607/map 5;
+frame 3519 records tick 608/map 6; frame 3520 records tick 610/map 6. The
+frame-3519 capture aligns with PCE source update 608. Comparing the 256×224
+PCE overlap after masking the top HUD and source SAT rectangles, and fitting
+the PCE-to-GPGX color curve per source color, gives 39,298 matching of 39,936
+background pixels (98.402%). The remaining 638 pixels need review. This is a
+curve-normalized RGB comparison, not an indexed CRAM read; Genesis Plus GX's
+libretro interface does not expose VDP VRAM here. The H40 output is 320×240,
+but this comparison does not validate the extra 64-pixel Mega Drive width.
+Captures are in
+`build/stg1a-room2-doublebuffer-route/`; matching PCE edge frames and SAT
+trace are in `build/stg1a-room2-replay-20261204/`.
+
+`tools/render_pce_state.py` now supports `--palette-source valis-cdram` and
+`--scroll-x`/`--scroll-y` overrides. The supplied static STG1A save renders
+useful room art and HUD when its Valis palette is read from CDRAM, but its SAT
+is empty. Saves under `H:\mednafen-1.32.1-win64\mcs` are later phases, not a
+live STG1A gameplay state.
+
+Next: localize the 638 normalized background mismatches, compare the full
+320×240 H40 viewport, and continue the STG1A control-gate, alternate-spawn,
+and live PCE palette checks. Keep the source-faithful script until gameplay
+evidence shows a control interval. Finish STG1A before proceeding to later PCE
+disc phases.

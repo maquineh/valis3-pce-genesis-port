@@ -70,6 +70,9 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
 static u16 stage1a_stream_base_column;
 static u16 stage1a_room2_script_tick;
 static u8 stage1a_room2_script_map_index;
+static u8 stage1a_room2_script_pending_map_index = 0xFF;
+static u16 stage1a_room2_script_active_map_base = BIOS_VDP_DEFAULT_PLANEA;
+static u16 stage1a_room2_script_pending_map_base;
 static u8 stage1a_room2_late_type22_loaded;
 static u8 stage1a_room2_late_type19_frame;
 static u8 stage1a_room2_late_type20_frame;
@@ -683,12 +686,53 @@ static void stage1a_set_vertical_scroll(s16 scroll_y)
   vdp_data_16 = (u16)scroll_y;
 }
 
-static void stage1a_load_room2_script_map(u8 map_index)
+static void stage1a_write_room2_script_map(u8 map_index, u16 map_base)
 {
-  u8 *map = res_stage1a_room2_script_maps +
-    (u32)map_index * STAGE1A_ROOM2_SCRIPT_MAP_BYTES;
-  bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
-                STAGE1A_ROOM_COLS - 1, STAGE1A_ROOM_ROWS - 1, map);
+  const u32 *map = (const u32 *)(res_stage1a_room2_script_maps +
+    (u32)map_index * STAGE1A_ROOM2_SCRIPT_MAP_BYTES);
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  for (u8 row = 0; row < STAGE1A_ROOM_ROWS; ++row) {
+    vdp_ctrl_32 = to_vdp_addr(map_base +
+      VDP_PLANE_POS(0, row, Width64)) | VRAM_W;
+    for (u8 column = 0; column < STAGE1A_ROOM_COLS / 2; ++column)
+      vdp_data_32 = *map++;
+  }
+}
+
+static void stage1a_set_plane_a_base(u16 map_base)
+{
+  vdp_ctrl_16 = VDP_REG_PLA_ADDR | ((map_base >> 10) & 0x38);
+}
+
+static void stage1a_set_plane_b_base(u16 map_base)
+{
+  vdp_ctrl_16 = VDP_REG_PLB_ADDR | ((map_base >> 13) & 0x0F);
+}
+
+static void stage1a_restore_default_plane_bases(void)
+{
+  stage1a_set_plane_a_base(BIOS_VDP_DEFAULT_PLANEA);
+  stage1a_set_plane_b_base(BIOS_VDP_DEFAULT_PLANEB);
+  stage1a_room2_script_active_map_base = BIOS_VDP_DEFAULT_PLANEA;
+  stage1a_room2_script_pending_map_index = 0xFF;
+}
+
+static void stage1a_commit_room2_script_map(void)
+{
+  u8 pending_map_index = stage1a_room2_script_pending_map_index;
+  if (pending_map_index == 0xFF ||
+      pending_map_index != stage1a_room2_script_map_index + 1 ||
+      stage1a_room2_script_tick + 1 <
+        stage1a_room2_script_updates[pending_map_index])
+    return;
+
+  /* Run immediately after VBlank wait, before visible lines are scanned. */
+  stage1a_set_plane_b_base(stage1a_room2_script_pending_map_base);
+  stage1a_set_plane_a_base(stage1a_room2_script_pending_map_base);
+  stage1a_room2_script_active_map_base =
+    stage1a_room2_script_pending_map_base;
+  stage1a_room2_script_map_index = pending_map_index;
+  stage1a_room2_script_pending_map_index = 0xFF;
 }
 
 static void stage1a_update_room2_script(void)
@@ -698,19 +742,24 @@ static void stage1a_update_room2_script(void)
   if (stage1a_room2_script_tick ==
       STAGE1A_ROOM2_SCRIPT_SPRITE_PALETTE_RESTORE_UPDATE)
     bios_load_pal_update((Palette *)room_palettes[2]);
-  while (stage1a_room2_script_map_index + 1 <
-           STAGE1A_ROOM2_SCRIPT_MAP_COUNT &&
-         stage1a_room2_script_tick >=
-           stage1a_room2_script_updates[
-             stage1a_room2_script_map_index + 1]) {
-    ++stage1a_room2_script_map_index;
-    u8 palette_switch = stage1a_room2_script_map_index ==
-      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_MAP;
-    if (palette_switch) bios_vdp_disp_disable();
-    if (palette_switch)
-      bios_load_pal_update((Palette *)res_stage1a_room2_script_pal_late);
-    stage1a_load_room2_script_map(stage1a_room2_script_map_index);
-    if (palette_switch) bios_vdp_disp_enable();
+  u8 next_map_index = stage1a_room2_script_map_index + 1;
+  if (next_map_index < STAGE1A_ROOM2_SCRIPT_MAP_COUNT) {
+    u16 next_map_update =
+      stage1a_room2_script_updates[next_map_index];
+    if (stage1a_room2_script_pending_map_index == 0xFF &&
+        stage1a_room2_script_tick + 1 >= next_map_update) {
+      u16 inactive_map_base = stage1a_room2_script_active_map_base ==
+        BIOS_VDP_DEFAULT_PLANEA ? BIOS_VDP_DEFAULT_PLANEB :
+                                  BIOS_VDP_DEFAULT_PLANEA;
+      /* Keep both planes on the current map while the next map is uploaded. */
+      stage1a_set_vertical_scroll(0);
+      stage1a_set_plane_b_base(stage1a_room2_script_active_map_base);
+      stage1a_write_room2_script_map(next_map_index, inactive_map_base);
+      stage1a_room2_script_pending_map_index = next_map_index;
+      stage1a_room2_script_pending_map_base = inactive_map_base;
+      if (next_map_index == STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_MAP)
+        bios_load_pal_update((Palette *)res_stage1a_room2_script_pal_late);
+    }
   }
 }
 
@@ -903,6 +952,7 @@ static void stage1a_load_room(u8 room, u16 blank)
                              STAGE1A_TYPE2_TILE_BASE)),
                            res_stage1a_type2_sprites,
                            STAGE1A_TYPE2_TILE_COUNT * 16);
+  stage1a_restore_default_plane_bases();
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
                   63, 31, blank);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
@@ -910,7 +960,10 @@ static void stage1a_load_room(u8 room, u16 blank)
   if (room == 2) {
     stage1a_room2_script_tick = 0;
     stage1a_room2_script_map_index = 0;
-    stage1a_load_room2_script_map(0);
+    stage1a_room2_script_pending_map_index = 0xFF;
+    stage1a_room2_script_active_map_base = BIOS_VDP_DEFAULT_PLANEA;
+    stage1a_write_room2_script_map(0,
+                                   stage1a_room2_script_active_map_base);
     stage1a_load_room2_early_type20(52);
     stage1a_load_room2_late_asset(19, 50);
     stage1a_load_room2_late_asset(19, 51);
@@ -993,6 +1046,7 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
+    if (room == 2) stage1a_commit_room2_script_map();
     u16 previous_x = x, previous_y = y;
     u16 pad = bios_joy1_hold;
     u8 cast = stage_spell_input() && campaign_items.mana >= item_spell_cost(campaign_items.magic);

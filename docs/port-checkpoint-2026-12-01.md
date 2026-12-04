@@ -1523,18 +1523,45 @@ VCE words, and raw PCE/Genesis Plus GX RGB captures use different output
 curves. Compare actor colors through their indexed palette values or normalize
 the output curves before interpreting raw screenshot differences.
 
-At update 608 the room script replaces all 1,280 Plane A cells and changes the
-palette. The PAL route still shows one mixed frame at host frame 3519 and a
-stable map/palette at frame 3520. Removing display toggles and IRQ-locked BIOS
-map loading did not remove it. Row-DMA and padded-map DMA experiments also
-failed; padding exceeded `MODULE_ROM`, while the buffer-DMA capture had wrong
-map colors. All experimental runtime changes are reverted; executable source
-files match baseline commit `92ee226`. The local `dist/valis3_mcd.json` edit is
-user-owned and stays outside checkpoint commits.
+Before the page-flip follow-up below, the update-608 transition replaced all
+1,280 Plane A cells and changed the palette in place. The PAL route showed one
+mixed frame at host frame 3519 and a stable map/palette at frame 3520. Removing
+display toggles and IRQ-locked BIOS map loading did not remove it. Row-DMA and
+padded-map DMA experiments also failed; padding exceeded `MODULE_ROM`, while
+the buffer-DMA capture had wrong map colors. Those experiments were discarded
+at that point; the next section records the subsequent implementation. The
+local `dist/valis3_mcd.json` edit is user-owned and stays outside checkpoint
+commits.
 
-Next: inspect the BIOS map/DMA path and VDP destination changes with a small
-diagnostic transfer. Then implement a VBlank-safe map/palette swap using the
-compact 40×32 map assets and without exceeding the module ROM limit. Keep the
-64-color CRAM budget and source update timing. STG1A remains the priority;
-continue to STG2A and later blocks in PCE disc order after the open STG1A
-checks.
+At that checkpoint, the next task was to inspect the BIOS map/DMA path and VDP
+destination changes. That investigation and the page-flip implementation are
+recorded below.
+
+## Checkpoint de retomada — STG1A VDP — 4 de dezembro de 2026
+
+Branch atual: `checkpoint/2026-12-01-frames`. O checkpoint de código inclui
+agora a troca de BAT do room 2 em buffer: o 68000 transfere o próximo mapa para
+a tabela VRAM inativa, deixa Plane A/Plane B apontarem para a mesma tabela no
+VBlank e combina essa troca com a paleta atrasada em um update. A build
+EU/PAL está em `build/stg1a-room2-doublebuffer-pal.iso`; SHA-256
+`678A1ECE35E9445ED282234158544F6ACF924BD01A32232837AE48D014140D3F`.
+
+A rota completa de 4.200 quadros foi capturada a 49,701 fps; o frame 4150 já
+mostra a STG2A após o encerramento da área 4. Para a transição do script, o
+quadro PAL 3518 está no update PCE 607/mapa 5 e o quadro 3519 no update 608/
+mapa 6. A comparação PCE→Genesis Plus GX foi normalizada por cor para lidar
+com as curvas de saída e mascarou HUD/SAT: 39.298 de 39.936 pixels de fundo
+coincidem (98,402%). O restante não está fechado; o core não fornece VRAM pela
+API libretro e a extensão H40 de 64 pixels ainda não foi comparada.
+
+O estado Mednafen passado pelo usuário está em
+`H:\mednafen-1.32.1-win64\mcs`. Ele contém outros setores, sem um save de
+gameplay STG1A. O save estático de STG1A oferece mapa/HUD com paleta extraída
+do CDRAM, mas sem sprites ativos. `tools/render_pce_state.py` aceita
+`--palette-source valis-cdram` e overrides de scroll para esse diagnóstico.
+
+Próximo trabalho: investigar os 638 pixels de fundo restantes, validar os
+320×240 completos e fechar a evidência de controle, spawns e paleta ao vivo do
+STG1A. Só então avançar pelas fases restantes na ordem do disco PCE. Preserve
+`dist/valis3_mcd.json`, que tem uma edição local do usuário, e não inclua
+artefatos não rastreados de `build/` no próximo commit.
