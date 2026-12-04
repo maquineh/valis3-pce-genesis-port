@@ -1884,7 +1884,8 @@ STG1A nesta amostra. O relatório do emulador está em
 
 ## Retomada — HScroll e atores da área 4 — 4 de dezembro de 2026
 
-Branch `checkpoint/2026-12-01-frames`; base desta retomada `ee805b9`.
+Branch `checkpoint/2026-12-01-frames`; commit anterior `bd9343a`, sobre
+`ee805b9`; checkpoint desta etapa `10c32cf`.
 Preserve a edição preexistente em `dist/valis3_mcd.json` e todo o conteúdo não
 rastreado de `build/`, `dist/` e `.agents/`. Os artefatos novos desta etapa
 ficam em `build/stg1a-vram-layout-20261204/`.
