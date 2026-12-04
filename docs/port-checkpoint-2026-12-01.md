@@ -1367,3 +1367,27 @@ STG1A continua incompleta; preservar a ordem de campanha PCE antes de avançar.
   `build/stg1a-pal-runtime-20261204/combat-current-2/`. A comparação de
   Type 2 ainda não passou; seguir o roteiro na seção “Captura do build atual e
   handoff”.
+
+## Diagnóstico PAL após a retomada — 4 de dezembro de 2026
+
+- O Genesis Plus GX atual e a BIOS EU reproduziram a aprovação do teste de
+  combate na ISO anterior usando a BRAM de `verified-combat/standing-save/`.
+  A leitura de `$FFC000` com essa mesma BRAM confirmou o ator da ISO atual
+  ativo no quadro 2598, com X392 e 2 HP. O contato baixou o HP do jogador de
+  24 para 22 no quadro 2748. Na ISO anterior esses eventos ocorreram nos
+  quadros 2596 e 2744. O ensaio antigo espera o quadro 2596 e interpreta a
+  estrutura anterior. A estrutura atual armazena X em Q4 e HP no offset `+9`.
+- Os ensaios que mantiveram `$FFC000` zerado usaram outro histórico de BRAM,
+  com inventário melhorado. O roteiro troca para esquerda no quadro 2597.
+  Ao manter direita por 149 quadros, em vez de 117, o mesmo save ativou o
+  ator no quadro 2599 da ISO atual.
+- O VDP registrou `R1=$7C` e `R12=$81` nas duas ISOs, a 49,701 Hz, com
+  overscan desabilitado. As linhas 224–239 pretas do quadro 2748 estão dentro
+  das 240 linhas ativas. A captura aprovada anterior também tem essa faixa.
+- Relatórios locais em `build/stg1a-pal-runtime-20261204/pal-probe-*/probe.json`
+  e `scroll-probe-*/scroll.json`. O replay completo da ISO anterior está em
+  `same-fixture-verified-iso/combat.json` na mesma pasta. SHA-256 do core:
+  `3A4E4D1E342015911BDF4B3B6F724F45C687C004047320BAA6DBCD0CA01A1724`.
+- A ISO atual ficou validada para o modo de vídeo e o contato do Type 2 no
+  caso medido. O dash nessa ISO e a comparação visual do ator e da câmera
+  quadro a quadro seguem em aberto.

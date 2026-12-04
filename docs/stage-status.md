@@ -53,12 +53,12 @@ separate when reading this status:
   source frames and an approach/flight path are now packed in 164 tiles; the
   software comparison is 25.32% exact under the stored sprite-color table.
   The live PCE VCE palette in the supplied save is zero, so those colors remain
-  candidates. The current-source EU/PAL runtime attempt is not validated:
-  Genesis Plus GX reported 49.701 fps and returned a 320×240 frame, but its
-  bottom 16 rows were black and the Type 2 state at RAM `$C000` remained zero
-  at frames 2596–2748. The stored PAL contact/dash result belongs to an earlier
-  build. Fast and charged PCE II hits against Type 2 passed in the earlier PAL
-  run; responses of other actors, event AI and the animated HUD remain open.
+  candidates. The current EU/PAL build runs at 49.701 fps with 320×240 active
+  pixels. The Type 2 activates at frame 2598 and contact reduces player HP from
+  24 to 22 at frame 2748 with the reference BRAM. The full PAL contact/dash
+  test passed on the earlier build. The current dash and visual match remain
+  unverified. Fast and charged PCE II hits against Type 2 passed in the earlier
+  PAL run; responses of other actors, event AI and the animated HUD remain open.
   The static-save trace is not a native gameplay recording.
 - `game/src/stage1.c` and `stage1_all_*` are an older PCE-stage experiment.
   The map/tile relationship was not verified and the current makefile does not
@@ -101,18 +101,17 @@ approximated surface can return the player to a scene spawn.
 
 The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
 viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
-title still use H32. The latest STG1A diagnostic build is
-`build/valis3-stg1a-type2-20261204b.iso` (3,287,040 bytes), produced with
-`tools/build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stg1a-type2-20261204b.iso`.
+title still use H32. The current STG1A diagnostic ISO is
+`build/stg1a-pal-runtime-20261204/game-current/valis3.iso` (3,287,040 bytes),
+compiled with `make all REGION=EU VIDEO=PAL` in the `megacd-build` image.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
 US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
-`E66FA1DC5820D254611FDCDBA0662372`). A current-source Genesis Plus GX run
-reports 49.701 fps and returns a 320×240 frame buffer; the captured scene has
-a black bottom 16-pixel band and its Type 2 actor state is zero at the tested
-frames, so the new art and 240-line scene are not yet runtime-validated. The
-earlier US-security/PAL run remains diagnostic only. See [the hardware limits
-and conversion rules](hardware-limits.md).
+`E66FA1DC5820D254611FDCDBA0662372`). In the current-source Genesis Plus GX run,
+VDP registers confirm 320×240 active output at 49.701 fps. Rows 224–239 are
+black inside that viewport in both the current and earlier build. The earlier
+US-security/PAL run remains diagnostic only. See [the hardware limits and
+conversion rules](hardware-limits.md).
 
 The port preserves the PCE's 8×8 pixel art at 1:1 scale. `STG1A` uses a
 40×32-cell area crop beginning at PCE BAT row 7, matching the runtime BYR=$38
@@ -1582,7 +1581,7 @@ the charged wave left 17 and the fast wave left 18. The away-facing control
 left Type 2 at 2 HP. The dash, UP+C fire spell and STG2A Continue checks also
 passed. [Charged PAL run](../build/stg1a-pce-ii-pal-20261204/charged-measure/action.json) · [Fast PAL run](../build/stg1a-pce-ii-pal-20261204/quick-measure/action.json) · [Reproducible PAL test](../tools/test_stage1a_pal_pce_ii.py)
 
-### Current-source PAL capture attempt — 4 Dec 2026
+### Current-source PAL capture and diagnosis — 4 Dec 2026
 
 The current `game/` tree compiled as EU/PAL in a temporary source copy at
 `build/stg1a-pal-runtime-20261204/game-current/valis3.iso` (3,287,040 bytes,
@@ -1592,16 +1591,22 @@ temporary current-source build for further runtime checks. The test used the EU
 BIOS in `build/campaign-save-pal-20261203/system/` and Genesis Plus GX from the
 official Windows x86_64 nightly.
 
-The core reported 49.701 fps and returned 320×240 screenshots. Frame 2748 has
-a black band in rows 224–239. `tools/test_stage1a_pal_combat.py` stopped at its
-frame-2596 assertion: the Type 2 structure at linker symbol `$FFC000` (RAM
-offset `$C000`) was zero through frame 2748. Running the same test against the
-previous PAL disc with this core also failed; the archived
-`verified-combat/combat.json` still records the earlier successful run. This
-does not yet identify a source-code regression. Core version, BRAM loading,
-input timing and the restored room still need to be compared against the
-archived passing capture. Captures and RAM are under
-`build/stg1a-pal-runtime-20261204/combat-current-2/`.
+All runs used the same Genesis Plus GX core and EU BIOS at 49.701 fps. With the
+archived `verified-combat/standing-save/scd_E.brm`, the earlier ISO passed
+`tools/test_stage1a_pal_combat.py` again. The current ISO has the same actor
+symbol `$FFC000` but uses a different layout with Q4 X and HP at offset `+9`.
+The current build activates Type 2 at frame 2598 with X392 and HP 2. Player HP
+falls from 24 to 22 at frame 2748. The earlier ISO activates at 2596 and deals
+contact damage at 2744. The existing regression script still assumes the
+earlier layout and frame numbers.
+
+The initial runs used a different BRAM with a different inventory and save
+history. The input script reverses direction at frame 2597. Extending the
+right hold from 117 to 149 frames with that BRAM activates Type 2 at 2599 in
+the current ISO. Both ISOs report `R1=$7C` and `R12=$81` at frame 2748 with
+overscan disabled. This confirms that the black band in rows 224–239 is within
+the 240 active lines. Local reports live in `pal-probe-*` and `scroll-probe-*`
+under `build/stg1a-pal-runtime-20261204/`.
 
 The save states in the user-specified
 `H:\mednafen-1.32.1-win64\mcs` classify by resident CDRAM header as STG2A
@@ -1610,10 +1615,5 @@ none is STG1A. `mcs+` is absent. The Mednafen 1.32.1 MD documentation says its
 Sega CD emulation is nonfunctional, so the PAL target run used Genesis Plus GX.
 [Mednafen MD documentation](https://mednafen.github.io/documentation/md.html).
 
-Next: compare the old passing and current RAM snapshots with the exact BRAM and
-core configuration; confirm which STG1A area is active and why Type 2 stays
-inactive; inspect the 16 black rows against the source map and VDP mode; then
-compare the live sprite frames and camera cycle with the PCE trace. Continue
-with other actor responses and event AI only after this runtime mismatch is
-understood. Finish STG1A before proceeding through the remaining PCE blocks in
-disc order.
+Still open in the current build: the full dash regression and a visual
+comparison of the live sprite frames and camera cycle with the PCE trace.

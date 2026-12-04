@@ -14,10 +14,12 @@ supports `-Region EU -Video PAL`; that profile sets VDP PAL timing and compiles
 EU BIOS is available at
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
 `E66FA1DC5820D254611FDCDBA0662372`). A current-source Genesis Plus GX run
-reports 49.701 fps and returns a 320×240 frame buffer, but the captured scene
-has a black bottom 16-pixel band; this does not yet validate the 240-line
-composition. The earlier US-security/PAL run at 59.923 Hz remains diagnostic
-only.
+reports 49.701 fps. The serialized VDP registers at frame 2748 were
+`R1=$7C` and `R12=$81`, confirming 320×240 active output. Rows 224–239 are
+black inside the active display in both the earlier and current captures.
+The check establishes the display mode; matching the scene composition is a
+separate visual check. The earlier US-security/PAL run at 59.923 Hz remains
+diagnostic only. [Genesis Plus GX VDP timing](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/system.c)
 
 The source PCE viewport is 256×224 (32×28 cells). Preserve the source pixels
 at 1:1 scale. The STG1A PAL profile displays a 40×30 viewport and stores a
