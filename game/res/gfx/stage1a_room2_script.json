@@ -38,19 +38,18 @@
   "map_count": 23,
   "map_bytes": 58880,
   "new_tile_base": 837,
-  "new_tile_count": 112,
-  "new_tile_bytes": 3584,
-  "max_tile_index": 948,
+  "new_tile_count": 115,
+  "new_tile_bytes": 3680,
+  "max_tile_index": 951,
   "quantized_pixels_total_over_unique_maps": 0,
-  "source_palette": "CDRAM+$A264; room2 palette through update 512, then a four-line 64-color script palette from update 608",
+  "source_palette": "CDRAM+$A264; room2 palette through update 512, then three background CRAM lines from update 608 with line 3 reserved for actors",
   "palette_switch_update": 608,
   "palette_switch_map_index": 6,
   "script_palette_search_nodes": 43,
   "script_palette_lines": [
-    12,
-    12,
-    12,
-    11
+    16,
+    16,
+    16
   ],
   "states": [
     {
@@ -100,120 +99,120 @@
       "first_source_update": 608,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 7,
       "first_source_update": 640,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 8,
       "first_source_update": 672,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 9,
       "first_source_update": 704,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 10,
       "first_source_update": 878,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 11,
       "first_source_update": 889,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 12,
       "first_source_update": 899,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 13,
       "first_source_update": 910,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 14,
       "first_source_update": 921,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 15,
       "first_source_update": 931,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 16,
       "first_source_update": 942,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 17,
       "first_source_update": 953,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 18,
       "first_source_update": 963,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 19,
       "first_source_update": 974,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 20,
       "first_source_update": 985,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 21,
       "first_source_update": 995,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     },
     {
       "map_index": 22,
       "first_source_update": 1006,
       "quantized_pixels_in_40x32_capture": 0,
       "palette_color_distance": 0,
-      "palette": "script-4-line"
+      "palette": "script-3-background-lines-plus-actor-line"
     }
   ],
-  "scope": "BG BAT/VRAM only; the 68000 keeps the source actor and event sprites separate"
+  "scope": "BG BAT/VRAM only; post-flip backgrounds use CRAM lines 0-2 and line 3 remains available for source actors and events"
 }

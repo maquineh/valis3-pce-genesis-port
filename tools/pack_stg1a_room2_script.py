@@ -235,7 +235,7 @@ def main():
             post_tile_colors.setdefault(key, source_tile_colors(
                 pattern, source_palette, source_colors))
     post_tile_lines, script_line_colors, palette_search_nodes = (
-        assign_tile_palette_lines(post_tile_colors, 4))
+        assign_tile_palette_lines(post_tile_colors, 3))
     script_palette_slots = []
     script_md_palette = [0] * 64
     for line, colors in enumerate(script_line_colors):
@@ -289,7 +289,8 @@ def main():
             "first_source_update": item["update"],
             "quantized_pixels_in_40x32_capture": update_errors,
             "palette_color_distance": update_distance,
-            "palette": "room2" if state_index < switch_index else "script-4-line",
+            "palette": ("room2" if state_index < switch_index else
+                        "script-3-background-lines-plus-actor-line"),
         })
 
     if not source_states:
@@ -314,13 +315,13 @@ def main():
         "max_tile_index": (SCRIPT_TILE_BASE + len(new_tiles) - 1
                             if new_tiles else STATE_TILE_COUNT - 1),
         "quantized_pixels_total_over_unique_maps": total_quantized,
-        "source_palette": "CDRAM+$A264; room2 palette through update 512, then a four-line 64-color script palette from update 608",
+        "source_palette": "CDRAM+$A264; room2 palette through update 512, then three background CRAM lines from update 608 with line 3 reserved for actors",
         "palette_switch_update": SCRIPT_PALETTE_SWITCH_UPDATE,
         "palette_switch_map_index": switch_index,
         "script_palette_search_nodes": palette_search_nodes,
         "script_palette_lines": [len(colors) for colors in script_line_colors],
         "states": state_meta,
-        "scope": "BG BAT/VRAM only; the 68000 keeps the source actor and event sprites separate",
+        "scope": "BG BAT/VRAM only; post-flip backgrounds use CRAM lines 0-2 and line 3 remains available for source actors and events",
     }
     (OUT / "stage1a_room2_script.json").write_text(
         json.dumps(metadata, indent=2) + "\n")

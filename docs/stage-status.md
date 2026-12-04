@@ -2672,3 +2672,30 @@ event routes, area-3 controls, and full area-4 coverage remain open. Keep STG2A
 behind STG1A completion, then continue in PCE order: STG2A, STG2B, STG2C, STG3A,
 STG3B, STG4A, STG4B, STG4C, STG5A. Revalidate each phase at 320×240 and within
 64 visible colors.
+
+## STG1A room-2 three-line palette replay — 4 Dec 2026
+
+The background allocator now uses CRAM lines 0–2, 16 colors per line, and
+reserves line 3 for actors. It produces 115 post-flip tiles with no color
+quantization. The EU/PAL ISO is
+[`stg1a-room2-three-bg-lines-pal.iso`](../build/stg1a-room2-three-bg-lines-pal.iso),
+SHA-256 `DD024DD5F77314A3FBF59958872909AB06F40215843F73D01909057688B8A5CD`.
+
+The replay at 49.701 fps entered map 6 at `$C000`. Its 1,280 map entries and
+3,680 active tile bytes match the packaged assets (the tile data matches after
+decoding GPGX's 16-bit VDP word order). With the HUD and both source/target SAT
+rectangles excluded, the normalized PCE updates 608–611 match PAL frames
+3519–3522 at 100%: 38,368/38,368, 37,744/37,744, 37,744/37,744, and
+37,712/37,712 pixels. The comparison panels and VDP audit are in
+[`three-bg-lines-r1`](../build/stg1a-vram-layout-20261204/area2-pal-transition-r1/three-bg-lines-r1/).
+
+The actor palette is still not validated. The frame-3522 BIOS palette cache
+matches the expected late palette through CRAM index 50; indices 51–63 retain
+older values, so the reserved actor line is not fully uploaded. The captured
+VDP has 37 distinct CRAM words and 52 nonzero entries. Determine why the late
+palette update leaves those 13 entries stale, then compare live actor colors
+and the other room-2 spawns/events. The PCE source remains a static state with
+synthetic inputs; live VCE capture, area-3 controls, and full area-4 coverage
+are still open. STG1A is not complete. After it is, follow the PCE phase order
+STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C, STG5A, checking H40
+320×240 and the 64-color limit in each phase.

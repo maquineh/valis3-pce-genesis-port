@@ -2241,3 +2241,31 @@ abertos a VCE PCE ao vivo, os outros spawns/eventos da sala 2, os controles da
 área 3 e a cobertura integral da área 4. Depois, seguir a ordem PCE STG2A,
 STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A, validando a saída H40
 320×240 e o limite de 64 cores em cada etapa.
+
+## Retomada — corrigir fundo da sala 2 da STG1A — 4 de dezembro de 2026
+
+Trabalho na branch `checkpoint/2026-12-01-frames`, após o checkpoint de
+resíduo visual. Preserve `dist/valis3_mcd.json`, os arquivos não rastreados
+preexistentes e todos os diagnósticos de `build/`. Os novos quadros e relatórios
+estão em `build/stg1a-vram-layout-20261204/area2-pal-transition-r1/three-bg-lines-r1/`.
+
+O packer agora aloca o fundo pós-flip da sala 2 em três linhas CRAM, com 16
+cores em cada, e reserva a linha 3 para sprites. Isso exige 115 tiles ativos
+(3.680 bytes), sem quantização. A build EU/PAL
+`build/stg1a-room2-three-bg-lines-pal.iso` tem SHA-256
+`DD024DD5F77314A3FBF59958872909AB06F40215843F73D01909057688B8A5CD`.
+No replay GPGX a 49,701 fps, o mapa 6 em `$C000` coincide nas 1.280 entradas e
+os 3.680 bytes de tiles coincidem depois de decodificar a ordem de palavras da
+VDP. Excluindo HUD e retângulos SAT dos dois sistemas, os pares PCE 608–611 / PAL
+3519–3522 pontuam 100% (38.368/38.368; 37.744/37.744; 37.744/37.744;
+37.712/37.712). Isso fecha o resíduo do fundo medido nesses quatro quadros.
+
+Não marque STG1A como completa. A cache de paleta capturada no PAL 3522 coincide
+com a paleta tardia apenas até CRAM 50; os índices 51–63 permanecem com valores
+anteriores, deixando incompleta a linha 3 de atores. O estado PCE ainda é
+estático e a rota usa inputs sintéticos. Próximo: rastrear por que o upload
+tardio não atualiza as 13 entradas, validar cores e atores ao vivo, capturar a
+VCE de gameplay e cobrir os demais spawns/eventos da sala 2, controles da área
+3 e área 4 completa. Depois de STG1A, seguir a ordem PCE STG2A, STG2B, STG2C,
+STG3A, STG3B, STG4A, STG4B, STG4C e STG5A. Cada fase deve ser revista em H40
+320×240 e até 64 cores simultâneas.
