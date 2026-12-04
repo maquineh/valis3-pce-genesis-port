@@ -1552,7 +1552,11 @@ quadro PAL 3518 está no update PCE 607/mapa 5 e o quadro 3519 no update 608/
 mapa 6. A comparação PCE→Genesis Plus GX foi normalizada por cor para lidar
 com as curvas de saída e mascarou HUD/SAT: 39.298 de 39.936 pixels de fundo
 coincidem (98,402%). O restante não está fechado; o core não fornece VRAM pela
-API libretro e a extensão H40 de 64 pixels ainda não foi comparada.
+API libretro. Para a extensão H40, snapshots da VRAM PCE nos 23 updates de mapa
+mostram que as colunas 32–39 usam somente o tile `$720`, sem pixels acesos. A
+faixa adicional de 64 pixels é preta na origem e no port, então não deve
+receber arte inventada. Os snapshots estão em
+`build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`.
 
 O estado Mednafen passado pelo usuário está em
 `H:\mednafen-1.32.1-win64\mcs`. Ele contém outros setores, sem um save de
@@ -1560,8 +1564,8 @@ gameplay STG1A. O save estático de STG1A oferece mapa/HUD com paleta extraída
 do CDRAM, mas sem sprites ativos. `tools/render_pce_state.py` aceita
 `--palette-source valis-cdram` e overrides de scroll para esse diagnóstico.
 
-Próximo trabalho: investigar os 638 pixels de fundo restantes, validar os
-320×240 completos e fechar a evidência de controle, spawns e paleta ao vivo do
-STG1A. Só então avançar pelas fases restantes na ordem do disco PCE. Preserve
+Próximo trabalho: investigar os 638 pixels de fundo restantes e fechar a
+evidência de controle, spawns e paleta ao vivo do STG1A. Só então avançar pelas
+fases restantes na ordem do disco PCE. Preserve
 `dist/valis3_mcd.json`, que tem uma edição local do usuário, e não inclua
 artefatos não rastreados de `build/` no próximo commit.

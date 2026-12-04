@@ -1826,9 +1826,13 @@ PCE overlap after masking the top HUD and source SAT rectangles, and fitting
 the PCE-to-GPGX color curve per source color, gives 39,298 matching of 39,936
 background pixels (98.402%). The remaining 638 pixels need review. This is a
 curve-normalized RGB comparison, not an indexed CRAM read; Genesis Plus GX's
-libretro interface does not expose VDP VRAM here. The H40 output is 320×240,
-but this comparison does not validate the extra 64-pixel Mega Drive width.
-Captures are in
+libretro interface does not expose VDP VRAM here. The PCE source background
+was separately checked at the full 320×240 H40 width using VRAM snapshots at
+all 23 room-2 map updates. Source BAT columns 32–39 use only PCE tile `$720`,
+whose pixel data is empty. The extra 64 pixels are therefore black in the
+source and in the port; no additional scenery should be invented. Snapshots
+are in `build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`. Captures
+are in
 `build/stg1a-room2-doublebuffer-route/`; matching PCE edge frames and SAT
 trace are in `build/stg1a-room2-replay-20261204/`.
 
@@ -1838,8 +1842,7 @@ useful room art and HUD when its Valis palette is read from CDRAM, but its SAT
 is empty. Saves under `H:\mednafen-1.32.1-win64\mcs` are later phases, not a
 live STG1A gameplay state.
 
-Next: localize the 638 normalized background mismatches, compare the full
-320×240 H40 viewport, and continue the STG1A control-gate, alternate-spawn,
-and live PCE palette checks. Keep the source-faithful script until gameplay
-evidence shows a control interval. Finish STG1A before proceeding to later PCE
-disc phases.
+Next: localize the 638 normalized background mismatches and continue the
+STG1A control-gate, alternate-spawn, and live PCE palette checks. Keep the
+source-faithful script until gameplay evidence shows a control interval.
+Finish STG1A before proceeding to later PCE disc phases.
