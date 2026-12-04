@@ -252,7 +252,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; live VCE transfer, PAL capture of the HUD-on interval, off-route actors and area-3 source limits remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; Type 2 pose/position match the trace but camera diverges and VDP HScroll stays zero; live VCE transfer, off-route actors and area-3 source limits remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -1725,6 +1725,51 @@ HUD-on update 384. STG1A is not closed: live VCE transfer, off-route
 spawns and the area-3 player-control gate still need evidence. Keep the
 source-faithful auto-script until a PCE trace shows a control interval.
 Continue these STG1A checks before STG2A, then follow the PCE sector order.
+
+## STG1A Type 2 and camera frame comparison — 4 Dec 2026
+
+The current official EU/PAL ISO,
+[`valis3-stg1a-checkpoint-20261204.iso`](../build/valis3-stg1a-checkpoint-20261204.iso),
+was rerun with both normal and upgraded BRAM fixtures. Standing contact takes
+Valis from 24 to 22 HP; the dash defeats the natural 2-HP Type 2, and a
+20-HP diagnostic target loses 3 HP to the dash. Reports:
+[normal BRAM](../build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-normal/combat.json) ·
+[upgraded BRAM](../build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-upgraded/combat.json).
+
+`tools/compare_stage1a_type2_pal.py` compares the PCE synthetic route with
+the same right/left PAL input path and samples every active target frame. The
+current ISO hash is
+`383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`; the
+Genesis Plus GX core hash is
+`3A4E4D1E342015911BDF4B3B6F724F45C687C004047320BAA6DBCD0CA01A1724`.
+The 482 PAL samples cover host frames 2597–3078 and PCE source updates
+141–716. Type 2 world X/Y and animation pose match in all 482 samples. Its
+sprite is visible in 481. The target screen-left position is read from the
+serialized sprite table, and camera X is inferred from that position and the
+known actor origin; this separates the camera used for sprites from the VDP
+background scroll.
+
+The PCE camera ranges from X=61 to 105; the target sprite camera ranges from
+X=38 to 97. They match in 0 of 481 visible frames, with a maximum 62-pixel
+gap. At PAL frame 2598/PCE update 142, camera is 95 versus 96 and Type 2 is
+1 pixel to the right. At frame 2629/update 180, camera is 52 versus 68 and
+the actor is 16 pixels right. At frame 3007/update 631, camera is 43 versus
+105 and the actor is 62 pixels right. Valis remains at target screen X=143;
+the PCE trace moves between X=112 and 143 during this route. The maximum
+player screen-position difference is 31 pixels.
+
+The VDP registers still select PAL H40 (`R1=$7C`, `R12=$81`) and H-scroll
+base `$BC00` (`R13=$2F`), but the serialized table word at `$BC00` is `0000`
+for every sampled frame. The background pixels are identical between the
+target captures at frames 2597 and 3007 while the source camera changes. The
+current ISO therefore does not apply the observed camera motion to the VDP
+background. The remaining camera work is to match the PCE dead-zone/reversal
+behavior and make the hardware scroll table follow that camera, then rerun
+the frame comparison. STG1A remains open.
+
+The [frame comparison report](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/report.json),
+[per-frame CSV](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/comparison.csv)
+and all 482 PNG captures are under `build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/frames/`.
 
 ## STG1A room-2 actor replay — 4 Dec 2026
 

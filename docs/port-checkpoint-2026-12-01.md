@@ -1505,6 +1505,38 @@ player control. Keep the auto-script source-faithful until a PCE gameplay
 capture shows a control interval; then continue through the remaining stages
 in PCE disc order.
 
+## Retomada — dash e câmera do Type 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `50c7556 Document STG1A H40 source bounds`.
+O ISO EU/PAL oficial atual é `build/valis3-stg1a-checkpoint-20261204.iso`,
+SHA-256 `383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`.
+Reexecutei o teste de combate nessa ISO com BRAM normal e aprimorada: contato
+reduz HP 24→22, o dash derrota o Type 2 natural de 2 HP e causa 3 de dano no
+alvo diagnóstico de 20 HP. Relatórios em
+`build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-normal/` e
+`combat-exact-iso-rerun-upgraded/`.
+
+Criei `tools/compare_stage1a_type2_pal.py` para amostrar a cada quadro PAL a
+rota equivalente ao trace PCE. Foram comparados 482 quadros PAL (frames
+2597–3078; updates PCE 141–716). X/Y mundial e pose do Type 2 coincidem em
+482/482; o sprite fica visível em 481. A posição SAT do Type 2 permite inferir
+a câmera efetivamente aplicada aos sprites: PCE 61–105 px, Mega Drive 38–97 px;
+0/481 quadros têm câmera igual, com divergência máxima de 62 px. Exemplos:
+frame PAL 2598/update PCE 142, 95 contra 96 px; frame 2629/update 180, 52
+contra 68 px; frame 3007/update 631, 43 contra 105 px. A Valis fica em X=143
+no alvo, enquanto o PCE percorre X=112–143; diferença máxima de tela 31 px.
+
+O VDP mantém R1=$7C, R12=$81 e base HScroll `$BC00` em R13=$2F, mas a palavra
+HScroll serializada permanece `0000` em todos os quadros. O fundo também fica
+idêntico entre os frames PAL 2597 e 3007 embora a câmera PCE mude. Investigar
+e corrigir a zona morta/reversão da câmera e a atualização da tabela de scroll
+do VDP é a próxima ação; depois repetir a comparação na ISO candidata. Os
+artefatos estão em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/`
+(relatório JSON, CSV quadro a quadro e PNGs). STG1A não está fechada; manter
+esta pendência antes de avançar para STG2A. O checkout ainda tem a edição
+local do usuário em `dist/valis3_mcd.json`; mantê-la fora dos próximos commits.
+
 ## STG1A room-2 palette and VDP transition audit — 4 Dec 2026
 
 The experiment that wrote PCE palette 3 into
