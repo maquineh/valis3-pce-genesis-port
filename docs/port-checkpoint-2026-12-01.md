@@ -1881,3 +1881,45 @@ Na chegada a STG2A, o quadro 4150 sai em 256×224, com `$01=$64` e `$0C=$00`.
 O handoff passa, mas a resolução PAL 320×240 foi confirmada somente em
 STG1A nesta amostra. O relatório do emulador está em
 `build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
+
+## Retomada — HScroll e atores da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; base desta retomada `ee805b9`.
+Preserve a edição preexistente em `dist/valis3_mcd.json` e todo o conteúdo não
+rastreado de `build/`, `dist/` e `.agents/`. Os artefatos novos desta etapa
+ficam em `build/stg1a-vram-layout-20261204/`.
+
+Na área 4 (PCE `room 3`), o scroll horizontal do VDC fica em zero durante os
+289 updates amostrados, embora a câmera dos sprites chegue a X=105. Alterei
+`game/src/stage1a_state.c` para deixar o HScroll em zero e continuar deslocando
+os atores pela câmera. O ISO PAL usado é
+`build/stg1a-area4-background-static-pal-20261204.iso`, com CUE homônimo; as
+capturas são 320×240 a 49,701 fps.
+
+O comparador recorta o alvo para 256×224, mascara HUD e sprites PCE, e normaliza
+RGB pela cor Mega Drive mais comum no mesmo ponto. Com o mapeamento de tempo PAL
+6:5, os pares PCE/PAL 1/2390, 175/2535, 253/2600, 265/2610, 277/2620 e 289/2630
+ficam entre 99,03% e 99,34%. Os relatórios e painéis estão em
+`build/stg1a-vram-layout-20261204/comparisons/`.
+
+No PCE source replay com o mesmo input (neutro até 108, RIGHT nos updates
+109–252, depois neutro), o Type 2 do slot 9 mede X=388 e 352 nos updates 253 e
+289; a tela coloca Y=192 e mostra o quadro 75. A RAM Mega CD nos quadros 2600 e
+2630 registra X=390 e 354, Y=192, quadro 75, HP 2 e contato ativo. Portanto,
+os dois exemplos têm erro horizontal constante de +2 px. Esse replay é
+sintético sobre o save PCE estático, não um filme Mednafen. Os dados pareados
+estão em `build/stg1a-vram-layout-20261204/area4-scrollfix-run/actor-alignment.json`;
+o trace PCE detalhado está em
+`build/stg1a-vram-layout-20261204/pce-room3-pal-aligned-actors.json`.
+
+As ferramentas PCE `probe_stg1a_outer_loop.py` e `probe_stg1a_actor_pool.py`
+aceitam `--hold-events update:mask,...` para reproduzir uma sequência de input
+e guardar sprites/atores na mesma cadência da comparação.
+
+Ainda não fechar STG1A. Próximo trabalho: conferir e reduzir o deslocamento de
+2 px do Type 2 ao longo do encontro, comparar mais quadros/estados da área 4,
+confirmar scroll vertical, cores e a saída da fase no ISO final. Reexecutar
+`tools/test_stage1a_pal_handoff.py` no ISO desta correção antes de fechar a
+rota; o handoff aprovado no checkpoint anterior usava o build anterior ao
+ajuste de HScroll. Depois fechar o gate de controle da área 3 e o quadro misto
+da transição. Só então continuar as fases seguintes na ordem do PCE.

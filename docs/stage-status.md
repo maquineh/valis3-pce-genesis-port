@@ -2373,3 +2373,42 @@ That earlier handoff recorded commit `c2f823f`; the later audit is commit
 The latest checkpoint and next tasks are recorded in
 `docs/port-checkpoint-2026-12-01.md`. Keep STG2A blocked until all four STG1A
 areas, combat and the stage handoff are verified.
+
+### Área 4: scroll PCE e comparação alinhada — 4 de dezembro de 2026
+
+Uma comparação do replay completo do PCE em C `room 3` mostra `VDC scroll X = 0`
+do update 1 ao 289, mesmo quando a câmera de sprites chega a X=105. O runtime
+PAL agora mantém o HScroll em zero nessa sala e usa a câmera para deslocar
+sprites. Essa correção é específica da área 4; o scroll das outras áreas segue
+seu próprio comportamento medido.
+
+Alinhei os quadros pela cadência PAL 6:5, com o update PCE 1 no quadro PAL
+2390. O comparador recorta o alvo 320×240 para 256×224, ignora as linhas de HUD
+0–44 e os retângulos SAT da fonte, e ajusta as cores RGB pela cor Mega Drive
+mais frequente no mesmo ponto. Isso mede o alinhamento da cena; não prova uma
+transferência CRAM/VCE idêntica.
+
+| Update PCE | Quadro PAL | Pixels iguais | Acordo |
+|---:|---:|---:|---:|
+| 1 | 2390 | 43.940 / 44.288 | 99,21% |
+| 175 | 2535 | 43.741 / 44.032 | 99,34% |
+| 253 | 2600 | 43.986 / 44.288 | 99,32% |
+| 265 | 2610 | 44.173 / 44.512 | 99,24% |
+| 277 | 2620 | 43.766 / 44.128 | 99,18% |
+| 289 | 2630 | 43.319 / 43.744 | 99,03% |
+
+Também comparei o Type 2 pelas coordenadas internas do slot PCE 9 e da estrutura
+`stage1a_type2` na RAM 68000. Nos updates 253 e 289, os quadros PAL 2600 e 2630
+mantêm a pose PCE 75, Y de tela 192, HP 2 e contato ativo. O X Mega CD fica 2 px
+à direita do PCE nos dois pares (388→390 e 352→354); essa diferença pequena
+continua aberta para ajuste. A posição e a pose estão pareadas em
+[`actor-alignment.json`](../build/stg1a-vram-layout-20261204/area4-scrollfix-run/actor-alignment.json).
+O replay PCE que registra slots e inputs está em
+[`pce-room3-pal-aligned-actors.json`](../build/stg1a-vram-layout-20261204/pce-room3-pal-aligned-actors.json).
+
+Esses quadros vêm do save estático e de entrada sintética, não de uma gravação
+Mednafen de gameplay. A comparação confirma o fundo e duas amostras do Type 2,
+mas a área 4 ainda precisa de cobertura completa, conferência do alinhamento
+horizontal dos atores e validação da paleta/64 entradas CRAM. O gate de controle
+da área 3, o quadro misto de transição e a rota de saída da STG1A também seguem
+abertos; a STG2A permanece depois da conclusão dessas verificações.

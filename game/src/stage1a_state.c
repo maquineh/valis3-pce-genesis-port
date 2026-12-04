@@ -1229,7 +1229,7 @@ void main(void)
     } else if (room == 3) {
       camera_x = stage1a_camera_for_room3(x, camera_x);
       camera = camera_x;
-      stage1a_set_scroll(camera);
+      stage1a_set_scroll(0);
     }
 
     u8 pose = !grounded ? 3 :

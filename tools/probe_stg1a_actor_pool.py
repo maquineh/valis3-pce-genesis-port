@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pce_state import decompress, parse
 from probe_stg1a_event_objects import make_system
-from probe_stg1a_outer_loop import call_source_frame
+from probe_stg1a_outer_loop import call_source_frame, parse_press_events
 from probe_stg1a_stream import (
     STATE, SYSCARD, camera_position, initialize_room, player_position,
     write_work,
@@ -49,6 +49,10 @@ def main():
     parser.add_argument("--updates", type=int, default=600)
     parser.add_argument("--hold", type=lambda value: int(value, 0), default=0x20)
     parser.add_argument(
+        "--hold-events", type=parse_press_events,
+        help="held input masks as update:mask pairs; each mask persists until the next event",
+    )
+    parser.add_argument(
         "--continue-after-room-change", action="store_true",
         help="continue the same source input after the room index changes",
     )
@@ -59,6 +63,10 @@ def main():
     args = parser.parse_args()
     if args.updates < 1:
         parser.error("--updates must be positive")
+    if (args.hold_events and any(
+            update < 1 or update > args.updates
+            for update in args.hold_events)):
+        parser.error("--hold-events updates must be within the requested replay")
     if not args.state.is_file() or not args.syscard.is_file():
         parser.error("STG1A state and System Card ROM must both be available")
 
@@ -74,12 +82,19 @@ def main():
     frames = []
     room_changes = []
     seen_types = set()
+    hold_events = sorted((args.hold_events or {}).items())
+    hold_event_index = 0
+    active_hold = args.hold
 
     for update in range(1, args.updates + 1):
+        while (hold_event_index < len(hold_events) and
+               hold_events[hold_event_index][0] <= update):
+            active_hold = hold_events[hold_event_index][1]
+            hold_event_index += 1
         emu.cpu.zp_write(0x22, 0)
-        emu.cpu.zp_write(0x23, args.hold)
+        emu.cpu.zp_write(0x23, active_hold)
         write_work(emu, 0x3039, 0)
-        write_work(emu, 0x303A, args.hold)
+        write_work(emu, 0x303A, active_hold)
         returned, cpu_steps, vblank_waits = call_source_frame(
             emu, OUTER_FRAME_ROUTINE)
         if not returned:
@@ -127,6 +142,10 @@ def main():
         "requested_updates": args.updates,
         "completed_updates": len(frames),
         "held_input": args.hold,
+        "held_input_events": (
+            {str(update): mask for update, mask in sorted(args.hold_events.items())}
+            if args.hold_events is not None else {}
+        ),
         "initial_player_12_4_raw": list(initial_player),
         "initial_player_hp": initial_hp,
         "actor_scan": (

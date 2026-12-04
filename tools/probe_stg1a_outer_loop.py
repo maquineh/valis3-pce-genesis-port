@@ -117,6 +117,10 @@ def main():
     )
     parser.add_argument("--hold", type=lambda value: int(value, 0), default=0)
     parser.add_argument(
+        "--hold-events", type=parse_press_events,
+        help="held input masks as update:mask pairs; each mask persists until the next event",
+    )
+    parser.add_argument(
         "--clear-zp21-bit2", action="store_true",
         help="diagnostic override: clear the source player-control gate before the loop",
     )
@@ -144,6 +148,10 @@ def main():
     args = parser.parse_args()
     if args.updates < 1 or args.max_steps_per_frame < 1:
         parser.error("--updates and --max-steps-per-frame must be positive")
+    if (args.hold_events and any(
+            update < 1 or update > args.updates
+            for update in args.hold_events)):
+        parser.error("--hold-events updates must be within the requested replay")
     if ((args.vram_snapshot_dir or args.ram_snapshot_dir) and
             not args.render_selected_updates):
         parser.error("RAM/VRAM snapshots require --render-selected-updates")
@@ -175,13 +183,20 @@ def main():
             bytes(emu.mem[0x1F0000:0x1F2000]))
     total_cpu_steps = 0
     transition = None
+    hold_events = sorted((args.hold_events or {}).items())
+    hold_event_index = 0
+    active_hold = args.hold
     for frame in range(1, args.updates + 1):
         # call_source_frame runs the retail $D4B0 SAT initializer before the
         # complete $42D8 wrapper fills the list.
         hit = (args.press_events.get(frame, 0)
                if args.press_events is not None else
                args.press if frame == 1 else 0)
-        hold = args.hold
+        while (hold_event_index < len(hold_events) and
+               hold_events[hold_event_index][0] <= frame):
+            active_hold = hold_events[hold_event_index][1]
+            hold_event_index += 1
+        hold = active_hold
         emu.cpu.zp_write(0x22, hit)
         emu.cpu.zp_write(0x23, hold)
         write_work(emu, 0x3039, hit)
@@ -248,6 +263,11 @@ def main():
                 ({"1": args.press} if args.press else {})
             ),
             "held_buffer_23": args.hold,
+            "held_input_events": (
+                {str(frame): mask for frame, mask in
+                 sorted(args.hold_events.items())}
+                if args.hold_events is not None else {}
+            ),
             "press_duration_source_updates": 1,
         },
         "rendered_selected_updates": (
