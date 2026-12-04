@@ -2074,6 +2074,31 @@ and PCE II. Alternate starts/off-route behavior still needs a gameplay save;
 the live VCE transfer and the pre-update-609 runtime actor comparison remain
 open. Continue STG1A before following the PCE disc order to STG2A.
 
+### ACT0 callback trace with vector-write instrumentation — 4 Dec 2026
+
+`tools/run_full_disc.py` now records writes to the System Card VBlank vector
+along with the active MPR mapping. In the timed New Game run under
+`build/stg1a-callback-audit-matched-20261204/`, the game code at `$F04B/$F050`
+writes the vector successively to `$433D`, `$6120`, `$4E67`, then `$4D3A`.
+The final `$4D3A` write occurs at instructions 17,254,759–17,254,762 while
+MPR2 is `$80`; bank `$80` at `$4D3A` begins `AD 45 3F C9 06 90 06 A9`, a
+valid routine. The run reaches the track-6 audio read at LBA 24,427 and
+track-2 reads around LBA 4,770, then ends at `$E3C1` with MPR2 still `$80`.
+It does not read the ACT0 range at LBA 52,450 or any STG block.
+
+The older ACT0 crash capture ends with vector `$4D3A` while MPR2 is `$82`.
+There, bank `$82` has `20 00 00` at `$4D41` (`JSR $0000`), whereas bank `$80`
+has executable code at the same logical address. Controlled reruns have not
+reproduced the `$80`→`$82` transition yet, so the callback failure is
+localized to a bank mismatch but its trigger remains unresolved. Keep the
+BIOS shim and opcode table unchanged.
+
+Next, continue the timed route from the track-6 audio transition and log the
+vector writes together with the `$7D41` MPR restore and first track-20 read.
+Use an event-driven input point instead of the unsuccessful fixed pulse
+schedules. Only after reproducing the same ACT0 state should the PCE
+frame/VRAM/CRAM be treated as live stage evidence.
+
 ## STG1A boot-path recheck and capture limit — 4 Dec 2026
 
 I rechecked the supplied Mednafen paths directly. `H:/mednafen-1.32.1-win64/mcs`
@@ -2097,7 +2122,7 @@ SHA-256 `573B1F84A8EAD5557BE8D7A32B202DA4B01F8AED2FDBEADEA3E5B1A0891001F6`;
 because no STG block was read, it is not evidence of live STG1A gameplay color
 transfer and must not be used as the stage palette.
 
-The older multi-pulse full-disc trace in `docs/bios-boot-progress.md` reaches
+The older multi-pulse full-disc trace in `docs/port-checkpoint-2026-11-15.md` reaches
 the ACT0 module but stops at the BIOS callback/MPR mapping failure before any
 STG block. Resume that trace, capture the `$2208/$2209` callback and MPR2 at
 the failing VBlank, and continue until the first STG1A sector read. Then save

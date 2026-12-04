@@ -1721,6 +1721,25 @@ aguarda-se outro arquivo/caminho para verificar spawn alternativo e cores VCE
 em gameplay real. Até lá, conservar o auto-script observado e não avançar a
 STG2A antes de fechar os itens de STG1A.
 
+## Trace instrumentado do vetor — 4 de dezembro de 2026
+
+`tools/run_full_disc.py` registrou escritas de `$F04B/$F050` em `$2208/$2209`.
+No probe `build/stg1a-callback-audit-matched-20261204/`, o vetor passa por
+`$433D`, `$6120`, `$4E67` e termina em `$4D3A` nos passos 17.254.759–
+17.254.762 com MPR2 `$80`. A rota lê áudio da track 6 (LBA 24.427) e setores
+da track 2 perto de LBA 4.770; termina em `$E3C1`, sem ACT0 e sem bloco STG.
+
+No crash ACT0 anterior, o vetor continua `$4D3A` com MPR2 `$82`. Nesse banco,
+`$4D41` contém `JSR $0000`; em `$80`, resolve para código válido. Isso
+confirma a dependência do banco ativo, mas as tentativas instrumentadas
+ainda não reproduziram a troca de MPR que leva ao erro. O shim BIOS e a
+tabela de opcodes continuam inalterados.
+
+Próximo passo: continuar após a transição de áudio da track 6, acionar a
+entrada seguinte por uma condição observável e registrar no mesmo trace as
+escritas do vetor, a restauração MPR em `$7D41` e a primeira leitura da track
+20. Só depois procurar o bloco STG1A e capturar o PCE quadro a quadro.
+
 ## Rechecagem do boot e dos saves — 4 de dezembro de 2026
 
 Confirmei diretamente `H:/mednafen-1.32.1-win64/mcs`: há sete estados de
@@ -1742,7 +1761,7 @@ mas não pode ser classificado como paleta de gameplay da STG1A porque o boot
 não carregou nenhum bloco de fase.
 
 Próximo passo: retomar o boot multi-pulso que chega ao módulo ACT0 em
-`docs/bios-boot-progress.md`; rastrear o callback `$2208/$2209` e MPR2 no
+`docs/port-checkpoint-2026-11-15.md`; rastrear o callback `$2208/$2209` e MPR2 no
 VBlank que falha, avançar até a primeira leitura STG1A e só então gravar uma
 captura PCE de gameplay para comparar quadro a quadro com a build PAL 320×240.
 Manter a STG2A bloqueada até revisar as quatro áreas e encontros de STG1A.
