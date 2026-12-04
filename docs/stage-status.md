@@ -2490,7 +2490,7 @@ em [`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-202
 [`comparison-panel.png`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/comparison-panel.png)
 e [`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/report.json).
 
-Próximo: comparar visualmente a janela de saída da área 4, cobrir outros
+Próximo: isolar a diferença temporal observada no handoff, cobrir outros
 spawns/estados do Type 2, registrar uma captura de gameplay das cores VCE/CRAM,
 resolver o quadro misto de paleta e investigar entradas alternativas da área 3.
 STG2A só entra em revisão final depois de fechar as quatro áreas de STG1A.
@@ -2526,3 +2526,40 @@ Os recortes do painel RUN+DOWN deslocam a janela Mega Drive 72 px para alinhar
 a personagem; os testes também começam em posições diferentes. Portanto,
 esta é uma comparação visual de pose e cadência, não uma medição de X de mundo,
 igualdade pixel a pixel ou valores ao vivo de VCE/CRAM.
+
+### Área 4: saída e primeiros quadros jogáveis de STG2A — 4 de dezembro de 2026
+
+Repeti a rota desde uma cópia limpa do checkpoint europeu, posicionada na área
+4, com o evento RIGHT calibrado em PAL 2388 para ser consumido a partir do
+quadro PAL 2390. No PCE, o trace sintético alcança X≥242 no update 143 e chama
+o carregador de CD em `$E3C4` no update 238, após 95 updates na condição de
+saída. O frame 238 já pertence ao carregador e não fornece uma imagem válida
+da área para comparação.
+
+Nos 198 pares válidos PCE/PAL (updates PCE 1–237 e PAL 2390–2587), o recorte
+comparável ficou entre 98,8765% e 99,9842% de acordo normalizado por cor, com
+mediana 99,7093% e média 99,5778%. A máscara exclui HUD e retângulos SAT; a
+métrica descreve alinhamento do cenário nessa rota, não a posição dos atores
+nem os valores ao vivo da VCE/CRAM. O resumo e os últimos pares válidos estão
+em [`exit-valid-summary.json`](../build/stg1a-vram-layout-20261204/area4-exit-compare-calibrated-r1/exit-valid-summary.json)
+e [`exit-final-valid-pairs.png`](../build/stg1a-vram-layout-20261204/area4-exit-compare-calibrated-r1/exit-final-valid-pairs.png).
+
+Na captura limpa PAL, o módulo muda de STG1A para STG2A no quadro 2602. Pela
+cadência 6:5, esse ponto equivale ao update PCE 255, 17 updates depois do ponto
+de transferência PCE 238. A imagem ainda mostra a área 4 no quadro 2602; seguem
+o padrão de transição nos quadros 2603–2625, tela preta em 2626–2641 e quadros
+intermediários sem personagem/HUD em 2642–2653. A primeira imagem de gameplay
+com personagem aparece no PAL 2654, o HUD está completo no 2655 e os inimigos
+entram na imagem no 2670. RIGHT permanece pressionado até PAL 2687 e a sequência
+mostra a personagem avançando já em STG2A. Os painéis quadro a quadro estão em
+[`transição PAL 2600–2650`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r2/pal-transition-2600-2650-contact.png)
+e [`STG2A PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/pal-transition-2635-2699-contact.png);
+o registro do módulo fica em
+[`module-transitions-r3.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/module-transitions-r3.json).
+
+Isso confirma que o alvo passa do carregador para STG2A e executa gameplay,
+mas não fecha a equivalência visual do handoff: o trace PCE deixa de renderizar
+STG1A no update 238, então não há quadro PCE correspondente ao intervalo de
+transição nem à primeira cena de STG2A. A diferença de 17 updates até a troca
+do módulo também continua sem causa isolada; separar tempo de saída, troca de
+módulo e inicialização visual é o próximo passo.

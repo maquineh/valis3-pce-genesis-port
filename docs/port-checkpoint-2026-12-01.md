@@ -2064,9 +2064,39 @@ pixels idênticos, posição de mundo nem valores ao vivo da VCE/CRAM. A fonte P
 continua o save estático local com input sintético; os saves Mednafen informados
 não contêm STG1A.
 
-Próximo: comparar visualmente a saída/handoff da área 4, cobrir outros estados
+Próximo: isolar o intervalo de saída e handoff da área 4, cobrir outros estados
 do Type 2 e fazer uma captura VCE/CRAM durante gameplay. Manter abertos o quadro
 misto de paleta, starts alternativos/controle da área 3 e qualquer estado fora
 da rota medida. Fechar as quatro áreas, combate e saída da STG1A antes de revisar
 STG2A; depois seguir a ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B,
 STG4A, STG4B, STG4C e STG5A.
+
+## Retomada — quadro a quadro da saída da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, retomada sobre `e47e4b5`. Preserve a
+edição local em `dist/valis3_mcd.json` e todos os artefatos existentes em
+`build/`, `dist/` e `.agents/`.
+
+O PCE alcança a condição de saída em X≥242 no update 143 e chama `$E3C4` no
+update 238, após 95 updates. Como esse último update já executa o carregador de
+CD, comparei apenas os updates renderizáveis 1–237 com PAL 2390–2587: 198 pares,
+com média normalizada de 99,5778% e mediana 99,7093%. O evento RIGHT do alvo foi
+antecipado para PAL 2388; o jogo o consome em PAL 2390.
+
+Na execução limpa, o módulo passa de STG1A para STG2A em PAL 2602, equivalente
+pela cadência 6:5 ao update PCE 255 (17 updates após `$E3C4`). O alvo ainda
+desenha a área 4 no quadro 2602; há transição até PAL 2625, preto em 2626–2641,
+imagem intermediária sem HUD/personagem em 2642–2653, primeira imagem jogável
+em 2654, HUD em 2655 e inimigos em 2670. A sequência PAL 2635–2699 mostra a
+personagem avançando em STG2A enquanto RIGHT está ativo. Painéis e registro:
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r2/` e
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/`.
+
+O handoff funcional está confirmado até gameplay em STG2A, mas a equivalência
+visual após o ponto de transferência permanece aberta porque não há render PCE
+STG1A válido depois do update 238. Também falta explicar os 17 updates entre a
+chamada PCE e a troca de módulo no alvo. Investigar esse intervalo antes de
+fechar a saída da STG1A; manter abertos outros spawns/estados do Type 2, captura
+VCE/CRAM em gameplay, quadro misto de paleta e starts alternativos da área 3.
+Revisar STG2A apenas depois de concluir todos os gates da STG1A. A ordem PCE
+seguinte continua STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
