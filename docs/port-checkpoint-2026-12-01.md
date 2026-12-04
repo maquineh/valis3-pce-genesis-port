@@ -2093,10 +2093,42 @@ personagem avançando em STG2A enquanto RIGHT está ativo. Painéis e registro:
 `build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/`.
 
 O handoff funcional está confirmado até gameplay em STG2A, mas a equivalência
-visual após o ponto de transferência permanece aberta porque não há render PCE
-STG1A válido depois do update 238. Também falta explicar os 17 updates entre a
-chamada PCE e a troca de módulo no alvo. Investigar esse intervalo antes de
-fechar a saída da STG1A; manter abertos outros spawns/estados do Type 2, captura
-VCE/CRAM em gameplay, quadro misto de paleta e starts alternativos da área 3.
-Revisar STG2A apenas depois de concluir todos os gates da STG1A. A ordem PCE
-seguinte continua STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
+visual depois do ponto de transferência continua aberta porque não há render PCE
+STG1A válido após o update 238. Outros spawns/estados do Type 2, captura VCE/CRAM
+em gameplay, quadro misto de paleta e starts alternativos da área 3 também seguem
+abertos. STG2A continua fora de revisão final até fechar STG1A.
+
+## Retomada — movimento e custo do checkpoint no handoff — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, sobre `6c14f95`. Preserve a edição local
+em `dist/valis3_mcd.json` e todos os artefatos existentes em `build/`, `dist/`
+e `.agents/`.
+
+No rastreamento de 198 imagens PAL, a borda rosa do jogador fica 1–4 px antes
+da coordenada de tela PCE `world_x−camera_x` (média −2,197 px; a borda depende da
+pose). No update PCE 143 / PAL 2509, o PCE chega a X=242 e o alvo permanece na
+mesma posição de câmera. A medição visual não aponta início lento do movimento
+como origem dos 17 updates até a alteração do módulo. Resumo e pares:
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/`.
+
+A diferença temporal coincide com a gravação síncrona que precede a troca do
+módulo. `engine_transition_scene` salva a posição; `engine_write_checkpoint`
+envia seis blocos de inventário de 8 bytes por `CMD_STAGE_INVENTORY` e depois
+`CMD_WRITE_POSITION`. O Sub CPU grava e relê a BRAM para validar o checkpoint;
+só então a função atribui `next_module`. O ponto PCE equivalente ao update 238
+cai por volta de PAL 2588, e o módulo muda em PAL 2602 (equivalente ao update
+255). Os 17 updates ficam nesse trecho de save/verificação. A causa provável
+está localizada no handoff, embora o tempo de cada comando ainda não tenha sido
+instrumentado. A saída PCE após o update 238 não tem imagem STG1A válida, então
+continua sem comparação visual correspondente durante o carregador.
+
+O Genesis Plus GX informa 320×240 de PAL 2390 a 2625, 256×240 em PAL 2626 e
+256×224 desde PAL 2627, incluindo o primeiro quadro jogável de STG2A em PAL
+2654. O próximo estágio precisa mudar para H40 320×240 antes da revisão final,
+e validar seus tiles/layout nessa geometria. `video-geometry-ranges.json` e os
+painéis em geometria nativa ficam na pasta `area4-exit-followup-calibrated-r4`.
+
+Próximo: cobrir outros spawns/estados do Type 2, obter uma captura de gameplay
+com as 64 cores VCE/CRAM, resolver o quadro misto de paleta e investigar starts
+alternativos da área 3. Fechar STG1A antes de revisar STG2A; seguir depois a
+ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.

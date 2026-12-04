@@ -2490,9 +2490,9 @@ em [`comparison.csv`](../build/stg1a-vram-layout-20261204/area4-framebyframe-202
 [`comparison-panel.png`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/comparison-panel.png)
 e [`report.json`](../build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/report.json).
 
-Próximo: isolar a diferença temporal observada no handoff, cobrir outros
-spawns/estados do Type 2, registrar uma captura de gameplay das cores VCE/CRAM,
-resolver o quadro misto de paleta e investigar entradas alternativas da área 3.
+Próximo: cobrir outros spawns/estados do Type 2, registrar uma captura de
+gameplay das cores VCE/CRAM, resolver o quadro misto de paleta e investigar
+entradas alternativas da área 3.
 STG2A só entra em revisão final depois de fechar as quatro áreas de STG1A.
 
 ### Área 4: ações PCE II e RUN+DOWN em captura PAL — 4 de dezembro de 2026
@@ -2557,9 +2557,33 @@ e [`STG2A PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-follo
 o registro do módulo fica em
 [`module-transitions-r3.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/module-transitions-r3.json).
 
-Isso confirma que o alvo passa do carregador para STG2A e executa gameplay,
-mas não fecha a equivalência visual do handoff: o trace PCE deixa de renderizar
-STG1A no update 238, então não há quadro PCE correspondente ao intervalo de
-transição nem à primeira cena de STG2A. A diferença de 17 updates até a troca
-do módulo também continua sem causa isolada; separar tempo de saída, troca de
-módulo e inicialização visual é o próximo passo.
+O rastreamento dos pixels rosas do jogador em todos os 198 quadros válidos
+mantém a borda esquerda entre 1 e 4 px antes da coordenada PCE `world_x−camera_x`
+(média −2,197 px, influenciada pela pose). No PAL 2509, equivalente ao update
+PCE 143, o trace PCE chega a X=242; o jogador do alvo ocupa X=139–160 e a
+coordenada PCE de tela é 143. Isso não expõe o X de mundo nem o contador local
+do alvo, mas não aponta atraso de movimento como origem dos 17 updates. O
+resumo está em
+[`actor-pixel-track-summary.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/actor-pixel-track-summary.json)
+e os pares próximos ao contato, em
+[`exit-actors-pce-pal-2535-2587.png`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/exit-actors-pce-pal-2535-2587.png).
+
+O código aponta para o custo do checkpoint síncrono. `engine_transition_scene`
+chama `engine_save_position` antes de atribuir `next_module`; a gravação envia
+seis blocos de inventário de 8 bytes por `CMD_STAGE_INVENTORY`, depois
+`CMD_WRITE_POSITION`, cuja rotina grava e relê a BRAM para verificar o registro.
+O disparo de saída PCE equivalente ao update 238 cai por volta de PAL 2588; o
+módulo muda em PAL 2602 (update equivalente 255). Os 17 updates ficam nesse
+trecho de gravação e validação. A atribuição explica a janela observada, mas os
+tempos de cada handshake ainda não foram medidos separadamente. O trace PCE
+continua sem render válido após o update 238, então não há comparação visual
+PCE durante o carregador nem na primeira cena de STG2A.
+
+A captura completa também mede a geometria de saída: STG1A mantém 320×240 até
+PAL 2625; em PAL 2626 o core informa 256×240; de PAL 2627 em diante, incluindo
+a primeira imagem jogável de STG2A em PAL 2654, informa 256×224. Portanto, a
+próxima fase ainda precisa passar ao modo H40 320×240 do alvo Mega Drive. As
+faixas e os painéis em geometria nativa estão em
+[`video-geometry-ranges.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/video-geometry-ranges.json),
+[`PAL 2600–2650`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-transition-2600-2650-mixed-geometry.png)
+e [`PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-transition-2635-2699-mixed-geometry.png).
