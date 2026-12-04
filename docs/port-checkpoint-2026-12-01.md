@@ -1499,8 +1499,42 @@ at frame 4150. Current captures are in
 `build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/`; PCE
 source frames are in `pce-edge-updates/` and `pce-late-updates/`.
 
-STG1A remains open for the transition frame, early actor palette matching, a
+STG1A remains open for the transition frame, actor-aware pixel comparison, a
 live PCE VCE capture, alternate spawns and evidence that area 3 ever accepts
 player control. Keep the auto-script source-faithful until a PCE gameplay
 capture shows a control interval; then continue through the remaining stages
 in PCE disc order.
+
+## STG1A room-2 palette and VDP transition audit — 4 Dec 2026
+
+The experiment that wrote PCE palette 3 into
+`stage1a_room2_script_intro_pal.bin` was reverted. That resource is generated
+from 13 captured colors for the ten intro sprite patches, active only at
+updates 1–8. Type 19 and Type 20 use PCE source palette 5. Room-2 base palette
+line 3 matches converted palette 5; the event-object report records 100% exact
+source-color mapping for both actors (6,535 Type 19 pixels and 490 Type 20
+pixels). The intro palette does not control the actors at updates 384/512.
+
+The 1,027-frame, zero-mismatch software report checks maps, HUD and intro
+patches; it excludes the later Type 19/20/22 replay. Its PCE image at update 384
+omits the event actors, while the separate
+`pce-room3-vce/frame_0384.png` includes them. That trace contains no per-frame
+VCE words, and raw PCE/Genesis Plus GX RGB captures use different output
+curves. Compare actor colors through their indexed palette values or normalize
+the output curves before interpreting raw screenshot differences.
+
+At update 608 the room script replaces all 1,280 Plane A cells and changes the
+palette. The PAL route still shows one mixed frame at host frame 3519 and a
+stable map/palette at frame 3520. Removing display toggles and IRQ-locked BIOS
+map loading did not remove it. Row-DMA and padded-map DMA experiments also
+failed; padding exceeded `MODULE_ROM`, while the buffer-DMA capture had wrong
+map colors. All experimental runtime changes are reverted; executable source
+files match baseline commit `92ee226`. The local `dist/valis3_mcd.json` edit is
+user-owned and stays outside checkpoint commits.
+
+Next: inspect the BIOS map/DMA path and VDP destination changes with a small
+diagnostic transfer. Then implement a VBlank-safe map/palette swap using the
+compact 40×32 map assets and without exceeding the module ROM limit. Keep the
+64-color CRAM budget and source update timing. STG1A remains the priority;
+continue to STG2A and later blocks in PCE disc order after the open STG1A
+checks.

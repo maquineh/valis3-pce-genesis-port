@@ -41,8 +41,9 @@ separate when reading this status:
   33-frame, area-3 81-frame and area-4 8-frame
   sweeps compare 6,995,968 overlapping pixels with zero color differences
   (world columns 0–95, 0–191 and 0–44 respectively).
-  The separate area-3 full-loop comparison also matches all 1,027 captured
-  frames exactly over 58,892,288 overlapping pixels in a software renderer.
+  The area-3 software comparison matches all 1,027 background/HUD frames and
+  ten intro sprite patches over 58,892,288 overlapping pixels. It does not
+  include the later Type 19/20/22 event replay.
   Measured PCE acceleration, friction, variable jump, gravity, floor support,
   camera and the first two area exits now drive the player module; PAL uses a
   6:5 accumulator for 60 source updates per second. Area 4 movement/collision
@@ -686,9 +687,11 @@ the maps and
 [`stage1a_room2_script_sprites.json`](../game/res/gfx/stage1a_room2_script_sprites.json)
 for the sprite patches.
 
-The frame comparison checks all 1,027 PCE renders (256×224) against the
-software-rendered Mega Drive 320×240 viewport, comparing their 256×224 overlap:
-58,892,288 pixels, zero mismatches. The [report](../build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json)
+The frame comparison checks all 1,027 PCE background/HUD renders (256×224)
+against the software-rendered Mega Drive 320×240 viewport, with ten extracted
+intro sprite patches. Their 256×224 overlap contains 58,892,288 pixels with
+zero mismatches. The comparison does not include the later Type 19/20/22 event
+actors. The [report](../build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json)
 and [frame montage](../build/stg1a-review-20261203/full-frames/room2/script-comparison/frame-comparison.png)
 show the result. The Mega Drive images are produced by the BAT/tile/sprite
 renderer, not captured from an emulator or hardware. The 64 extra columns and
@@ -1752,8 +1755,8 @@ reached area 4 and then STG2A at frame 4150.
 
 | PCE update | PCE frame | PAL host frame | Comparison |
 |---:|---|---:|---|
-| 384 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0384.png) | [3333](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3333.png) | HUD is present; early Type 20 now draws from bank 437–444 without changing the room map. Sprite colors differ from the PCE palette. |
-| 512 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0512.png) | [3440](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3440.png) | Type 19/20 geometry is visible; no Plane A pattern corruption. Early actor palette still needs closer matching. |
+| 384 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0384.png) | [3333](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3333.png) | HUD is present; early Type 20 uses bank 437–444 without changing the room map. Stored PCE palette 5 maps exactly to room palette line 3; compare emulator RGB output after color-curve normalization. |
+| 512 | [PCE](../build/stg1a-checkout-pal-20261204/pce-room3-vce/frame_0512.png) | [3440](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3440.png) | Type 19/20 geometry is visible; no Plane A pattern corruption. The software comparator does not render this event replay. |
 | 608 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0608.png) | [3519](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3519.png) | One mixed-color transition frame remains at the map/palette switch. |
 | 609–611 | [PCE 609](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0609.png), [610](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0610.png), [611](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0611.png) | [3520](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3520.png), [3521](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3521.png), [3522](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3522.png) | Palette and map are stable; actor frames and positions advance with the source replay. |
 | 696 | [PCE](../build/stg1a-room2-replay-20261204/pce-edge-updates/frame_0696.png) | [3596](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3596.png) | Later Type 19 frame is visible. |
@@ -1761,8 +1764,42 @@ reached area 4 and then STG2A at frame 4150.
 | 1020 | [PCE](../build/stg1a-room2-replay-20261204/pce-late-updates/frame_1020.png) | [3867](../build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/frame_3867.png) | Near the end of the script; area 4 follows at frame 3930. |
 
 These captures use the static STG1A save and synthetic input, not a native
-gameplay save. Live VCE capture, alternate spawns, early actor palette matching,
-the transition frame and the area-3 control gate remain open. Keep the
+gameplay save. Live VCE capture, actor-aware pixel comparison, alternate
+spawns, the transition frame and the area-3 control gate remain open. Keep the
 source-faithful auto-script until a PCE gameplay capture shows a control
 interval; continue the remaining stages in PCE disc order after these STG1A
 items are resolved.
+
+## STG1A room-2 palette and VDP transition audit — 4 Dec 2026
+
+The experiment that wrote PCE palette 3 into
+`stage1a_room2_script_intro_pal.bin` was reverted. That resource is generated
+from 13 captured colors for the ten intro sprite patches, which are active at
+updates 1–8. Type 19 and Type 20 use PCE source palette 5. The room-2 base
+palette line 3 matches converted palette 5, and
+`build/stg1a-room2-replay-20261204/event-objects/report.json` reports 100%
+exact source-color mapping for both actors (6,535 Type 19 pixels and 490 Type
+20 pixels). The intro palette does not control the actors at updates 384/512.
+
+The zero-mismatch software report covers the maps, HUD and intro patches; it
+does not render the later Type 19/20/22 replay. At update 384 the source image
+used by that report omits the event actors, while the separate
+`pce-room3-vce/frame_0384.png` image includes them. The latter trace has no
+per-frame VCE words, so its folder name is not evidence of a live CRAM capture.
+Raw PCE and Genesis Plus GX RGB pixels also use different output curves; an
+actor comparison must normalize those outputs or compare indexed colors.
+
+The update-608 transition replaces all 1,280 Plane A cells and changes the
+palette. The PAL route still shows one mixed frame at host frame 3519 and a
+stable map/palette at 3520. I tried removing the display toggle, per-row DMA,
+and a padded-map DMA; those attempts did not fix the capture, and the padded
+asset exceeded the `MODULE_ROM` region. An IRQ-locked BIOS map-load variant
+also retained the one-frame transition. All experimental runtime changes were
+reverted; executable source files match baseline commit `92ee226`. The local
+`dist/valis3_mcd.json` edit is user-owned and stays outside checkpoint commits.
+
+Next, inspect the BIOS map/DMA path and VDP destination changes with a small
+diagnostic transfer, then implement a VBlank-safe map/palette swap that keeps
+the 40×32 source map compact and fits the module ROM. Keep the 64-color CRAM
+budget and source update timing. STG1A remains the priority before moving to
+STG2A and later blocks in PCE disc order.
