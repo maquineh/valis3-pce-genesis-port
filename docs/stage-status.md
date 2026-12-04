@@ -2344,6 +2344,28 @@ provide a native PCE gameplay save or a live VCE/CRAM capture. The area-3
 player-control gate, off-route actor states, the single palette transition
 frame, and full area-4 frame coverage remain open.
 
+### PAL display and palette audit — 4 Dec 2026
+
+Genesis Plus GX replayed the existing EU/PAL ISO at 49.701 fps. Six sampled
+STG1A frames report 320×240, with VDP registers `$01=$7C`, `$0C=$81` and
+`$10=$01`. The table counts distinct words across all 64 CRAM entries, including
+zero. A CRAM entry can be present even when the frame uses no pixels from it.
+
+| PAL host frames | Scene | Output | Distinct CRAM words | Nonzero entries |
+|---|---|---|---:|---:|
+| 3333, 3518 | STG1A before the palette swap | 320×240 | 38 | 45 |
+| 3519–3521 | STG1A at and after the swap | 320×240 | 32 | 42 |
+| 3930 | STG1A area 4 | 320×240 | 41 | 52 |
+| 4150 | STG2A after the handoff | 256×224 | 55 | 59 |
+
+The serialized CRAM is byte-identical across frames 3519–3521. At frame 3519
+both plane registers already point to `$C000`, the base they use on both later
+samples. The visible transition mismatch therefore persists in the capture
+despite those states agreeing at the end of the frame. The audit did not
+capture timings within a frame. At 4150 the VDP registers read `$01=$64` and
+`$0C=$00`, confirming the narrower output after the handoff. The report is in
+`build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
+
 ### Session handoff before area-2 VRAM correction — 4 Dec 2026
 
 That earlier handoff recorded commit `c2f823f`; the later audit is commit

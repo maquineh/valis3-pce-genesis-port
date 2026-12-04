@@ -1867,3 +1867,17 @@ Próximas ações:
    as 64 cores/linhas CRAM com um estado do emulador de Mega CD.
 4. Fechar as diferenças remanescentes nas quatro áreas, combate e transição de
    fase antes de voltar às próximas fases do PCE em ordem de setor.
+
+## Auditoria do modo PAL — 4 de dezembro de 2026
+
+No ISO do commit `ee805b9`, seis quadros de STG1A saem em 320×240, com os
+registros VDP `$01=$7C`, `$0C=$81` e `$10=$01`. A CRAM tem 64 entradas e
+apresenta 38 valores distintos antes da troca, 32 na troca e 41 na área 4.
+Os estados no fim dos quadros 3519–3521 têm CRAM idêntica, com os dois planos
+em `$C000`. A diferença visível no primeiro quadro desse intervalo ainda
+precisa de uma análise do momento das escritas durante o quadro.
+
+Na chegada a STG2A, o quadro 4150 sai em 256×224, com `$01=$64` e `$0C=$00`.
+O handoff passa, mas a resolução PAL 320×240 foi confirmada somente em
+STG1A nesta amostra. O relatório do emulador está em
+`build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
