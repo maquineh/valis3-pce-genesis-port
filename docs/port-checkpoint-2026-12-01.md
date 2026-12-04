@@ -1726,19 +1726,29 @@ STG2A antes de fechar os itens de STG1A.
 `tools/run_full_disc.py` registrou escritas de `$F04B/$F050` em `$2208/$2209`.
 No probe `build/stg1a-callback-audit-matched-20261204/`, o vetor passa por
 `$433D`, `$6120`, `$4E67` e termina em `$4D3A` nos passos 17.254.759–
-17.254.762 com MPR2 `$80`. A rota lê áudio da track 6 (LBA 24.427) e setores
-da track 2 perto de LBA 4.770; termina em `$E3C1`, sem ACT0 e sem bloco STG.
+17.254.762 com MPR2 `$80`. Essa tentativa lê áudio da track 6 (LBA 24.427) e
+setores da track 2 perto de LBA 4.770; termina em `$E3C1`, sem ACT0.
 
-No crash ACT0 anterior, o vetor continua `$4D3A` com MPR2 `$82`. Nesse banco,
-`$4D41` contém `JSR $0000`; em `$80`, resolve para código válido. Isso
-confirma a dependência do banco ativo, mas as tentativas instrumentadas
-ainda não reproduziram a troca de MPR que leva ao erro. O shim BIOS e a
-tabela de opcodes continuam inalterados.
+## Rota ACT0 reproduzida — 4 de dezembro de 2026
 
-Próximo passo: continuar após a transição de áudio da track 6, acionar a
-entrada seguinte por uma condição observável e registrar no mesmo trace as
-escritas do vetor, a restauração MPR em `$7D41` e a primeira leitura da track
-20. Só depois procurar o bloco STG1A e capturar o PCE quadro a quadro.
+O caminho antigo foi reproduzido em
+`build/stg1a-callback-audit-reproduction-20261204/` com base de 5.000.000 de
+instruções e quatro pulsos RUN de 240.000 instruções nos passos pós-início
+9M, 11M, 13M e 15M. O trace registra as três leituras de ACT0 na track 20:
+LBA 52.450–52.473, 52.478–52.493 e 52.494–52.513.
+
+O jogo instala `$4D3A` em `$2208/$2209` nos passos 16.306.801–16.306.804 com
+MPR2 `$80`. Em `$7D41` (passo 18.711.722), restaura MPR2 para `$82` sem
+atualizar o vetor. Durante o VBlank, o callback `$E86A` salta por `$4D3A` no
+banco `$82`, onde `$4D41` contém `JSR $0000`; o fluxo inválido chega a `$20D8`
+e para no opcode `$0B`. Ainda não há leitura do bloco STG1A (LBA 3.744–3.783).
+O shim BIOS e a tabela de opcodes permanecem inalterados.
+
+Próximo passo: testar em um runner descartável um callback VBlank alternativo
+ou ignorado após a troca para `$82`, para confirmar se isso deixa o carregador
+ACT0 prosseguir até um bloco STG. Só depois capturar o PCE de gameplay e
+comparar quadro a quadro com a build PAL 320×240; manter STG2A bloqueada até
+fechar STG1A.
 
 ## Rechecagem do boot e dos saves — 4 de dezembro de 2026
 

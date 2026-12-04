@@ -2086,18 +2086,27 @@ valid routine. The run reaches the track-6 audio read at LBA 24,427 and
 track-2 reads around LBA 4,770, then ends at `$E3C1` with MPR2 still `$80`.
 It does not read the ACT0 range at LBA 52,450 or any STG block.
 
-The older ACT0 crash capture ends with vector `$4D3A` while MPR2 is `$82`.
-There, bank `$82` has `20 00 00` at `$4D41` (`JSR $0000`), whereas bank `$80`
-has executable code at the same logical address. Controlled reruns have not
-reproduced the `$80`→`$82` transition yet, so the callback failure is
-localized to a bank mismatch but its trigger remains unresolved. Keep the
-BIOS shim and opcode table unchanged.
+The earlier ACT0 route is now reproducible with its original Run-only pulse
+schedule: base 5,000,000 instructions, then 240,000-instruction pulses at
+post-run steps 9,000,000, 11,000,000, 13,000,000, and 15,000,000. The capture
+is in `build/stg1a-callback-audit-reproduction-20261204/`. It reads ACT0 from
+track 20 at LBA 52,450–52,473 (step 18,713,470), 52,478–52,493 (18,713,871),
+and 52,494–52,513 (19,062,378).
 
-Next, continue the timed route from the track-6 audio transition and log the
-vector writes together with the `$7D41` MPR restore and first track-20 read.
-Use an event-driven input point instead of the unsuccessful fixed pulse
-schedules. Only after reproducing the same ACT0 state should the PCE
-frame/VRAM/CRAM be treated as live stage evidence.
+The vector writer installs `$4D3A` at instructions 16,306,801–16,306,804
+while MPR2 is `$80`. At `$7D41`, instruction 18,711,722, the program restores
+MPR2 from `$80` to `$82`; the vector remains `$4D3A`. The crash capture has
+`20 00 00` at bank `$82` address `$4D41` (`JSR $0000`), while bank `$80` has
+executable code there. During BIOS VBlank, callback `$E86A` jumps through
+`$4D3A`; the resulting bad control flow reaches `$20D8` and stops on `$0B`.
+This reproduces the bank-mismatch failure, but the trace still has
+no read from the STG1A block at LBAs 3,744–3,783. Keep the production BIOS shim
+and opcode table unchanged while isolating the callback in a temporary probe.
+
+Next, use a reversible diagnostic callback in a build-only runner to determine
+whether bypassing the bad mapped callback lets the ACT0 loader reach a stage
+block. Then capture live PCE frame/VRAM/CRAM and compare the same source update
+with the PAL 320×240 Mega CD build. Keep STG2A behind the STG1A completion gate.
 
 ## STG1A boot-path recheck and capture limit — 4 Dec 2026
 
