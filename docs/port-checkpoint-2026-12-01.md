@@ -2132,3 +2132,28 @@ Próximo: cobrir outros spawns/estados do Type 2, obter uma captura de gameplay
 com as 64 cores VCE/CRAM, resolver o quadro misto de paleta e investigar starts
 alternativos da área 3. Fechar STG1A antes de revisar STG2A; seguir depois a
 ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
+
+## Retomada — orçamento de cores PAL — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, sobre `0332712`. Preserve a edição local
+em `dist/valis3_mcd.json` e todos os artefatos em `build/`, `dist/` e `.agents/`.
+
+Nos PNGs PAL diretos da área 4, PAL 2390–2602 em 320×240, contei 28–32 cores
+RGB distintas por quadro. Na abertura de STG2A, PAL 2655–2699 em 256×224, contei
+45–52; o primeiro quadro com personagem, PAL 2654, tem 15. Todos os quadros
+medidos ficam abaixo do orçamento de 64. A auditoria VDP já existente mede 41
+palavras CRAM distintas/52 entradas não zero na área 4 (PAL 3930) e 55/59 em
+STG2A (PAL 4150). Dados em
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-visible-color-counts.json`
+e `build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
+
+O estado PCE STG1A disponível segue estático: 512 palavras VCE, 37 distintas e
+44 não zero; as linhas 5 e 6 estão zeradas. A tentativa de rechecagem do disco
+não leu setores de STG1A. Portanto, a captura alvo verifica o limite de cores
+renderizadas nas janelas medidas, mas falta cotejar os valores com VCE PCE
+durante gameplay e cobrir outras poses/estados.
+
+Próximo: fechar outros spawns/estados Type 2, quadro misto de paleta e entradas
+alternativas da área 3; capturar VCE PCE quando houver gameplay STG1A confiável.
+Ao iniciar a revisão de STG2A após fechar STG1A, mudar sua saída atual H32
+256×224 para H40 320×240 e validar tiles, mapas e orçamento CRAM nessa janela.

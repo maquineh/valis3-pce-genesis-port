@@ -2587,3 +2587,26 @@ faixas e os painéis em geometria nativa estão em
 [`video-geometry-ranges.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/video-geometry-ranges.json),
 [`PAL 2600–2650`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-transition-2600-2650-mixed-geometry.png)
 e [`PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-transition-2635-2699-mixed-geometry.png).
+
+### Área 4 e abertura de STG2A: orçamento de cores PAL — 4 de dezembro de 2026
+
+Contei as cores RGB distintas nos PNGs PAL diretos da rota calibrada. Nos 213
+quadros da área 4 (PAL 2390–2602, 320×240), cada imagem usa 28–32 valores RGB;
+nos 45 quadros com HUD da abertura de STG2A (PAL 2655–2699), 45–52 valores
+RGB por imagem. O primeiro quadro com a personagem em PAL 2654 usa 15 antes
+da exibição do HUD. Todos os quadros amostrados ficam abaixo do limite de 64.
+O relatório inclui a janela, dimensões e intervalos de quadros máximos em
+[`pal-visible-color-counts.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-visible-color-counts.json).
+
+Como verificação do hardware, a auditoria VDP existente registrou 41 palavras
+CRAM distintas (52 entradas não zero) no PAL 3930 da área 4 e 55 palavras
+distintas (59 não zero) no PAL 4150 de STG2A. Esses estados são amostras
+separadas do replay PAL; o relatório pode ser consultado em
+[`vdp-register-audit/report.json`](../build/stg1a-vram-layout-20261204/vdp-register-audit/report.json).
+
+Isso confirma que as imagens amostradas do alvo cabem no orçamento de 64 cores,
+mas não demonstra equivalência com uma paleta VCE PCE ao vivo nem cobre todos
+os atores/estados da STG1A. O único estado PCE STG1A local é estático e tem 37
+palavras VCE distintas; as linhas VCE 5 e 6 estão zeradas. A rechecagem do disco
+completo não leu setores STG1A, então seu dump de 1.024 bytes não representa a
+paleta de gameplay. A comparação VCE→CRAM de gameplay segue aberta.
