@@ -2108,6 +2108,24 @@ whether bypassing the bad mapped callback lets the ACT0 loader reach a stage
 block. Then capture live PCE frame/VRAM/CRAM and compare the same source update
 with the PAL 320×240 Mega CD build. Keep STG2A behind the STG1A completion gate.
 
+### Post-ACT0 callback and input probes — 4 Dec 2026
+
+The build-only RTI redirect at
+`build/stg1a-callback-audit-reproduction-20261204/callback-probe/` avoids the
+`$20D8` illegal-opcode stop and reaches 1,322 VBlank IRQs by 45.24M
+instructions, but reads no STG1A sectors and returns to the `$E3C1` loop.
+Executing the original callback with MPR2 temporarily set to `$80`, then
+restoring `$82` on RTI, runs 780 callbacks without a crash but also reads no
+STG1A sectors (`callback-bank-probe/`).
+
+An event-driven follow-up (`act0-event-probe/`) detects the first ACT0 sector
+at LBA 52,450, then presses Select+Run, I, and II for 240,000 instructions at
+offsets 1.5M, 3.5M, and 5.5M. It still ends in `$E3C1` without reads from
+LBAs 3,744–3,783. Avoiding the callback fault alone is therefore insufficient;
+the next investigation should follow the post-ACT0 CD-DA command and the
+system-card loop until the transition that requests STG1A. No live STG1A
+gameplay palette or frame has been captured yet.
+
 ## STG1A boot-path recheck and capture limit — 4 Dec 2026
 
 I rechecked the supplied Mednafen paths directly. `H:/mednafen-1.32.1-win64/mcs`

@@ -1744,9 +1744,17 @@ banco `$82`, onde `$4D41` contém `JSR $0000`; o fluxo inválido chega a `$20D8`
 e para no opcode `$0B`. Ainda não há leitura do bloco STG1A (LBA 3.744–3.783).
 O shim BIOS e a tabela de opcodes permanecem inalterados.
 
-Próximo passo: testar em um runner descartável um callback VBlank alternativo
-ou ignorado após a troca para `$82`, para confirmar se isso deixa o carregador
-ACT0 prosseguir até um bloco STG. Só depois capturar o PCE de gameplay e
+Os ensaios temporários estão em `callback-probe/` e `callback-bank-probe/` sob
+essa pasta de reprodução. Redirecionar o callback para o `RTI` padrão evita o
+crash, e executar a rotina original com MPR2 temporariamente em `$80` mantém
+780 VBlanks sem falha; nenhum dos dois lê STG1A até 45,24M instruções. O probe
+orientado pelo evento em `act0-event-probe/` detecta LBA 52.450 e aplica
+Select+Run, I e II nos offsets de 1,5M, 3,5M e 5,5M; também termina em `$E3C1`
+sem ler LBAs 3.744–3.783.
+
+Portanto, corrigir só o callback não inicia a fase. Próximo passo: seguir o
+comando CD-DA posterior ao ACT0 e a rotina do System Card em `$E3C1` para
+encontrar a entrada que pede STG1A. Depois capturar o PCE de gameplay e
 comparar quadro a quadro com a build PAL 320×240; manter STG2A bloqueada até
 fechar STG1A.
 
