@@ -2155,3 +2155,40 @@ STG block. Resume that trace, capture the `$2208/$2209` callback and MPR2 at
 the failing VBlank, and continue until the first STG1A sector read. Then save
 the PCE frame/VRAM/CRAM and compare the same source update to the current
 320×240 PAL Mega CD capture. Keep STG2A behind the STG1A completion gate.
+
+### ACT0 timer and natural return recheck — 4 Dec 2026
+
+Correction to the first countdown probe: its value-only hook mistook the
+`DEC $3C00` at `$8527` (write callback PC `$852A`) reaching `$13` for the
+outer-loop initializer. The actual `$13` initializer is `STA $3C00` at
+`$8629` (callback PC `$862C`), followed by `$1E` at `$8631`. The earlier probe
+therefore did not bypass the 19×30-VBlank loop; its `$3C00=$0E` at instruction
+45.24M was the original loop still in progress.
+
+The corrected build-only probe matches timer stores by both callback PC and
+value. It abbreviates those stores at `$8558`, `$862C/$8631`, `$8729`,
+`$8855/$885A`, `$8980/$8985`, and `$8A08/$8A0D`; all are diagnostic timing
+changes, not source-game behavior. The route passes the overlay waits, reads
+track-2 sectors around LBA 4,752, starts CD-DA track 1, then returns to the
+System Card `$E3C1` loop by 55.24M instructions. It never reads STG1A LBAs
+3,744–3,783. Three additional RUN pulses after the shortened card cause more
+track-2 reads and a CD-DA track-3 command, but still no STG1A read; do not use
+that accelerated route as a gameplay trace.
+
+I also extended the callback-bank diagnostic with the original timer values.
+At 75.24M instructions it had left the 19×30 wait and entered code at `$9623`
+after changing MPR5 to `$84`; no STG1A sectors had been requested. By 80.24M
+it was back in the System Card `$E3C1` wait with 2,357 VBlank IRQs and no new
+CD command. A single calibrated RUN pulse at post-run step 78M leaves it in
+`$E3C4` by 85.24M, again with no STG1A reads. These natural-timer traces keep
+the callback's temporary bank `$80` mapping only during VBlank and restore
+`$82` on return; they do not change the production BIOS shim.
+
+Artifacts and complete logs are in `build/stg1a-callback-audit-reproduction-20261204/`:
+`skip-waits-fixed-probe-2/`, `skip-waits-fixed-extended/`,
+`post-act0-input-probe/`, `natural-timer-extended/`,
+`natural-timer-followup/`, and `natural-post-card-run-probe/`. No live STG1A
+gameplay frame or VCE palette has been captured. The next gate is to identify
+the input/state transition from the natural System Card return into the stage
+loader; until then, continue the four-area source-frame comparisons and keep
+STG2A behind STG1A review.
