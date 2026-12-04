@@ -1675,9 +1675,22 @@ knockback também avançaram. Nenhuma versão funcional do deslocamento pós-hit
 foi mantida no código rastreado; os arquivos fonte foram restaurados ao
 checkpoint `f2fbd67`.
 
-Próxima ação: localizar o PC e o estado da pilha no primeiro quadro PAL em que
-uma escrita do knockback interrompe os updates; testar a escrita de um único
-byte isoladamente e construir a rotina em passos pequenos. Depois comparar a
-rota até o hit PCE 317 e validar o movimento, a câmera, o contato e o dash na
-mesma ISO. Só então fechar o caminho pós-hit e retomar os itens restantes de
-STG1A. A alteração local de `dist/valis3_mcd.json` segue fora dos commits.
+Uma comparação A/B adicional usa um snapshot isolado de 34 px. A ISO completa
+com a leitura/chamada por update no loop da sala 3
+(`C1510140DCCB82290CDCAD9166D1AAACA0474D30E8557E549D4EFE061E5167EC`) congela
+no update PCE 142. A variante que mantém a leitura sob `if (remaining)` também
+congela no mesmo update, mesmo com o byte em zero
+(`5A3BA4A42ADEC8CAB948394383977B3BB0ACBCD6D9311AE6BBEEE860C085AEF0`). Remover
+apenas esse par de linhas em uma cópia de build retoma 482 quadros PAL e passa
+contato/dash (`5DDA372BEF149A6E5491510D578A8EE25BD70165064D3CAE02C2A3EB53BEF624`);
+as coordenadas/pose do Type 2 continuam exatas, mas a câmera ainda diverge até
+45 px após o hit. A ISO de câmera `6036B8A3...CDAD` passa o dash com BRAM normal
+e aprimorada. Relatórios e CSVs estão registrados em `docs/stage-status.md` e
+sob `build/`; nenhuma experiência foi aplicada à fonte rastreada.
+
+Próxima ação: obter disassembly dos builds com chamada, guarda e sem leitura;
+o container `megacd-build` não inclui `m68k-elf-objdump`. Separar o efeito da
+leitura do campo do efeito da chamada, corrigir o loop e repetir comparação e
+dash na mesma ISO. Só então fechar o caminho pós-hit e retomar os itens
+restantes de STG1A. A alteração local de `dist/valis3_mcd.json` segue fora dos
+commits.

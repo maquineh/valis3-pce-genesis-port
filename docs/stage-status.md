@@ -1802,6 +1802,37 @@ defeats the normal Type 2 and a 20-HP diagnostic Type 2 loses 3 HP. Reports:
 [normal](../build/stg1a-checkout-pal-20261204/camera-reversal-combat-normal-20261204/combat.json) ·
 [upgraded](../build/stg1a-checkout-pal-20261204/camera-reversal-combat-upgraded-20261204/combat.json).
 
+### Dash and knockback-loop recheck — 4 Dec 2026
+
+The validated camera candidate remains ISO
+[`valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso`](../build/valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso)
+(SHA-256 `6036B8A3B041B7E25491A9A9A5726A29F502473C14768AD6E590D807A823CDAD`).
+Its normal and upgraded BRAM dash checks pass; the exact-ISO reports are in
+[`normal`](../build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-normal/combat.json)
+and
+[`upgraded`](../build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-upgraded/combat.json).
+The fresh frame run on this ISO covers 482 PAL frames (2597–3078), PCE updates
+141–716: Type 2 world X/Y and pose match in 482/482 samples. Camera matches in
+12 samples, with a maximum 45 px gap after the hit; Valis screen position differs
+by at most 31 px. See the [report](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-current-iso-6036-20261204-r1/report.json)
+and [frame CSV](../build/stg1a-checkout-pal-20261204/frame-by-frame-pal-current-iso-6036-20261204-r1/comparison.csv).
+
+An isolated 34 px knockback build with the per-update read/call in the room-3
+loop freezes at PCE update 142 (ISO SHA-256
+`C1510140DCCB82290CDCAD9166D1AAACA0474D30E8557E549D4EFE061E5167EC`); the dash
+assertion then fails because the encounter stops advancing before contact. A
+guarded call also freezes at the same update while the recoil byte is zero
+(ISO SHA-256 `5A3BA4A42ADEC8CAB948394383977B3BB0ACBCD6D9311AE6BBEEE860C085AEF0`).
+Removing just that guard/call pair in a separate copy restores all 482 frame
+samples (ISO SHA-256
+`5DDA372BEF149A6E5491510D578A8EE25BD70165064D3CAE02C2A3EB53BEF624`); its
+contact and dash check passes, with the 2 HP Type 2 defeated at frame 2752 and
+the 20 HP diagnostic target losing 3 HP. Its [frame report](../build/stg1a-knockback-nocall-derived-pal-20261204/frame-by-frame/report.json)
+and [combat report](../build/stg1a-knockback-nocall-derived-pal-20261204/dash-normal/combat.json)
+are under `build/`. These are isolated experiments; the tracked source remains
+at the non-knockback checkpoint. The remaining task is to isolate the room-3
+loop read/call in disassembly before adding the PCE displacement.
+
 ## STG1A room-2 actor replay — 4 Dec 2026
 
 The source SAT trace now drives Types 19, 20 and 22 in the scripted area 3.
