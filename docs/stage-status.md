@@ -1824,16 +1824,33 @@ frame 3519 records tick 608/map 6; frame 3520 records tick 610/map 6. The
 frame-3519 capture aligns with PCE source update 608. Comparing the 256×224
 PCE overlap after masking the top HUD and source SAT rectangles, and fitting
 the PCE-to-GPGX color curve per source color, gives 39,298 matching of 39,936
-background pixels (98.402%). The remaining 638 pixels need review. This is a
-curve-normalized RGB comparison, not an indexed CRAM read; Genesis Plus GX's
-libretro interface does not expose VDP VRAM here. The PCE source background
-was separately checked at the full 320×240 H40 width using VRAM snapshots at
-all 23 room-2 map updates. Source BAT columns 32–39 use only PCE tile `$720`,
-whose pixel data is empty. The extra 64 pixels are therefore black in the
-source and in the port; no additional scenery should be invented. Snapshots
-are in `build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`. Captures
-are in
-`build/stg1a-room2-doublebuffer-route/`; matching PCE edge frames and SAT
+background pixels (98.402%). This comparison is reproducible with
+[`compare_stg1a_runtime_capture.py`](../tools/compare_stg1a_runtime_capture.py);
+it maps each PCE RGB color to the most common same-coordinate Mega Drive RGB,
+masks the top 45 rows and source SAT rectangles, and does not read indexed
+CRAM or runtime VDP memory.
+
+An independent render of packaged map 6, tiles, and palette matches the PCE
+background pixel-for-pixel at source updates 608–611: all 39,936 eligible
+pixels match after the same HUD/SAT mask. This checks the extracted map and
+tile conversion; the [frame comparison](../build/stg1a-room2-replay-20261204/pce-vs-software-map-update608.png)
+shows the source, software render, and empty difference mask. Runtime captures
+remain a separate check: source update 610
+versus host frame 3520 (tick 610/map 6) gives 38,848/39,936 matches (97.276%);
+source update 611 versus host frame 3521 (tick 611/map 6) gives 39,315/39,936
+(98.445%). The 638-pixel result at the map/palette transition and the changing
+runtime scores still need attribution to sprite coverage, palette state, or
+frame timing before treating them as a background-art defect. Comparison
+images and JSON reports are under
+`build/stg1a-room2-replay-20261204/comparisons/`.
+
+The PCE source background was separately checked at the full 320×240 H40
+width using VRAM snapshots at all 23 room-2 map updates. Source BAT columns
+32–39 use only PCE tile `$720`, whose pixel data is empty. The extra 64 pixels
+are therefore black in the source and in the port; no additional scenery
+should be invented. Snapshots are in
+`build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`. Captures are
+in `build/stg1a-room2-doublebuffer-route/`; matching PCE edge frames and SAT
 trace are in `build/stg1a-room2-replay-20261204/`.
 
 `tools/render_pce_state.py` now supports `--palette-source valis-cdram` and
@@ -1842,7 +1859,7 @@ useful room art and HUD when its Valis palette is read from CDRAM, but its SAT
 is empty. Saves under `H:\mednafen-1.32.1-win64\mcs` are later phases, not a
 live STG1A gameplay state.
 
-Next: localize the 638 normalized background mismatches and continue the
-STG1A control-gate, alternate-spawn, and live PCE palette checks. Keep the
-source-faithful script until gameplay evidence shows a control interval.
-Finish STG1A before proceeding to later PCE disc phases.
+Next: identify the runtime-only differences using actor and palette state,
+then close the STG1A control-gate, alternate-spawn, and live PCE palette checks.
+Keep the source-faithful script until gameplay evidence shows a control
+interval. Finish STG1A before proceeding to later PCE disc phases.

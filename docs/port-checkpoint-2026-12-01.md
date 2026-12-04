@@ -1551,11 +1551,25 @@ mostra a STG2A após o encerramento da área 4. Para a transição do script, o
 quadro PAL 3518 está no update PCE 607/mapa 5 e o quadro 3519 no update 608/
 mapa 6. A comparação PCE→Genesis Plus GX foi normalizada por cor para lidar
 com as curvas de saída e mascarou HUD/SAT: 39.298 de 39.936 pixels de fundo
-coincidem (98,402%). O restante não está fechado; o core não fornece VRAM pela
-API libretro. Para a extensão H40, snapshots da VRAM PCE nos 23 updates de mapa
-mostram que as colunas 32–39 usam somente o tile `$720`, sem pixels acesos. A
-faixa adicional de 64 pixels é preta na origem e no port, então não deve
-receber arte inventada. Os snapshots estão em
+coincidem (98,402%). A ferramenta reproduzível é
+`tools/compare_stg1a_runtime_capture.py`; ela usa o RGB Mega Drive mais comum
+na mesma coordenada para cada cor RGB PCE, mascara as 45 linhas superiores e
+os retângulos SAT da origem, e não lê CRAM/VRAM indexados do core.
+
+O mapa 6, os tiles e a paleta empacotados foram renderizados separadamente e
+coincidem pixel a pixel com o fundo PCE nos updates 608–611: 39.936/39.936
+pixels elegíveis após a mesma máscara HUD/SAT. Isso valida a conversão dos
+assets do mapa. Na captura real, PCE 610 contra o frame PAL 3520 (tick 610/mapa
+6) dá 38.848/39.936 (97,276%); PCE 611 contra o frame 3521 (tick 611/mapa 6)
+dá 39.315/39.936 (98,445%). Os 638 pixels da troca no frame 3519 e a variação
+entre capturas ainda precisam ser atribuídos a sprites, estado da paleta ou
+timing antes de classificar como erro da arte de fundo. Relatórios e imagens
+estão em `build/stg1a-room2-replay-20261204/comparisons/`.
+
+Para a extensão H40, snapshots da VRAM PCE nos 23 updates de mapa mostram que
+as colunas 32–39 usam somente o tile `$720`, sem pixels acesos. A faixa
+adicional de 64 pixels é preta na origem e no port, então não deve receber
+arte inventada. Os snapshots estão em
 `build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`.
 
 O estado Mednafen passado pelo usuário está em
@@ -1564,8 +1578,9 @@ gameplay STG1A. O save estático de STG1A oferece mapa/HUD com paleta extraída
 do CDRAM, mas sem sprites ativos. `tools/render_pce_state.py` aceita
 `--palette-source valis-cdram` e overrides de scroll para esse diagnóstico.
 
-Próximo trabalho: investigar os 638 pixels de fundo restantes e fechar a
-evidência de controle, spawns e paleta ao vivo do STG1A. Só então avançar pelas
-fases restantes na ordem do disco PCE. Preserve
+Próximo trabalho: identificar as diferenças apenas da captura emulada usando
+estado dos atores e da paleta; depois fechar controle, spawns alternativos e
+paleta PCE ao vivo do STG1A. Só então avançar pelas fases restantes na ordem
+do disco PCE. Preserve
 `dist/valis3_mcd.json`, que tem uma edição local do usuário, e não inclua
 artefatos não rastreados de `build/` no próximo commit.
