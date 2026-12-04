@@ -2397,20 +2397,28 @@ transferência CRAM/VCE idêntica.
 | 277 | 2620 | 43.766 / 44.128 | 99,18% |
 | 289 | 2630 | 43.319 / 43.744 | 99,03% |
 
-Também comparei o Type 2 pelas coordenadas internas do slot PCE 9 e da estrutura
-`stage1a_type2` na RAM 68000. Nos updates 253 e 289, os quadros PAL 2600 e 2630
-mantêm a pose PCE 75, Y de tela 192, HP 2 e contato ativo. O X Mega CD fica 2 px
-à direita do PCE nos dois pares (388→390 e 352→354); essa diferença pequena
-continua aberta para ajuste. A posição e a pose estão pareadas em
-[`actor-alignment.json`](../build/stg1a-vram-layout-20261204/area4-scrollfix-run/actor-alignment.json).
-O replay PCE que registra slots e inputs está em
+Também comparei o Type 2 usando o slot PCE 9 e a estrutura `stage1a_type2` na
+RAM 68000. Calibrei a entrada do Mega CD em dois quadros PAL antes do evento
+aparente do harness para igualar o momento em que o jogo consome o botão no
+VBlank. Com RIGHT do PCE nos updates 109–252 e a cadência PAL 6:5, foram
+comparados 34 quadros ativos: a pose coincide em 34/34; a coordenada de mundo
+do inimigo coincide em 27/34 e difere no máximo 1 px (média absoluta 0,21 px).
+Nos 33 pontos com câmera disponível, a coordenada de tela do inimigo fica 1–3
+px à direita (média 1,24 px). A posição de tela do jogador coincide em 37/37;
+sua coordenada de mundo no alvo fica 1–4 px atrás (média absoluta 1,45 px),
+indicando que o restante do erro visual do inimigo acompanha a câmera, não a
+simulação/pose do ator. Os pares dos updates PCE 253 e 289 mantêm Y de tela 192,
+HP 2 e contato ativo. CSV e resumo estão em
+[`actor_alignment.csv`](../build/stg1a-vram-layout-20261204/area4-pce-pal-input-calibrated/actor_alignment.csv)
+e [`actor_alignment.json`](../build/stg1a-vram-layout-20261204/area4-pce-pal-input-calibrated/actor_alignment.json).
+O replay PCE de slots e inputs está em
 [`pce-room3-pal-aligned-actors.json`](../build/stg1a-vram-layout-20261204/pce-room3-pal-aligned-actors.json).
 
 Esses quadros vêm do save estático e de entrada sintética, não de uma gravação
-Mednafen de gameplay. A comparação confirma o fundo e duas amostras do Type 2,
-mas a área 4 ainda precisa de cobertura completa, conferência do alinhamento
-horizontal dos atores e validação da paleta/64 entradas CRAM. No ISO com HScroll
-corrigido, o teste de rota nova e com upgrades passou pela saída da área 4,
+Mednafen de gameplay. A comparação confirma o fundo e o comportamento do Type 2
+na rota medida; ainda faltam cobertura de outros spawns/estados, scroll vertical
+e validação da paleta/64 entradas CRAM. No ISO com HScroll corrigido, o teste de
+rota nova e com upgrades passou pela saída da área 4,
 handoff para STG2A e Continue frio. O relatório está em
 [`handoff.json`](../build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json).
 Isso valida a transição funcional, não uma comparação visual quadro a quadro

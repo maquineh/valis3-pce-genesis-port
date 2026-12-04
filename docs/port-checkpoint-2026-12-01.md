@@ -1925,9 +1925,44 @@ Uma primeira chamada usou por engano um `carried-save` incompatível com o
 fixture de upgrades e parou na validação de entrada; a repetição com
 `camera-fix-combat-upgraded-20261204/standing-save/scd_E.brm` passou.
 
-Ainda não fechar STG1A. Próximo trabalho: conferir e reduzir o deslocamento de
-2 px do Type 2 ao longo do encontro, comparar mais quadros/estados da área 4,
-confirmar scroll vertical e cores, e comparar visualmente a saída de fase. O
-teste funcional de saída/handoff está aprovado no ISO atual. Depois fechar o
-gate de controle da área 3 e o quadro misto da transição. Só então continuar
-as fases seguintes na ordem do PCE.
+Ainda não fechar STG1A. Próximo trabalho: conferir a câmera e ampliar os
+quadros/estados da área 4, confirmar scroll vertical e cores, e comparar
+visualmente a saída de fase. O teste funcional de saída/handoff está aprovado
+no ISO atual. Depois fechar o gate de controle da área 3 e o quadro misto da
+transição. Só então continuar as fases seguintes na ordem do PCE.
+
+## Retomada — calibração de atores da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, retomado do commit `f4d5edd`. Preserve a
+edição local em `dist/valis3_mcd.json` e os artefatos não rastreados em `build/`,
+`dist/` e `.agents/`.
+
+Calibrei o evento de RIGHT do Mega CD em dois quadros PAL antes da borda do
+harness, pois a leitura de input do runtime ocorre depois do callback de VBlank.
+Isso alinha o nascimento do Type 2 em `stage1a_type2` com o slot 9 do PCE. No
+replay sintético de C `room 3` (neutro até update 108, RIGHT de 109 a 252), a
+cadência PAL é 6:5 e o update PCE 1 corresponde ao quadro PAL 2390. Entre 34
+quadros ativos, a pose coincide em 34/34; X de mundo coincide em 27/34, com
+diferença Mega CD−PCE entre −1 e 0 px e média absoluta de 0,206 px. A posição
+de tela do inimigo fica 1–3 px à direita em 33 amostras (média 1,242 px),
+enquanto o X de tela do jogador coincide em 37/37. O X de mundo do jogador fica
+1–4 px atrás, média absoluta 1,455 px. Isso aponta o resíduo visual do inimigo
+na câmera, não em um erro de pose ou avanço significativo do ator.
+
+Dados detalhados: `build/stg1a-vram-layout-20261204/area4-pce-pal-input-calibrated/actor_alignment.csv`
+e `actor_alignment.json`; capturas em `.../capture/`. A diferença anterior de
++2 px em dois quadros foi causada pela borda de input não calibrada e está
+superada por esta série de 34 quadros. A comparação segue baseada no snapshot
+estático com input sintético; o teste de saída/handoff para STG2A continua
+aprovado no ISO PAL citado acima.
+
+O usuário indicou saves de gameplay em `H:\mednafen-1.32.1-win64\mcs` (também
+tentamos `mcs+`, inexistente). A inspeção inicial encontrou os slots `.mc0`–`.mc5`
+e `.mc9`; ainda é necessário identificar por conteúdo se algum deles contém
+gameplay útil de STG1A antes de substituir os replays sintéticos.
+
+Próximo: classificar os saves Mednafen informados e localizar gameplay ativo de
+STG1A; usar esse estado para comparar quadro a quadro PCE↔PAL, câmera vertical,
+CRAM e eventos de saída. Em seguida fechar o gate de controle da área 3 e o
+quadro misto da paleta. Só após STG1A completo, retomar as próximas fases na
+ordem do disco PCE.
