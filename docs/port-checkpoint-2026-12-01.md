@@ -2741,7 +2741,7 @@ das transferências de sprites e do limite dos bancos em VRAM.
 
 ## Retomada — captura r3 e posições dos sprites — 5 de dezembro de 2026
 
-O alvo da captura r3 é EU/PAL, com BIOS europeia, 49,701 fps e 320×240. As capturas antigas a 59,923 fps vieram do perfil híbrido US-security + modo VDP PAL, usado para boot local quando faltava uma BIOS EU configurada. Esse perfil não valida o alvo de 50 Hz e não deveria ter sido usado como referência final de posição; chamar isso simplesmente de `US-security/PAL` também causou a confusão com PAL-M. A taxa e a resolução não bastam para confirmar a codificação analógica PAL-M. O build atual usa 64 cores simultâneas e modo H40/V30.
+O alvo foi alterado pelo usuário para US/NTSC a 60 Hz. O ISO r3 abaixo continua sendo uma captura EU/PAL de 49,701 fps e serve como referência visual anterior, não como validação da cadência final. A versão NTSC deve usar H40/V28, 320×224 ativos, e um update PCE por VBlank; V30/240 linhas fica fora do perfil NTSC. O código de segurança US já é o padrão do build. O build atual usa 64 cores simultâneas.
 
 A ISO r3, `build/stg1a-room1-walk-eu-pal-r3.iso`, mede 3.344.384 bytes e tem SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura EU/PAL está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros entre PAL 2378 e 3450, área 3 completa a partir do PAL 2573, update 1027 a partir do PAL 3429 e entrada da área 4 no PAL 3450.
 

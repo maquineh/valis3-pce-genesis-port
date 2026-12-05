@@ -90,6 +90,11 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET 8
 #define STAGE1A_PCE_JUMP_HOLD_MAX 19
 #define STAGE1A_SAVE_MARK 0x8000
+#if defined(VALIS3_PAL)
+#define STAGE1A_ACTIVE_HEIGHT 240
+#else
+#define STAGE1A_ACTIVE_HEIGHT 224
+#endif
 
 static u16 stage1a_stream_base_column;
 static u16 stage1a_room2_script_tick;
@@ -137,7 +142,7 @@ static void stage1a_draw_type2(u16 camera, u8 *next_slot)
   s16 top = (stage1a_type2.y_q4 >> 4) + frame->origin_y -
             STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET;
   if (left >= 320 || left + frame->width <= 0 ||
-      top >= 240 || top + frame->height <= 0)
+      top >= STAGE1A_ACTIVE_HEIGHT || top + frame->height <= 0)
     return;
 
   for (u8 i = 0; i < frame->layer_count; ++i) {
@@ -186,13 +191,23 @@ static Stage1AEventObject stage1a_events[STAGE1A_EVENT_OBJECT_COUNT] = {
   {2, 20, 31, 52, 0, 0, 0, 0, 168, 280, 0, 0, 0, 0, 0}
 };
 
-static vdp_reg const pal_320_registers[] = {
+#if defined(VALIS3_PAL)
+static vdp_reg const stage1a_display_registers[] = {
   VDP_REG_MODE2 | VDP_MD_DISPLAY_MODE | VDP_PAL_VIDEO |
     VDP_DMA_ENABLE | VDP_VBLANK_ENABLE,
   VDP_REG_MODE4 | VDP_MASK_WIDTH_40CELL | VDP_MASK_INTERLACE_NONE,
   VDP_REG_PL_SIZE | VDP_PL_W64 | VDP_PL_H32,
   0
 };
+#else
+static vdp_reg const stage1a_display_registers[] = {
+  VDP_REG_MODE2 | VDP_MD_DISPLAY_MODE |
+    VDP_DMA_ENABLE | VDP_VBLANK_ENABLE,
+  VDP_REG_MODE4 | VDP_MASK_WIDTH_40CELL | VDP_MASK_INTERLACE_NONE,
+  VDP_REG_PL_SIZE | VDP_PL_W64 | VDP_PL_H32,
+  0
+};
+#endif
 
 static const Stage1AEventSequence *stage1a_event_sequence(u8 object_type,
                                                           u8 animation_id)
@@ -452,7 +467,7 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     s16 x = anchor_x + origin_x + chunk_screen_x;
     s16 y = anchor_y + frame_origin_y + chunk_y;
     if (x >= 320 || x + chunk_width <= 0 ||
-        y >= 240 || y + chunk_height <= 0)
+        y >= STAGE1A_ACTIVE_HEIGHT || y + chunk_height <= 0)
       continue;
 
     u8 slot = *next_slot;
@@ -1167,7 +1182,7 @@ void main(void)
   u16 room3_exit_ticks = 0;
 
   bios_load_vdp_regs_default();
-  bios_load_vdp_regs(pal_320_registers);
+  bios_load_vdp_regs(stage1a_display_registers);
   bios_vdp_disp_disable();
   stage1a_upload_base_tiles();
   /* Static room BATs begin at PCE row 7; area 4's stream is viewport-relative. */

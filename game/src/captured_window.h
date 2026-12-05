@@ -12,8 +12,8 @@
 extern u8 next_module;
 extern u8 res_window_player[];
 
-/* Captured maps are streamed onto a 64-cell plane; STG1A uses one PAL 40x30
- * viewport while the older preview scenes still use two H32 32x24 windows. */
+/* Captured maps are streamed onto a 64-cell plane. The older preview scenes
+ * still use H32 32x24 windows; STG1A has its own H40/V28 NTSC registers. */
 static void captured_window(u8 scene, u8 screens, u8 map_cols, u8 map_rows,
                             u16 tile_count,
                             u8 *tiles, u8 *palette, u8 *maps,

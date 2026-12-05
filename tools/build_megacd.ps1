@@ -12,7 +12,7 @@ if (($Region -eq 'EU') -ne ($Video -eq 'PAL')) {
     throw 'Use EU/PAL together for the PAL build, or US/NTSC or JP/NTSC.'
 }
 if ($OutputName -notmatch '^[A-Za-z0-9_-]+\.iso$') {
-    throw 'OutputName must be a simple ISO filename, for example valis3-pal.iso.'
+    throw 'OutputName must be a simple ISO filename, for example valis3-ntsc.iso.'
 }
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Stage = Join-Path ([System.IO.Path]::GetTempPath()) ('valis3-build-' + [guid]::NewGuid().ToString('N'))

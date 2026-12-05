@@ -2,28 +2,25 @@
 
 ## Display profile
 
-The requested target is **320×240 at 50 Hz (PAL)**: 40 cells across and 30
-cells high, with each cell remaining an 8×8 pixel tile. Sega's software manual
-describes the 30-cell, 240-line mode as the European 50 Hz mode. At 60 Hz NTSC,
-the H40 display is 320×224. A 240-line build therefore needs PAL video timing;
-it cannot be treated as a region-neutral setting.
+The confirmed target is **US/NTSC at 60 Hz**. For stable Mega Drive output,
+`STG1A` uses H40/V28: 320×224 active pixels, or 40×28 cells. Sega's hardware
+manual documents the V30 240-line mode as valid only when PAL is selected; keep
+V30 out of the NTSC build. Earlier EU/PAL captures remain useful for asset and
+sprite comparisons, but they do not validate NTSC timing.
 
-The default build remains `REGION=US`, `VIDEO=NTSC`. The build script now also
-supports `-Region EU -Video PAL`; that profile sets VDP PAL timing and compiles
-`STG1A` in H40/V30. The title and other scene modules still select H32. A local
-EU BIOS is available at
+The target build is `REGION=US`, `VIDEO=NTSC`. `STG1A` selects H40 without the
+PAL V30 bit and advances one source update per VBlank. Other scene modules and
+the title still use H32. Earlier EU/PAL captures used a local EU BIOS at
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
-`E66FA1DC5820D254611FDCDBA0662372`). A current-source Genesis Plus GX run
-reports 49.701 fps. The serialized VDP registers at frame 2748 were
-`R1=$7C` and `R12=$81`, confirming 320×240 active output. Rows 224–239 are
-black inside the active display in both the earlier and current captures.
-The check establishes the display mode; matching the scene composition is a
-separate visual check. The earlier diagnostic combined US security code with
-PAL VDP mode and ran at 59.923 Hz; it does not validate the EU/PAL 50 Hz target.
+`E66FA1DC5820D254611FDCDBA0662372`) and ran at 49.701 fps. Those captures
+establish the EU/PAL mode only; they do not validate the standard NTSC target.
+The earlier diagnostic combined US security code with PAL VDP mode and ran at
+59.923 Hz. The check establishes display mode; matching scene composition is a
+separate visual check.
 [Genesis Plus GX VDP timing](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/system.c)
 
 The source PCE viewport is 256×224 (32×28 cells). Preserve the source pixels
-at 1:1 scale. The STG1A PAL profile displays a 40×30 viewport and stores a
+at 1:1 scale. The STG1A H40 profile displays a 40×28 viewport and stores a
 40×32 playfield plane so its nine-pixel VSRAM offset has source rows available
 above and below the visible crop. A second plane holds the 40×4-cell fixed HUD
 with a 16-pixel vertical offset. Its combined art uses 221 tile/palette
@@ -82,10 +79,9 @@ does not add another display processor or relax the Mega Drive VDP's
 resolution, VRAM, sprite, or color limits. Stage data can be staged in CD/Word
 RAM, then transferred to the VDP by the Mega Drive side.
 
-PAL runs at 50 Hz while the Japanese PCE source runs at 60 Hz. Movement,
-animation holds, enemy timers, and invulnerability windows must be derived
-from source behavior and converted deliberately; changing the refresh rate
-must not silently slow the game by one sixth.
+US/NTSC runs at approximately 60 Hz, matching the Japanese PCE source cadence.
+Movement, animation holds, enemy timers, and invulnerability windows should
+advance one source update per VBlank unless source evidence shows otherwise.
 
 ## Source reference
 
@@ -93,3 +89,5 @@ The Sega Genesis Software Manual identifies the CPU as the 68000, lists the
 32×28 and 40×28 display modes, notes 64 colors from 512 and the 30-cell
 240-line European mode, and describes the VDP's CRAM and DMA:
 [Sega Genesis Software Manual (PDF)](https://segaretro.org/images/9/95/GenesisSoftwareManual.pdf).
+Sega's 32X Hardware Manual says V30's 240-line mode is valid only when PAL is
+selected: [Sega 32X Hardware Manual (PDF)](https://consolemods.org/wiki/images/e/e9/32X_Hardware_Manual_1994_Sega_text.pdf).

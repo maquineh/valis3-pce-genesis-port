@@ -1,10 +1,16 @@
-### Retomada atual — EU/PAL e auditoria de sprites — 5 de dezembro de 2026
+### Retomada atual — NTSC 60 Hz e auditoria de sprites — 5 de dezembro de 2026
 
-Minha resposta anterior dizendo que não era PAL-M foi categórica demais. As capturas antigas chamadas `US-security/PAL` vieram de um perfil diagnóstico híbrido: código de segurança US com o modo PAL de 240 linhas, mas execução a 59,923 fps. Usei esse perfil para conseguir iniciar uma build local quando ainda faltava uma BIOS EU configurada; foi um erro deixar essa captura servir de referência para o alvo de 50 Hz. O perfil da captura atual é `EU/PAL`, com BIOS europeia e 49,701 fps em 320×240 H40/V30. A taxa e a resolução, sozinhas, não demonstram a codificação analógica de cor PAL-M.
+O usuário confirmou NTSC padrão, região US, a 60 Hz como alvo final. Para STG1A, o perfil nativo é H40/V28: 320×224 ativos, um update PCE por VBlank. A captura r3 abaixo é EU/PAL a 49,701 fps e continua útil para comparar arte e posições, mas não valida a cadência nem o modo vertical do alvo NTSC. O modo V30 de 240 linhas fica reservado ao perfil PAL.
 
-Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A; nenhum está em STG1A e o usuário confirmou que são os únicos. Para STG1A, a comparação disponível continua sendo o trace PCE quadro a quadro contra a captura atual do Mega CD, derivada de save estático.
+Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A; nenhum está em STG1A e o usuário confirmou que são os únicos. Para STG1A, a comparação disponível continua sendo o trace PCE quadro a quadro contra a captura Mega CD derivada de save estático.
 
-ISO: `build/stg1a-room1-walk-eu-pal-r3.iso`, 3.344.384 bytes, SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura completa está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros, PAL 2378–3450; o primeiro quadro completo da área 3 é o 2573, o update PCE 1027 aparece primeiro no PAL 3429 e o PAL 3450 já está na área 4.
+Slots extraídos do diretório informado: `mc0`/`mc1` = STG2A, `mc2` = STG2C,
+`mc3`/`mc9` = STG4A, `mc4`/`mc5` = STG3A. O campo de fase em CDRAM `$A000`
+confirmou esses rótulos nos sete estados gzip `MDFNSVST`.
+
+Build US/NTSC compilado: `build/valis3-stg1a-us-ntsc-20261205.iso`, 3.346.432 bytes, SHA-256 `1d84137bc79a32fd9f8b827c26fec6548ff5d5669b419dc91df504e045c7b5e1`. Ainda falta captura em runtime NTSC; não encontrei BIOS US/CD nas pastas do projeto, Mednafen ou RetroArch pesquisadas.
+
+Captura de referência anterior: `build/stg1a-room1-walk-eu-pal-r3.iso`, 3.344.384 bytes, SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. Está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros, PAL 2378–3450; o primeiro quadro completo da área 3 é o 2573, o update PCE 1027 aparece primeiro no PAL 3429 e o PAL 3450 já está na área 4.
 
 A comparação usa o trace PCE japonês `build/stg1a-room2-replay-20261204/pce-script-vram-trace.json`, derivado de um save estático, não de gameplay nativo. O pareamento usa a SAT da iteração PAL anterior e respeita os avanços de um ou dois updates PCE.
 
@@ -151,18 +157,18 @@ approximated surface can return the player to a scene spawn.
 
 ## Mega Drive target profile
 
-The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
-viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
-title still use H32. The latest EU/PAL ISO for the current STG1A entry comparison is
+The confirmed output is **320×224 at 60 Hz (US/NTSC)**, using a 40×28-cell
+viewport for `STG1A`. The target build enables H40/V28; other scenes and the
+title still use H32. The previous EU/PAL ISO for the STG1A entry comparison is
 `build/stg1a-room1-walk-eu-pal-r2.iso` (3,344,384 bytes, SHA-256
 `0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68`), compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
 diagnostic build with US security code and PAL VDP mode, which reports 59.923 Hz.
-This hybrid profile does not validate the requested EU/PAL 50 Hz target. The
-local EU BIOS is
+That diagnostic profile is historical; it does not validate the current
+US/NTSC target. The local EU BIOS used for the earlier PAL capture is
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
 `E66FA1DC5820D254611FDCDBA0662372`). In the current-source Genesis Plus GX run,
-VDP registers confirm H40/V30: `R1=$7C` enables PAL's 240-line mode and
+VDP registers in the PAL capture confirm H40/V30: `R1=$7C` enables PAL's 240-line mode and
 `R12=$81` enables 40-cell/320-pixel width. The screenshot is 320×240 at
 49.701 fps. Rows 224–239 render black in the tested area-4 scene; the capture
 is not clipped to 224 lines. The PAL target's four 16-color CRAM lines carry
@@ -171,7 +177,8 @@ limits and conversion rules](hardware-limits.md).
 
 The port preserves the PCE's 8×8 pixel art at 1:1 scale. `STG1A` uses a
 40×32-cell area crop beginning at PCE BAT row 7, matching the runtime BYR=$38
-scroll. H40/V30 displays 40×30 cells. Plane B receives the extracted 40×4
+scroll. The NTSC target displays 40×28 cells in H40/V28; the previous EU/PAL
+comparison used V30. Plane B receives the extracted 40×4
 BAT region labeled HUD. Its visible state follows the room script: PCE captures
 show no HUD during the first 30 neutral updates of room IDs 0, 1 and 3, and
 the room-2 script brings it into view at source update 384 before hiding it
@@ -194,9 +201,8 @@ the runtime room-2 actor replay is a separate pack. The main 68000 handles input
 physics, map streaming and VDP updates; the Sega CD's second 68000 and Word
 RAM can stage CD assets, but do not expand the video limits.
 
-The PAL target refreshes at 50 Hz while the Japanese PCE source uses 60 Hz.
-Player motion in areas 1–2 and the observed event animation/motion use a 6:5
-accumulator to keep 60 source updates per second. Enemy AI, attacks,
+The NTSC target refreshes at 60 Hz, matching the Japanese PCE source cadence.
+STG1A advances one source update per VBlank. Enemy AI, attacks,
 invulnerability timing and the remaining areas still need source decoding.
 
 Captured SAT entries include multi-cell sprites from gameplay, HUD and enemies.
@@ -282,7 +288,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; current EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; camera candidate now scrolls VDP and matches through direction reversal, but post-hit camera diverges up to 45 px; live VCE transfer, off-route actors and area-3 source limits remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; earlier EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; retest timing and 320×224 H40/V28 on US/NTSC; live VCE transfer, off-route actors and area-3 source limits remain |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -304,7 +310,7 @@ PCE campaign progression.
 
 | order | PCE block | sector | areas/rooms | current status |
 |---:|---|---:|---:|---|
-| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; current-source EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; camera candidate applies VDP scroll but post-hit path still differs; live VCE transfer, off-route actors and area-3 source limits remain open |
+| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; earlier EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; retest the US/NTSC 320×224 H40/V28 build; camera post-hit path, live VCE transfer, off-route actors and area-3 source limits remain open |
 | 2 | STG2A | 344 | 3 | two room prototypes |
 | 3 | STG2B | 384 | 2 | forest prototype |
 | 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
