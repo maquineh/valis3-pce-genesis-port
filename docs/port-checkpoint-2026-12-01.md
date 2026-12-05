@@ -2988,3 +2988,40 @@ Artefatos locais em `build/stg2b-transition-audit-20261205`:
 `transicao-relatorio.json`, `US-NTSC-transicao-quadro-a-quadro.csv` e
 `EU-PAL-transicao-quadro-a-quadro.csv`. A imagem
 `floresta-antes-depois-pce.png` mostra a correção do recorte da floresta.
+
+## Retomada — animação de dano da STG1A em NTSC — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; base desta retomada `485f82b`. O alvo
+permanece US/NTSC 60 Hz, H40/V28, 320×224, dentro das 64 cores simultâneas do
+Mega Drive.
+
+- O trace parte do save estático STG1A e usa entradas sintéticas RIGHT 1–141,
+  LEFT 142–180 e neutras depois disso. O loop PCE `$42D8` foi executado com
+  VBlank sintético e as três chamadas PSG ignoradas. Isso não é uma captura de
+  gameplay nativa do Mednafen. A tentativa sem os skips de PSG parou em `$5548`;
+  use `call_source_frame_with_sound_skips` para reproduzir este trace.
+- Primeiro contato: update PCE 317, HP 24→22 e temporizador 90. A animação
+  muda nos updates 318–363 (46 updates); a pose normal retorna em 364. A
+  invulnerabilidade continua até o segundo contato no update 407, quando HP
+  cai para 20 e o temporizador reinicia em 90.
+- O packer agora reúne PCE II (23 quadros), RUN+DOWN (32) e dano (46): 25
+  padrões de sprite, 101 quadros, 199 entradas SAT e 256 tiles nos IDs
+  997–1252. O bloco Type 2 permanece em 1280–1443. A paleta PCE 5 mapeia sem
+  erro para a CRAM 3 do Mega Drive.
+- `stage1a_state.c` seleciona a pose de dano pelo temporizador. A compilação
+  US/NTSC gerou `build/valis3-stg1a-hurt-ntsc-r1.iso` (SHA-256
+  `F79F20A485E52E1FC008A6CC10983D1ECDEAD332FB71F31FF37D24E95519BD5D`). O
+  Genesis Plus GX reportou 59,923 Hz. A captura reproduziu o primeiro contato
+  em RAM 2843 e o segundo em RAM 2933; RUN+DOWN continuou causando 3 de dano e
+  derrotando Type 2 no quadro 2848.
+- Evidências locais em
+  `build/stg1a-area4-full-20261205/ntsc-audit/`: `pce-post-damage-state-r5.json`,
+  `pce-post-damage-source-r5/`, `action-hurt-r1/` e
+  `combat-hurt-clean-us-bios-r3/`.
+
+O alinhamento visual da animação ainda não está certificado pixel a pixel;
+alguns offsets precisam de revisão. VCE/CRAM em gameplay e atores fora da rota
+observada também continuam sem evidência. Próxima ação: comparar cada máscara
+de dano PCE com os PNGs NTSC, ajustar origem/espelhamento se necessário e
+repetir a captura antes de fechar a STG1A. Não iniciar STG2A final nem as fases
+posteriores até esse checkpoint ser resolvido.

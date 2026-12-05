@@ -1387,10 +1387,18 @@ void main(void)
       if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);
       stage_items_tick(room, x, y, &player_hp, items_active, !flip, weapon_edge);
       u8 sprite_end = 0;
+      u8 hurt_age = STG1A_PLAYER_HURT_TICKS -
+                    stage1a_type2.player_hit_timer;
+      u8 hurt_animation = room == 3 && hurt_age &&
+                          hurt_age <= STAGE1A_ACTION_HURT_FRAME_COUNT;
       if (room == 1) {
         u8 room_pose = room1_air_pose ? room1_air_pose : stage1a_room1_walk_ticks[room1_walk_tick];
         stage1a_draw_player_pieces(STAGE1A_ROOM1_WALK_TILE_BASE, x, y,
                                   room_pose, flip, &sprite_end);
+      } else if (hurt_animation) {
+        stage1a_draw_action_sprites(
+          STAGE1A_ACTION_HURT_FRAME_FIRST + hurt_age - 1,
+          x, y, camera, flip, &sprite_end);
       } else if (room == 3 && run_down_window) {
         u8 frame = STAGE1A_ACTION_RUNDOWN_FRAME_FIRST +
           STAGE1A_ACTION_RUNDOWN_FRAME_COUNT - run_down_window;
@@ -1413,7 +1421,7 @@ void main(void)
         sprite_end = 4;
       }
       if (room == 3) {
-        if (stage1a_type2.player_hit_timer & 4)
+        if (!hurt_animation && (stage1a_type2.player_hit_timer & 4))
           for (u8 i = 0; i < sprite_end; ++i) bios_sprlist[i].pos_y = 0;
         stage1a_draw_wave(camera, &sprite_end);
         stage1a_draw_room3_static_sprite(camera, &sprite_end);

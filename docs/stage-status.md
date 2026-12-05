@@ -24,7 +24,7 @@ A comparação usa o trace PCE japonês `build/stg1a-room2-replay-20261204/pce-s
 
 As caixas de Type 19 não indicam deslocamento sistemático. As amostras de pixels de Type 19/20 têm melhor correspondência no offset (0,0). Não alterei coordenadas nesta auditoria. O CSV quadro a quadro e o resumo JSON estão na pasta da captura r3.
 
-O handoff STG1A → STG2A foi recapturado em NTSC com a BIOS v1.00: tela preta no quadro 3903, troca de módulo no 3922 e primeira imagem de STG2A no 3982. O contato parado, dash, PCE II rápido/carregado, PCE II virado para o lado oposto, controle sem ataque e magia passaram em NTSC; testes diagnósticos confirmaram 3 de dano no dash e PCE II carregado e 2 no PCE II rápido. A comparação PAL do candidato de knockback mediu HScroll e posição de tela de Valis a até 3 px da referência PCE nos 482 quadros, incluindo os três contatos. Ainda falta a captura pareada pós-dano no alvo US/NTSC. Permanecem abertas VCE ao vivo e atores fora da rota observada. Não há save Mednafen de gameplay STG1A entre os arquivos fornecidos. Depois de fechar essas lacunas, seguir a ordem original das fases PCE.
+O handoff STG1A → STG2A foi recapturado em NTSC com a BIOS v1.00: tela preta no quadro 3903, troca de módulo no 3922 e primeira imagem de STG2A no 3982. O contato parado, dash, PCE II rápido/carregado, PCE II virado para o lado oposto, controle sem ataque e magia passaram em NTSC; testes diagnósticos confirmaram 3 de dano no dash e PCE II carregado e 2 no PCE II rápido. A captura pós-dano NTSC agora cobre o primeiro contato, a animação de 46 updates, o restante dos 90 ticks e o segundo contato no update PCE 407. A animação foi integrada e recompilada; o ajuste fino da comparação de pixels/offsets das novas poses segue aberto. Permanecem abertas VCE ao vivo e atores fora da rota observada. Não há save Mednafen de gameplay STG1A entre os arquivos fornecidos. Fechar essas lacunas antes da revisão final da STG1A e seguir depois a ordem original das fases PCE.
 
 The target is the PC Engine CD game running on Sega CD. Keep three things
 separate when reading this status:
@@ -198,7 +198,8 @@ restores the room palette at source update 9, then loads the later script
 palette at update 608. The base room/HUD/player atlas occupies tile IDs
 0–836. Area 2 adds 960 event tiles at IDs 837–1796 (528 Type 17 and 432 Type
 16); area 3's auto-script uses 112 map tiles at 837–948 and 160 sprite tiles
-at 949–1108. Area 4 loads 140 action tiles at 1055–1194. These area-specific
+at 949–1108. Area 4 loads 256 action and damage-animation tiles at 997–1252,
+before the Type 2 pack at 1280–1443. These area-specific
 allocations reuse VRAM; the highest index currently documented is 1,796 of
 the VDP's 2,048 patterns.
 The earlier 398-tile area-3 event extraction is an offline analysis asset;
@@ -3105,3 +3106,35 @@ core Beetle PCE Fast local rejeitou sua restauração. O Mednafen 1.32.1 abriu o
 CUE; a automação da janela falhou ao ativar o emulador, então não carreguei o
 slot nem capturei gameplay. VCE/CRAM em gameplay e atores fora da rota seguem
 sem evidência viva.
+
+### STG1A — animação de dano em US/NTSC — 5 de dezembro de 2026
+
+O trace sintético iniciado no save estático confirma a sequência da área 4:
+o primeiro contato ocorre no update PCE 317; as poses de dano usam os updates
+318–363 (46 updates); a pose normal retorna no 364, enquanto a invulnerabilidade
+continua; um segundo contato ocorre no 407 e reduz HP de 22 para 20. O trace
+continua sendo uma reconstrução com entradas sintéticas, não uma gravação de
+gameplay do Mednafen.
+
+`tools/pack_stg1a_action.py` agora empacota as três sequências da área 4:
+23 quadros de PCE II, 32 de RUN+DOWN e 46 de dano. O pacote ocupa 256 tiles
+Genesis IDs 997–1252, tem 25 padrões de sprite, 101 quadros e 199 entradas SAT.
+O início foi movido para 997 para ficar antes do Type 2 em 1280; o pacote
+respeita a CRAM de 64 cores e a paleta PCE 5 mapeia sem erro para a linha 3.
+
+A build US/NTSC compilou para
+`build/valis3-stg1a-hurt-ntsc-r1.iso` (3.354.624 bytes, SHA-256
+`F79F20A485E52E1FC008A6CC10983D1ECDEAD332FB71F31FF37D24E95519BD5D`). No
+Genesis Plus GX a 59,923 Hz, a captura cobriu os updates correspondentes aos
+quadros de imagem 2844–2934. O primeiro contato preserva HP 24→22 e inicia 90
+ticks; o segundo ocorre na RAM do Mega CD no quadro 2933, reduz HP para 20 e
+reinicia 90 ticks. A regressão do dash segue derrotando o Type 2 no quadro 2848
+e causando 3 de dano. Capturas, traces PCE e comparação ficam em
+`build/stg1a-area4-full-20261205/ntsc-audit/combat-hurt-clean-us-bios-r3`,
+`pce-post-damage-source-r5` e `action-hurt-r1`.
+
+A comparação visual das novas poses ainda precisa de ajuste fino: as máscaras
+e caixas de tela das amostras estão próximas, mas não foi certificado o acordo
+pixel a pixel de todos os frames. Não fechar a STG1A nem iniciar a fase seguinte
+até resolver esse alinhamento, a captura PCE ao vivo da VCE/CRAM e os atores
+fora da rota medida.

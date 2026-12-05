@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract and remap the STG1A PCE-II action frames from a PCE trace.
+"""Extract and remap STG1A action and damage frames from PCE traces.
 
 The trace comes from the supplied static save with synthetic input. It is a
 source-frame reconstruction, not proof of hit detection or enemy response.
@@ -28,7 +28,8 @@ DEFAULT_STATE = ROOT / "states" / (
     "Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1")
 DEFAULT_TRACE = ROOT / "build/stg1a-review-20261203/action-frame-audit/pce-trace.json"
 GFX = ROOT / "game/res/gfx"
-ACTION_BASE = 1055
+ACTION_BASE = 997
+TYPE2_TILE_BASE = 1280
 ACTION_PALETTES = (5, 6)
 SOURCE_PALETTES = (5, 6, 8)
 STATIC_PATTERN = 962
@@ -93,11 +94,12 @@ def build_action(state, segments):
             player_y = (update["player_y_12_4_raw"] -
                         update["camera_y_12_4_raw"]) / 16
             frame_items = []
+            allowed_palettes = segment.get("palettes", SOURCE_PALETTES)
             for source in update["source_sat"]:
                 pattern = source["pattern"]
                 attr = source["attributes"]
                 palette_id = attr & 0x0F
-                if palette_id not in SOURCE_PALETTES:
+                if palette_id not in allowed_palettes:
                     continue
                 width, height, _ = sprite_size(attr)
                 key = (pattern, palette_id, width, height,
@@ -256,8 +258,11 @@ def c_header(sprites, frames, tile_count):
                     if frame["sequence"] == "pce_ii"]
     rundown_indices = [index for index, frame in enumerate(frames)
                        if frame["sequence"] == "run_down"]
+    hurt_indices = [index for index, frame in enumerate(frames)
+                    if frame["sequence"] == "hurt"]
     pce2_first = pce2_indices[0] if pce2_indices else 0
     rundown_first = rundown_indices[0] if rundown_indices else len(frames)
+    hurt_first = hurt_indices[0] if hurt_indices else len(frames)
     if len(flat) > 255 or len(frames) > 255:
         raise ValueError("generated C action tables exceed their 8-bit indices")
 
@@ -275,6 +280,8 @@ def c_header(sprites, frames, tile_count):
         f"#define STAGE1A_ACTION_PCE2_FRAME_COUNT {len(pce2_indices)}",
         f"#define STAGE1A_ACTION_RUNDOWN_FRAME_FIRST {rundown_first}",
         f"#define STAGE1A_ACTION_RUNDOWN_FRAME_COUNT {len(rundown_indices)}",
+        f"#define STAGE1A_ACTION_HURT_FRAME_FIRST {hurt_first}",
+        f"#define STAGE1A_ACTION_HURT_FRAME_COUNT {len(hurt_indices)}",
         f"#define STAGE1A_AREA4_STATIC_SPRITE_ID {area3_static}",
         "#define STAGE1A_AREA4_STATIC_SPRITE_X 240",
         "#define STAGE1A_AREA4_STATIC_SPRITE_Y 152",
@@ -386,6 +393,12 @@ def main():
     parser.add_argument("--dash-last-update", type=int, default=76)
     parser.add_argument("--dash-render-dir", type=Path,
                         help="PCE render folder for --dash-trace")
+    parser.add_argument("--hurt-trace", type=Path,
+                        help="optional source trace containing Valis's damage animation")
+    parser.add_argument("--hurt-first-update", type=int, default=318)
+    parser.add_argument("--hurt-last-update", type=int, default=363)
+    parser.add_argument("--hurt-render-dir", type=Path,
+                        help="PCE render folder for --hurt-trace")
     parser.add_argument("--output", type=Path,
                         default=ROOT / "build/stg1a-review-20261203/action-frame-audit/md")
     parser.add_argument("--emit-game-assets", action="store_true")
@@ -409,6 +422,19 @@ def main():
         })
     elif args.dash_render_dir:
         parser.error("--dash-render-dir requires --dash-trace")
+    if args.hurt_trace:
+        if not args.hurt_render_dir:
+            parser.error("--hurt-render-dir is required with --hurt-trace")
+        segments.append({
+            "name": "hurt",
+            "trace": args.hurt_trace,
+            "first_update": args.hurt_first_update,
+            "last_update": args.hurt_last_update,
+            "render_dir": args.hurt_render_dir,
+            "palettes": (5,),
+        })
+    elif args.hurt_render_dir:
+        parser.error("--hurt-render-dir requires --hurt-trace")
     frame_total = 0
     for segment in segments:
         if (segment["first_update"] < 1 or
@@ -425,9 +451,9 @@ def main():
     (packed, sprites, frames, mappings, palette_lines,
      palette_reports, palette) = build_action(state, segments)
     tile_count = len(packed) // 32
-    if ACTION_BASE + tile_count > 2048:
+    if ACTION_BASE + tile_count > TYPE2_TILE_BASE:
         parser.error(
-            f"action tiles exceed the Mega Drive pattern table: {ACTION_BASE}+{tile_count} > 2048")
+            f"action tiles overlap Type 2: {ACTION_BASE}+{tile_count} > {TYPE2_TILE_BASE}")
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "stage1a_action_sprites.bin").write_bytes(packed)
 
@@ -475,6 +501,7 @@ def main():
             "trace": str(segment["trace"]),
             "source_update_range": [segment["first_update"],
                                     segment["last_update"]],
+            "palettes": list(segment.get("palettes", SOURCE_PALETTES)),
         } for segment in segments],
         "target_palette_lines": palette_lines,
         "palette_mapping": palette_reports,
