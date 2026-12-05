@@ -2952,3 +2952,39 @@ câmera pós-dano, atores fora da rota observada e a captura VCE/CRAM nativa.
 Seguir a ordem de fases do disco PCE quando essas evidências estiverem
 resolvidas ou quando ficar documentado que não há save STG1A de gameplay entre
 os arquivos fornecidos.
+
+## Retomada — floresta e transição nativa para STG2B — 5 de dezembro de 2026
+
+A primeira janela de STG2B começava no BAT 0 e exibia seis linhas vazias
+entre o HUD e a floresta (Y=40–87 no Mega CD). O empacotamento agora inicia
+essa janela no BAT 7 e completa sua parte inferior com as linhas que já
+estavam na segunda janela. A alteração troca as referências do mapa e usa a
+mesma coleção de tiles e paleta. As 48 linhas aparecem no primeiro quadro
+da floresta e nos 20 seguintes em EU/PAL e US/NTSC. O Continue a frio
+restaurou a posição (32, 128) e o inventário nos dois perfis.
+
+No Mednafen 1.32.1, o replay de comandos reproduziu a vitória começando de
+um estado salvo durante a luta, quando o chefe tinha 45 HP. A gravação do
+disco japonês segue continuamente pela derrota, a saída da cachoeira e a
+entrada na floresta. O estado final confirma o bloco STG2B.
+
+| Marco | PCE | Mega CD EU/PAL | Mega CD US/NTSC |
+| --- | ---: | ---: | ---: |
+| Primeira explosão da derrota | 1718 | | |
+| Início do escurecimento da cachoeira no PCE | 2083 | | |
+| Primeiro quadro preto da passagem | 2133 | 3361 | 3381 |
+| Primeiro quadro com cenário de STG2B | 2295 | 3418 | 3448 |
+| Primeiro quadro de STG2B com a personagem | 2296 | 3418 | 3448 |
+| Duração da tela preta | 2,708 s | 1,147 s | 1,118 s |
+
+O vídeo nativo tem 2.601 quadros. Cada CSV pareia 599 quadros da gravação,
+de 1718 a 2316, com o perfil do Mega CD mais próximo pelo tempo de vídeo
+relativo ao primeiro quadro com cenário e personagem. No PCE, a explosão e
+o escurecimento precedem o carregamento. No Mega CD, o fim do trecho
+jogável da cachoeira é seguido diretamente pela tela preta.
+
+Artefatos locais em `build/stg2b-transition-audit-20261205`:
+`transicao-pce-nativa/capture.mov`, `transicao-comparada.png`,
+`transicao-relatorio.json`, `US-NTSC-transicao-quadro-a-quadro.csv` e
+`EU-PAL-transicao-quadro-a-quadro.csv`. A imagem
+`floresta-antes-depois-pce.png` mostra a correção do recorte da floresta.
