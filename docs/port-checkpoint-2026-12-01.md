@@ -2269,3 +2269,20 @@ VCE de gameplay e cobrir os demais spawns/eventos da sala 2, controles da área
 3 e área 4 completa. Depois de STG1A, seguir a ordem PCE STG2A, STG2B, STG2C,
 STG3A, STG3B, STG4A, STG4B, STG4C e STG5A. Cada fase deve ser revista em H40
 320×240 e até 64 cores simultâneas.
+
+## Retomada — marcador direto da paleta da sala 2 — 4 de dezembro de 2026
+
+O ISO de diagnóstico `stg1a-room2-palette-marker.iso` foi reproduzido pelo CUE
+correspondente, e o `STAGE1A.MMD` extraído contém a escrita direta de teste no
+índice 63 após o caminho do mapa 6. Removi a instrumentação temporária do
+`stage1a_state.c`. No PAL 3522, a RAM mostra mapa 6, tick 613, cache BIOS[63]
+`0x01B6` e flag de cópia VBlank já limpa. Um controle existente da STG2C confirma
+que o mesmo endereço aceita escritas diretas (`0x0AAA`), mas este marcador não
+separa se a condição do switch foi executada ou se outro caminho sobrescreveu o
+valor depois. A paleta dos atores segue pendente; o fundo de três linhas mantém
+a comparação de 100% nos PCE 608–611 / PAL 3519–3522.
+
+Próximo: gerar nova captura diagnóstica com mapa de símbolos do mesmo build e
+examinar RAM em torno do update 608; comparar CRAM e pixels dos atores com
+evidência de gameplay do Mednafen. Continuam abertos os demais spawns/eventos da
+sala 2, controles da área 3, cobertura integral da área 4 e VCE PCE ao vivo.

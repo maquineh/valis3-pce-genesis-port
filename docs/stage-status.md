@@ -2699,3 +2699,22 @@ synthetic inputs; live VCE capture, area-3 controls, and full area-4 coverage
 are still open. STG1A is not complete. After it is, follow the PCE phase order
 STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C, STG5A, checking H40
 320×240 and the 64-color limit in each phase.
+
+## STG1A room-2 palette marker follow-up — 4 Dec 2026
+
+A temporary PAL diagnostic ISO used the correct `stg1a-room2-palette-marker.cue`,
+and its extracted `STAGE1A.MMD` contains the direct write probe after the map-6
+palette-switch call. The source probe has been removed again. At PAL frame 3522,
+the RAM snapshot reads map index 6 and script tick 613; palette-cache entry 63
+still reads `0x01B6`, and the VBlank palette-copy flag is clear after the frame.
+The address is valid: an existing STG2C capture shows its direct write to the
+same cache entry as `0x0AAA`. The marker result therefore does not isolate
+whether the switch branch ran or a later write replaced it; the actor palette
+remains unresolved. Keep the three-line background result, but do not count the
+actor line as validated.
+
+Next: capture a diagnostic build with its matching symbol map and inspect RAM
+around the exact update-608 switch, then compare actor pixels and CRAM against
+gameplay evidence from Mednafen. Preserve the current 100% background match for
+PCE updates 608–611 / PAL frames 3519–3522. Other room-2 spawns/events, area-3
+controls, full area-4 coverage, and a live STG1A VCE reference remain open.
