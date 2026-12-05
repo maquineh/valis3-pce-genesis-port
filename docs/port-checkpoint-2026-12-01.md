@@ -2865,3 +2865,18 @@ frio restaurou `(32, 128)` com o inventário salvo nos dois perfis.
 
 Capturas locais em `build/stg2a-scroll-transition-20261205`, com
 `EU-PAL-scroll.csv`, `US-NTSC-scroll.csv` e os CUEs em `EU-PAL` e `US-NTSC`.
+
+A gravação independente no Mednafen 1.32.1 reproduziu os saves do usuário
+da cachoeira a partir do disco japonês. O replay chega ao chefe. As
+tentativas de combate terminam no bloco STG2A, sem gravar a passagem original
+para STG2B. O slot de referência `.mc2` da raiz carrega o bloco STG2B e
+permitiu registrar uma sequência de controle da floresta.
+
+No port, os quadros PAL 3361–3417 ficam pretos. O 3418 é o primeiro
+quadro visível de STG2B. Em NTSC, o preto cobre 3381–3447 e a imagem
+entra no 3448. O CSV `port-transition-frames.csv` descreve a janela PAL.
+Após a entrada, `stg2b-controle-frame-pairs.csv` pareia 21 quadros PAL com
+a captura da floresta carregada separadamente no Mednafen, em função do
+tempo desde o início de cada sequência. A imagem do port tem uma faixa
+escura acima da floresta que a referência do save não tem. Esse controle
+não mede a duração da transição no PCE.
