@@ -1,4 +1,20 @@
-# Stage migration status
+### Retomada atual — EU/PAL e auditoria de sprites — 5 de dezembro de 2026
+
+O alvo desta captura é EU/PAL: o ISO foi compilado com região EU e vídeo PAL, a BIOS é europeia e a saída do emulador registra 49,701 fps em 320×240, no modo H40/V30. Não é PAL-M. O log US-security/PAL de 59,923 fps é um diagnóstico antigo e não serve como referência de posição.
+
+ISO: `build/stg1a-room1-walk-eu-pal-r3.iso`, 3.344.384 bytes, SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura completa está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros, PAL 2378–3450; o primeiro quadro completo da área 3 é o 2573, o update PCE 1027 aparece primeiro no PAL 3429 e o PAL 3450 já está na área 4.
+
+A comparação usa o trace PCE japonês `build/stg1a-room2-replay-20261204/pce-script-vram-trace.json`, derivado de um save estático, não de gameplay nativo. O pareamento usa a SAT da iteração PAL anterior e respeita os avanços de um ou dois updates PCE.
+
+| Ator | Resultado em 854 pares | Observação |
+|---|---:|---|
+| Type 22 | 854 posições iguais; 794 com a peça visível | Base atual 1112 |
+| Type 19 | 785 envelopes iguais; 1 ausência na troca do update 608 | 62 diferenças restantes são dimensões de caixas: linhas transparentes do SAT PCE e caixas MD 32×32 em torno de partes PCE 16×16 |
+| Type 20 | 413/413 poses visíveis alinhadas; 441 ausentes nos dois lados | Nenhuma ausência extra no MD |
+
+As caixas de Type 19 não indicam deslocamento sistemático. As amostras de pixels de Type 19/20 têm melhor correspondência no offset (0,0). Não alterei coordenadas nesta auditoria. O CSV quadro a quadro e o resumo JSON estão na pasta da captura r3.
+
+O trecho termina na entrada da área 4; isto ainda não conclui STG1A. Próximo: usar os saves de gameplay Mednafen fornecidos para comparar movimento e comportamento interativo com o PCE, concluir a área 4 e seguir a ordem original das fases PCE.
 
 The target is the PC Engine CD game running on Sega CD. Keep three things
 separate when reading this status:
@@ -135,10 +151,9 @@ approximated surface can return the player to a scene spawn.
 
 The requested output is **320×240 at 50 Hz (PAL)**, using a 40×30-cell
 viewport. The EU/PAL build enables H40/V30 for `STG1A`; other scenes and the
-title still use H32. The latest EU/PAL ISO is
-`build/stg1a-room2-preload-final-pal.iso` (3,368,960 bytes, SHA-256
-`6E1F57619A2FC39DA58939C802C675FC2823BE07B43BF45464FC5B39DBC7913A`),
-compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
+title still use H32. The latest EU/PAL ISO for the current STG1A entry comparison is
+`build/stg1a-room1-walk-eu-pal-r2.iso` (3,344,384 bytes, SHA-256
+`0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68`), compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
 US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5

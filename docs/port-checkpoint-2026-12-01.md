@@ -2685,3 +2685,64 @@ ISO `build/stg1a-area3-sprite-sync-eu-pal.iso`, SHA-256
 Evidência local em `build/stg1a-area3-sprite-sync-20261205`, com
 `actor-audit/type19-type20-frames.csv`, `type22-frames.csv`,
 `visual-regression.json`, `event-actions` e `handoff`.
+
+## Retomada — verificação EU/PAL e sprites da área 3 — 4 de dezembro de 2026
+
+A recaptura longa usa EU/PAL a 49,701 Hz, 320×240, com o ISO atual 0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68. O roteiro PCE é o trace completo de build/stg1a-room2-replay-20261204/pce-script-vram-trace.json, derivado do save estático japonês; o trace antigo de 2026-12-03 perde entradas SAT depois do update 9 e não deve ser usado para comparar os atores tardios.
+
+O replay PAL cobriu 1.073 quadros, alcançou o update 1027 no PAL 3427 e já mostra a quarta área no PAL 3450. As posições x=152 foram iguais nas amostras PCE 2/PAL 2573, PCE 3/PAL 2574, PCE 5/PAL 2576, PCE 7/PAL 2577, PCE 8/PAL 2578 e PCE 99/PAL 2653. O Type 22 teve 853/854 pares iguais, com 794 quadros visíveis; o único desencontro é um quadro repetido da SAT anterior durante avanço de dois updates no PAL 3422.
+
+A pose PCE do update 1 em y=8 não aparece antes da entrada PAL. A troca exibe a imagem da área anterior no PAL 2571, preto no PAL 2572 e o primeiro quadro completo da área 3 no PAL 2573. Manter como diferença de entrada/timing para revisar; não deslocar coordenadas com base nisso. Nenhuma correção de código foi feita.
+
+Artefatos: build/stg1a-area3-entry-eu-pal-r2-full-20261204/sprite-position-compare.json e current-type22.csv. Próximo passo: comparar as peças Type 19/20 e o restante dos quadros, conferir a sequência visual da saída para a área 4, depois concluir a área 4 e a passagem a STG2A.
+
+## Retomada — comparação quadro a quadro dos Types 19 e 20 — 4 de dezembro de 2026
+
+A correção da transição entrou em `dc90597` e foi enviada para
+`origin/checkpoint/2026-12-01-frames`. A auditoria abaixo usa a ISO corrigida
+`0fefa7ee3deab7024b5f3d8b558e1e1cd66599f684e17d22feff30b03eb0fd33`.
+Comparei a SAT dos PAL 2574–3427 com a SAT do PCE pelo contador da iteração
+PAL anterior. Foram 854 pares na janela de 320×240 do Mega CD. A posição
+esperada veio dos descritores e da SAT do trace `pce-script-vram-trace.json`.
+
+| Ator | Posição, tamanho e presença na SAT | Padrões na VRAM ao fim do quadro |
+| --- | ---: | ---: |
+| Type 19 | 854/854 | 544/854 |
+| Type 20 | 806/854 | 608/854 |
+
+O Type 19 manteve a posição em todos os pares. Em 302 pares do primeiro
+banco, a VRAM capturada já continha a pose seguinte enquanto a SAT mantinha
+a geometria da pose anterior. Em 14 de 15 PNGs amostrados, os pixels que
+distinguem as poses mostram a pose seguinte. O caso restante mostra a pose
+anterior durante a varredura, apesar do snapshot já conter a nova. Há ainda
+oito divergências de hash no banco tardio. Em seis delas o hash confere com
+a pose carregada mais recentemente.
+
+O Type 20 teve dois sprites ausentes da SAT em 48 quadros, do update PCE
+610 ao 704. Em todos, a pose em RAM estava desatualizada e o Type 19 mudava
+de pose no mesmo update. O retorno antecipado de
+`stage1a_update_room2_late_actor_tiles` deixa o Type 20 sem carregar a nova
+pose nesse update. Na primeira fase há ainda 198 pares com a geometria
+certa e a VRAM do fim do quadro já na pose seguinte do Type 20. Essa contagem
+é de snapshots, com verificação de pixels feita para a amostra do Type 19.
+
+No sprite complementar do update 8, a peça em (152, 10) tem a posição
+esperada. Seu hash confere com os primeiros 13 tiles originais e três do
+Type 22. O banco complementar chega ao tile 1111 e o Type 22 começa no 1109.
+
+Relatórios locais em `build/stg1a-area3-sprite-timing-20261204/actor-audit`:
+`type19-type20-frames.csv`, `actor-report.json` e `type19-early-raster.json`.
+A captura complementar com IDs de pose em RAM está em `actor-audit-ram`.
+Os três achados ficaram registrados para a próxima revisão do agendamento
+das transferências de sprites e do limite dos bancos em VRAM.
+
+
+## Retomada — captura r3 e posições dos sprites — 5 de dezembro de 2026
+
+Confirmei a região do alvo: EU/PAL com BIOS europeia, 49,701 fps e 320×240. Não usei PAL-M; o diagnóstico US-security/PAL de 59,923 fps era uma captura separada e não vale para medir o posicionamento. O build atual usa 64 cores simultâneas e modo H40/V30.
+
+A ISO r3, `build/stg1a-room1-walk-eu-pal-r3.iso`, mede 3.344.384 bytes e tem SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura EU/PAL está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros entre PAL 2378 e 3450, área 3 completa a partir do PAL 2573, update 1027 a partir do PAL 3429 e entrada da área 4 no PAL 3450.
+
+A comparação quadro a quadro usa o trace PCE japonês do save estático e o SAT da iteração PAL anterior. O Type 22 conferiu posição em 854/854 pares, com a peça visível em 794; a base atual é 1112. O Type 19 conferiu o envelope em 785/854 pares. Uma ausência ocorre no update 608 durante a troca de mapa/paleta. As outras 62 diferenças são só as caixas: 35 têm 8 px de linhas transparentes na caixa SAT do PCE e 27 usam a caixa MD 32×32 para partes PCE 16×16. As amostras visuais favorecem offset (0,0), sem deslocamento consistente. O Type 20 alinhou todas as 413 poses visíveis; nos outros 441 pares estava fora da janela nos dois sistemas.
+
+O relatório CSV detalha cada par em `build/stg1a-area3-entry-eu-pal-r3-full-20261205/sprite-position-compare.csv`; o resumo está em `sprite-position-compare.json`, junto com `current-type22.csv`. Essa execução não mudou o código do renderer. Ela confirma a posição no trecho roteirizado da área 3, mas não conclui STG1A nem substitui uma gravação de gameplay PCE. Próxima etapa: abrir os saves Mednafen fornecidos, comparar a seção interativa e fechar a área 4 seguindo a ordem original das fases PCE.
