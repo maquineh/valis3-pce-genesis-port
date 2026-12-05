@@ -253,6 +253,9 @@ void main()
         break;
 
       case CMD_REPEAT_CDDA:
+        /* Load the PCM effects while the scene starts its music. The first
+         * synchronous PLAY_SFX during gameplay must only trigger playback. */
+        prepare_city_sfx();
         prepare_city_voice();
         cd_track_number = param1;
         asm volatile("" ::: "memory");

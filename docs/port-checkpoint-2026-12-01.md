@@ -2841,3 +2841,67 @@ Para retomar a auditoria, use uma gravação nativa do PCE que termine em
 STG2B e marque as transições das três salas antes de comparar os limites
 de cada módulo. O replay `pce-path-842` chega às plataformas depois do
 escorpião e tem estados intermediários em `s0900.bin` e `s1200.bin`.
+
+## Retomada — scroll durante a coleta em STG2A — 5 de dezembro de 2026
+
+A coleta de energia em X=160 disparava o primeiro efeito sonoro depois de
+um Continue a frio. Nesse ponto, o sub-CPU ainda precisava preencher os
+bancos PCM. O 68000 principal ficava esperando `CMD_PLAY_SFX` enquanto a
+tabela de scroll ainda tinha o valor da imagem anterior. O sub-CPU agora
+prepara esses bancos uma vez, junto com o primeiro `CMD_REPEAT_CDDA`, e
+conserva a preparação sob demanda para os demais caminhos de áudio.
+
+No mesmo replay EU/PAL, o scroll horizontal da camada A passou de −38 e
+−38 para −40 e −42 nos quadros 2433 e 2434. O jogador avança de X=160 para
+162 nesses quadros. O scroll conferiu com a câmera em todos os 741 quadros
+visíveis de `STAGE2` em EU/PAL e em todos os 746 em US/NTSC. O HUD ficou
+fixo nos dois perfis.
+
+A primeira entrada em STG2A foi adiada pela preparação inicial em dois
+quadros PAL e três NTSC. As entradas pelo percurso contínuo em `STAGE2A2`
+e `STAGE2B` mantiveram os quadros da revisão anterior. A tela mostrou
+mapa, HUD, sprites e paleta completos na entrada em STG2B, e o Continue a
+frio restaurou `(32, 128)` com o inventário salvo nos dois perfis.
+
+Capturas locais em `build/stg2a-scroll-transition-20261205`, com
+`EU-PAL-scroll.csv`, `US-NTSC-scroll.csv` e os CUEs em `EU-PAL` e `US-NTSC`.
+
+## Retomada — STG1A US/NTSC confirmada com BIOS v1.00 — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base antes deste registro `1d73473`.
+O alvo continua US/NTSC 60 Hz, H40/V28, 320×224. A recaptura foi repetida com
+a BIOS US v1.00 indicada pelo usuário, SHA-256
+`779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`.
+
+Na rota de 4.071 quadros a 59,923 Hz, os 237 updates da área 4 continuam 1:1
+com o trace PCE derivado do save estático: posição do jogador em 237/237,
+13.308.237/13.308.237 pixels iguais no recorte PCE compartilhado, Type 2 em
+97/97 poses SAT e 25.562/25.562 pixels iguais após remapeamento. O módulo troca
+para STG2A no quadro NTSC 3922; a imagem começa no 3982. Relatórios em
+`build/stg1a-area4-full-20261205/ntsc-audit/release-natural-clean-us-bios`.
+
+As ações NTSC da área 4 passaram: contato 24→22 HP e 90 ticks de
+invulnerabilidade; RUN+DOWN derrota o Type 2 no quadro 2848 sem ferir Valis;
+diagnóstico com 20 HP mede 3 de dano no dash, 3 no PCE II carregado e 2 no PCE
+II rápido. PCE II virado para longe não acerta, o controle sem ataque mantém o
+inimigo em 2 HP e toma só contato, RUN+DOWN não cria onda e UP+C gasta 4 MP sem
+criar onda normal. A/C também não altera os scripts dos atores nas áreas 2 e 3
+em NTSC; o Type 18 aparece no update-fonte 216 e 38 imagens da área 2 e nove
+imagens da área 3 coincidem entre os controles. A trilha validou também a
+saída da fase e o Continue em NTSC: checkpoint e inventário são preservados,
+inclusive uma posição STG2A deslocada para X=86 após reboot. Artefatos estão
+em `build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3` e
+`handoff-clean-us-bios-r2`.
+
+O trace visual PCE continua sendo um replay sintético iniciado de estado
+estático; não equivale a gravação nativa de gameplay. STG1A segue aberto para
+produzir referência PCE ao vivo de VCE/CRAM e caracterizar atores fora das
+rotas medidas. Não iniciar revisão final de STG2A antes de resolver essas
+lacunas ou registrar que a fonte necessária não existe nos saves fornecidos.
+
+Na retomada, investigar primeiro uma captura PCE de gameplay reproduzível a
+partir do setor 304, usando o disco e os estados presentes no workspace; se o
+ambiente não permitir, seguir o código PCE para localizar a transferência VCE
+e registrar a limitação de evidência para spawns fora da rota. Arquivos
+rastreados preexistentes `dist/valis3_mcd.json` e `game/src/spx.c` permanecem
+intocados; não incluir no commit de documentação.
