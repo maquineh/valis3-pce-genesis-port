@@ -2880,3 +2880,54 @@ a captura da floresta carregada separadamente no Mednafen, em função do
 tempo desde o início de cada sequência. A imagem do port tem uma faixa
 escura acima da floresta que a referência do save não tem. Esse controle
 não mede a duração da transição no PCE.
+
+## Retomada — STG1A US/NTSC confirmada com BIOS v1.00 — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base antes deste registro `1d73473`.
+O alvo continua US/NTSC 60 Hz, H40/V28, 320×224. A recaptura foi repetida com
+a BIOS US v1.00 indicada pelo usuário, SHA-256
+`779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`.
+
+Na rota de 4.071 quadros a 59,923 Hz, os 237 updates da área 4 continuam 1:1
+com o trace PCE derivado do save estático: posição do jogador em 237/237,
+13.308.237/13.308.237 pixels iguais no recorte PCE compartilhado, Type 2 em
+97/97 poses SAT e 25.562/25.562 pixels iguais após remapeamento. O módulo troca
+para STG2A no quadro NTSC 3922; a imagem começa no 3982. Relatórios em
+`build/stg1a-area4-full-20261205/ntsc-audit/release-natural-clean-us-bios`.
+
+As ações NTSC da área 4 passaram: contato 24→22 HP e 90 ticks de
+invulnerabilidade; RUN+DOWN derrota o Type 2 no quadro 2848 sem ferir Valis;
+diagnóstico com 20 HP mede 3 de dano no dash, 3 no PCE II carregado e 2 no PCE
+II rápido. PCE II virado para longe não acerta, o controle sem ataque mantém o
+inimigo em 2 HP e toma só contato, RUN+DOWN não cria onda e UP+C gasta 4 MP sem
+criar onda normal. A/C também não altera os scripts dos atores nas áreas 2 e 3
+em NTSC; o Type 18 aparece no update-fonte 216 (quadro NTSC 2626), e 38 imagens
+da área 2 e nove da área 3 coincidem entre os controles. A trilha validou também a
+saída da fase e o Continue em NTSC: checkpoint e inventário são preservados,
+inclusive uma posição STG2A deslocada para X=86 após reboot. Artefatos estão
+em `build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3` e
+`handoff-clean-us-bios-r2`.
+
+O trace visual PCE continua sendo um replay sintético iniciado de estado
+estático; não equivale a gravação nativa de gameplay. STG1A segue aberto para
+produzir referência PCE ao vivo de VCE/CRAM e caracterizar atores fora das
+rotas medidas. Não iniciar revisão final de STG2A antes de resolver essas
+lacunas ou registrar que a fonte necessária não existe nos saves fornecidos.
+
+Foi localizado o CUE PCE em `H:\Valis_3_(NTSC-J)_[TJCD0009]`. O estado
+`city_pce_after_boss.mednafen.gz` roda no Beetle PCE Fast a 59,820 Hz e foi
+capturado por 4.200 quadros; é uma sequência narrativa e o estado muda para
+STG2A perto do quadro 3612, sem gameplay STG1A. O estado estático
+`states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1` é
+decodificável, mas `retro_unserialize` do core local o rejeitou. Mednafen
+1.32.1 abriu o disco, porém Computer Use não conseguiu ativar a janela para
+carregar o slot; nenhum save original foi alterado. Captura narrativa em
+`build/stg1a-area4-full-20261205/ntsc-audit/pce-live-rescue-r1`.
+
+Próximo: comparar campos e versão do estado STG1A com o serializer do core PCE
+para tentar torná-lo restaurável; se incompatível, localizar estaticamente a
+transferência VCE nos dados/rotinas PCE e manter a limitação de evidência para
+atores fora da rota. Não iniciar revisão final de STG2A antes disso. As
+alterações rastreadas que já estavam no workspace — `dist/valis3_mcd.json`,
+`game/res/gfx/stage2b_state_maps.bin` e `tools/pack_phase2_wide.py` — permanecem
+fora do commit de documentação.

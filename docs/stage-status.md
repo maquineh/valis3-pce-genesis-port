@@ -1,14 +1,14 @@
-### Retomada atual — NTSC 60 Hz e auditoria de sprites — 5 de dezembro de 2026
+### Retomada atual — NTSC: área 4 e passagem para STG2A — 5 de dezembro de 2026
 
-O usuário confirmou NTSC padrão, região US, a 60 Hz como alvo final. Para STG1A, o perfil nativo é H40/V28: 320×224 ativos, um update PCE por VBlank. A captura r3 abaixo é EU/PAL a 49,701 fps e continua útil para comparar arte e posições, mas não valida a cadência nem o modo vertical do alvo NTSC. O modo V30 de 240 linhas fica reservado ao perfil PAL.
+O alvo confirmado é US/NTSC a 60 Hz. STG1A usa H40/V28, 320×224 ativos, 40×28 células e um update PCE por VBlank. V30/240 linhas permanece exclusivo do perfil PAL. O build `build/valis3-stg1a-us-ntsc-20261205.iso` mede 3.346.432 bytes (SHA-256 `1d84137bc79a32fd9f8b827c26fec6548ff5d5669b419dc91df504e045c7b5e1`). A recaptura confirmatória usa a BIOS v1.00 fornecida pelo usuário em `build/stg1a-area4-full-20261205/ntsc-audit/system-clean-us/bios_CD_U.bin` (SHA-256 `779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`).
 
-Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A; nenhum está em STG1A e o usuário confirmou que são os únicos. Para STG1A, a comparação disponível continua sendo o trace PCE quadro a quadro contra a captura Mega CD derivada de save estático.
+A recaptura confirmatória em Genesis Plus GX cobriu a rota até STG2A: 4.071 quadros a 59,923 Hz. Com a BIOS v1.00, a área 4 repetiu os 237 updates PCE com posição e quadro alinhados. No recorte compartilhado 256×224, cenário e jogador coincidiram em 13.308.237/13.308.237 pixels após quantização RGB; o Type 2 alinhou a SAT em 97/97 quadros ativos e seus 25.562 pixels coincidiram após a remapagem de CRAM. A área ficou em 320×224/H40; o maior quadro observado usou 47 valores distintos de CRAM (46 não nulos) e 32 cores RGB visíveis.
+
+O trace usado para comparar STG1A continua vindo do save estático PCE, com entradas sintéticas; não é uma gravação de gameplay PCE. Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A. O usuário confirmou que são os únicos e que não há um save de gameplay STG1A.
 
 Slots extraídos do diretório informado: `mc0`/`mc1` = STG2A, `mc2` = STG2C,
 `mc3`/`mc9` = STG4A, `mc4`/`mc5` = STG3A. O campo de fase em CDRAM `$A000`
 confirmou esses rótulos nos sete estados gzip `MDFNSVST`.
-
-Build US/NTSC compilado: `build/valis3-stg1a-us-ntsc-20261205.iso`, 3.346.432 bytes, SHA-256 `1d84137bc79a32fd9f8b827c26fec6548ff5d5669b419dc91df504e045c7b5e1`. Ainda falta captura em runtime NTSC; não encontrei BIOS US/CD nas pastas do projeto, Mednafen ou RetroArch pesquisadas.
 
 Captura de referência anterior: `build/stg1a-room1-walk-eu-pal-r3.iso`, 3.344.384 bytes, SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. Está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros, PAL 2378–3450; o primeiro quadro completo da área 3 é o 2573, o update PCE 1027 aparece primeiro no PAL 3429 e o PAL 3450 já está na área 4.
 
@@ -22,7 +22,7 @@ A comparação usa o trace PCE japonês `build/stg1a-room2-replay-20261204/pce-s
 
 As caixas de Type 19 não indicam deslocamento sistemático. As amostras de pixels de Type 19/20 têm melhor correspondência no offset (0,0). Não alterei coordenadas nesta auditoria. O CSV quadro a quadro e o resumo JSON estão na pasta da captura r3.
 
-O trecho termina na entrada da área 4; isto ainda não conclui STG1A. Próximo: usar os saves de gameplay Mednafen fornecidos para comparar movimento e comportamento interativo com o PCE, concluir a área 4 e seguir a ordem original das fases PCE.
+O handoff STG1A → STG2A foi recapturado em NTSC com a BIOS v1.00: tela preta no quadro 3903, troca de módulo no 3922 e primeira imagem de STG2A no 3982. O contato parado, dash, PCE II rápido/carregado, PCE II virado para o lado oposto, controle sem ataque e magia passaram em NTSC; testes diagnósticos confirmaram 3 de dano no dash e PCE II carregado e 2 no PCE II rápido. Permanecem abertas a trajetória da câmera pós-dano, VCE ao vivo e atores fora da rota observada. Não há save Mednafen de gameplay STG1A entre os arquivos fornecidos. Depois de fechar essas lacunas, seguir a ordem original das fases PCE.
 
 The target is the PC Engine CD game running on Sega CD. Keep three things
 separate when reading this status:
@@ -70,8 +70,8 @@ separate when reading this status:
   ten intro sprite patches over 58,892,288 overlapping pixels. It does not
   include the later Type 19/20/22 event replay.
   Measured PCE acceleration, friction, variable jump, gravity, floor support,
-  camera and the first two area exits now drive the player module; PAL uses a
-  6:5 accumulator for 60 source updates per second. Area 4 movement/collision
+  camera and the first two area exits now drive the player module; US/NTSC uses
+  one source update per VBlank, while PAL uses a 6:5 accumulator. Area 4 movement/collision
   is also implemented. The target replays the area-3 script into area 4, but
   area 3 is not interactive. The area-4 exit is now wired to the STG2A module
   using the measured PCE trigger and delay; the runtime handoff and Continue
@@ -89,15 +89,17 @@ separate when reading this status:
   approach/flight path are packed in 164 tiles; the
   software comparison is 25.32% exact under the stored sprite-color table.
   The source palette values are known from the retail asset, although the live
-  PCE VCE transfer is not captured. The current EU/PAL build runs at 49.701 fps
-  with 320×240 active pixels. Current-source PAL runtime tests pass standing
+  PCE VCE transfer is not captured. The previous EU/PAL build ran at 49.701 fps
+  with 320×240 active pixels. PAL runtime tests passed standing
   contact, dash, fast and charged PCE II, fire spell, and the Type 2 visual
   appearing in the frame-79
   pose. Against a 20-HP diagnostic enemy, the dash deals 3 damage; the live
-  target has 2 HP. Area 4 reaches STG2A and cold Continue restores both the
-  checkpoint and a saved non-spawn position. Event AI, off-route actor behavior
-  and the animated HUD remain open. The static-save trace is not a native
-  gameplay recording.
+  target has 2 HP. The earlier PAL route reached STG2A and cold Continue
+  restored both the checkpoint and a saved non-spawn position. The fresh NTSC
+  capture with the supplied v1.00 BIOS matches the full area-4 trace and reaches
+  STG2A. NTSC contact, dash, both PCE II strengths, spell, negative controls,
+  exit, checkpoint and cold Continue pass, including restoration at X=86. Event AI, off-route actor behavior and the animated
+  HUD remain open. The static-save trace is not a native gameplay recording.
 - `game/src/stage1.c` and `stage1_all_*` are an older PCE-stage experiment.
   The map/tile relationship was not verified and the current makefile does not
   build that source. See [the Stage 1 correction](stage-1-correction.md).
@@ -114,10 +116,11 @@ SAT through update 120. Type 16's two-part Q4 trajectory and Type 17's
 one-update follow are implemented in `stage1a_state.c`. The user-specified
 `H:\mednafen-1.32.1-win64\mcs` contains STG2A (`.mc0/.mc1`), STG2C (`.mc2`),
 STG4A (`.mc3/.mc9`) and STG3A (`.mc4/.mc5`), but no STG1A gameplay state;
-`mcs+` is absent. The area-4 → STG2A transition, Type 2 contact and RUN+DOWN
-hit, both PCE II wave strengths, and fire spell passed in the current EU/PAL
-runtime. `STAGE1A.MMD` still needs a synchronized live PCE VCE capture and
-off-route actor evidence. HUD timing is partially measured: source-rendered
+`mcs+` is absent. The area-4 → STG2A visual handoff is captured in US/NTSC
+with the supplied v1.00 BIOS. Type 2 contact and RUN+DOWN hit, both PCE II wave
+strengths, spell, facing-away and no-attack controls all pass in NTSC.
+`STAGE1A.MMD` still needs a synchronized live PCE VCE capture and off-route
+actor evidence. HUD timing is partially measured: source-rendered
 room IDs 0, 1 and 3 show no HUD during their first 30 neutral updates, while
 the room-2 auto-script shows it at update 384 and hides it again by update 1027.
 The 1,027-frame software comparison reproduces those map states exactly. The
@@ -288,7 +291,7 @@ py -3 tools/pack_state_window.py "states/Valis III (Japan).dad575d3e6e26b145cc26
 
 | PCE block | sector | save state | Mega CD module | status |
 |-----------|--------|------------|----------------|--------|
-| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps and extracted HUD pixels exact; earlier EU/PAL tests pass Type 2 contact/dash, both PCE II waves, fire spell, area-4 exit and Continue; retest timing and 320×224 H40/V28 on US/NTSC; live VCE transfer, off-route actors and area-3 source limits remain |
+| STG1A | 304 | `states/…stg1a.mc1` + runtime probes | `STAGE1A.MMD` | four maps/HUD and the 1,027-update area-3 script match the source; 237 area-4 updates, NTSC actions, handoff and Continue verified in H40/V28; live VCE, off-route actors and camera post-hit path remain open |
 | STG2A (room 1) | 344 | root `.mc0` | `STAGE2.MMD` (9084 B) | scene prototype |
 | STG2A (room 2, seaside) | 344 | `states/…mc1` | `STAGE2A2.MMD` | coastal lance encounter |
 | STG2B | 384 | root `.mc2` | `STAGE2B.MMD` | forest encounter |
@@ -310,7 +313,7 @@ PCE campaign progression.
 
 | order | PCE block | sector | areas/rooms | current status |
 |---:|---|---:|---:|---|
-| 1 | STG1A | 304 | 4 | active; four maps and extracted HUD pixels exact; area-3 auto-script matches the source; earlier EU/PAL passes Type 2 combat, fast/charged PCE II, spell and STG2A handoff; retest the US/NTSC 320×224 H40/V28 build; camera post-hit path, live VCE transfer, off-route actors and area-3 source limits remain open |
+| 1 | STG1A | 304 | 4 | active; maps/HUD, area-3 auto-script, all 237 area-4 updates, NTSC combat/actions, handoff and Continue verified; camera post-hit path, live VCE and off-route actors remain open |
 | 2 | STG2A | 344 | 3 | two room prototypes |
 | 3 | STG2B | 384 | 2 | forest prototype |
 | 4 | STG2C | 424 | 4 | dungeon plus corridor/landscape prototypes |
@@ -328,7 +331,7 @@ Six of the ten blocks have data represented in ten scene prototypes.
 The four uncaptured blocks (STG3B, STG4B, STG4C and STG5A) still need gameplay
 save states. A capture alone does not make a complete stage.
 
-## STG1A runtime rooms and 320×240 conversion
+## STG1A runtime rooms and H40 tile conversion
 
 The supplied `.stg1a.mc1` contains `STG1A` at CDRAM offset `$A000`. Its saved
 viewport scroll `(0,244)` hides the usable art, but the resident PCE room
@@ -3036,5 +3039,67 @@ O banco de Valis contém 160 tiles e inclui caminhada, salto e queda. A rota
 deste replay foi iniciada no save estático da STG1A com entradas sintéticas;
 não é captura ao vivo de gameplay PCE no Mednafen.
 
-STG1A continua aberto para comparar a entrada da área 3, obter uma referência
-PCE com VCE ao vivo, testar os controles da área 3 e cobrir a saída da área 4.
+STG1A continua aberto para fechar a trajetória de câmera pós-dano e obter
+evidência PCE ao vivo para a VCE e os atores fora da rota.
+
+### STG1A — recaptura NTSC da área 4 e saída para STG2A — 5 de dezembro de 2026
+
+Usei a ISO US/NTSC acima, a BIOS v1.00 fornecida pelo usuário (SHA-256
+`779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`) e Genesis
+Plus GX a 59,923 Hz. A entrada da
+área 4 ocorre no quadro 3662. Os quadros 3663–3899 correspondem, em sequência
+1:1, aos updates PCE 1–237 do trace da área 4. A personagem mantém posição e
+pose em 237/237 pares. Cenário e personagem coincidem em 13.308.237/13.308.237
+pixels do recorte comum 256×224, após quantização RGB de três bits. A área
+continua renderizada em 320×224; o comparador usa 256 pixels de largura para
+avaliar a parte compartilhada com o PCE.
+
+O Type 2 aparece em 97 pares ativos: posição, dimensão, orientação e quadro da
+SAT conferem em 97/97. A paleta original tem diferenças de valores RGB, mas a
+remapagem usada pelo port coincide nos 25.562 pixels opacos do inimigo; sem a
+remapagem, coincidem 6.264. O cenário do trecho capturado usa no máximo 47
+valores distintos nas 64 entradas de CRAM (46 não nulos), com 32 cores RGB
+visíveis no máximo. O VDP reporta 320×224, R1=`$74` (V28) e R12=`$81` (H40).
+
+O vídeo fica preto a partir do quadro 3903, o módulo muda para STG2A no 3922,
+e a primeira imagem de STG2A aparece no 3982; a cena está completa no 4000. A
+recaptura com BIOS v1.00 repetiu os mesmos quadros e métricas da captura
+anterior.
+O trace PCE termina na transferência de disco, portanto a comparação visual
+cobre STG1A, não os quadros de carregamento de STG2A. Captura e relatórios
+locais: `build/stg1a-area4-full-20261205/ntsc-audit/release-natural-clean-us-bios`;
+scripts experimentais: `build/stg1a-area4-full-20261205/ntsc-audit`.
+
+As ações de área 4 também passaram com essa BIOS. Contato parado: HP 24→22 e
+90 ticks de invulnerabilidade. RUN+DOWN derrotou o Type 2 no quadro 2848 sem
+acertar Valis; com HP inimigo aumentado para 20, o dash tirou 3. PCE II
+carregado e rápido tiraram, respectivamente, 3 e 2 HP em diagnósticos de 20
+HP. PCE II virado para longe não acertou; sem ataque, o inimigo manteve seus 2
+HP e causou apenas o dano de contato; RUN+DOWN não lançou a onda e UP+A gastou
+4 MP sem lançar uma onda normal. Relatórios ficam em
+`combat-clean-us-bios` e `pce-ii-ntsc-*` dentro da pasta de auditoria.
+
+As ações de A/C também não mudaram os scripts das áreas 2 e 3 na build NTSC.
+O Type 18 apareceu no update-fonte 216 (quadro NTSC 2626); os 38 quadros
+amostrados na área 2 e os nove da área 3 ficaram idênticos ao controle sem
+botões. O replay de campanha percorreu a área 1, coletou os upgrades esperados,
+passou pela saída e chegou a STG2A; Continue a frio preservou o inventário. Um
+checkpoint salvo em X=86 dentro de STG2A também voltou em X=86 após reboot,
+em vez do spawn padrão X=32. Artefatos: `events-clean-us-bios-r3` e
+`handoff-clean-us-bios-r2` na pasta de auditoria.
+
+### Referência PCE ao vivo — tentativa com os estados disponíveis — 5 de dezembro de 2026
+
+O disco PCE foi localizado em `H:\Valis_3_(NTSC-J)_[TJCD0009]`. O core
+Mednafen PCE Fast carregou `states/city_pce_after_boss.mednafen.gz` a 59,820 Hz
+e gerou 4.200 quadros da sequência de história; o estado da máquina muda para
+STG2A por volta do quadro 3612, mas as imagens são cenas narrativas e não
+gameplay de STG1A. Capturas em
+`build/stg1a-area4-full-20261205/ntsc-audit/pce-live-rescue-r1`.
+
+O save estático `states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1`
+é um estado Mednafen comprimido e pode ser decodificado para inspeção, mas o
+core Beetle PCE Fast local rejeitou sua restauração. O Mednafen 1.32.1 abriu o
+CUE; a automação da janela falhou ao ativar o emulador, então não carreguei o
+slot nem capturei gameplay. VCE/CRAM em gameplay e atores fora da rota seguem
+sem evidência viva.
