@@ -2326,3 +2326,80 @@ Continuam em aberto a VCE PCE de gameplay e as rotas alternativas da área 3.
 Para o handoff, o próximo diagnóstico é medir por que a camada de fundo da
 STG2A fica visível antes de a nova CRAM entrar e o que muda a duração do
 carregamento entre essas duas capturas.
+
+### 4 de dezembro de 2026 — botão II contra os atores de roteiro da STG1A
+
+Base `d0ab832`. A rotina PCE `$C41C` usa 16 slots por padrão e 24 com
+`$21 & $80`. O filtro `$C428` ignora `$23F2 & $40` antes da sobreposição em
+`$C446`. Os atores Type 16/17 da área 2 e Type 19/20/22 da área 3 têm essa
+classe e aparecem nos slots 21–23. Na rota de espera, Type 16 vira Type 18
+no update 216, com classe `$40`. O probe reproduz `$42D8` a partir do
+save estático e alinha uma onda carregada do botão II com os centros PCE.
+A varredura ampliada é uma segunda rodada diagnóstica, com os atores intactos.
+Os seis tipos passaram por `$C428` e foram descartados antes da sobreposição. O
+Type 2 caiu de 2 para 0 HP nas duas classes observadas. Os replays do PCE com e
+sem II coincidiram nas áreas 1–3. O dano da onda no port continua restrito ao
+Type 2, único alvo confirmado nas rotas testadas.
+
+Build de teste `build/stg1a-actor-action-pal-20261204/stg1a-actor-action-eu-pal.cue`,
+ISO SHA-256 `09c9824db5b0eded4cfb290e498de00650cf903212ceb326667489b589f54f7b`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. Com e sem A/C, bateram 9 quadros
+por área nas áreas 2 e 3, os estados dos cinco atores implementados e o HP da
+personagem. A espera na área 2 cobre a janela do Type 18 no PCE. A transformação
+visual ainda está em aberto no port. Na área 4, o Type 2 de diagnóstico
+caiu de 20 para 17 HP no PAL 2742. O handoff para STG2A passou no mesmo build,
+incluindo Continue a frio na posição `[76, 160]`.
+
+Ferramentas `tools/probe_stg1a_wave_targets.py` e
+`tools/test_stage1a_pal_event_actions.py`. Os relatórios PCE, PAL e do controle
+Type 2 ficam em `build/stg1a-actor-action-pal-20261204`. A alteração anterior
+do usuário em `dist/valis3_mcd.json` fica no checkout.
+
+## Retomada — VRAM e quadro a quadro da área 2 — 4 de dezembro de 2026
+
+A deduplicação de `e7f0003` manteve o banco de eventos da área 2 em tiles
+837–1076. Adicionei uma proteção de compilação para impedir que o banco
+invada os padrões base ou a SAT em `$B800`. Recompilei em EU/PAL a partir
+de `22f68c5`. A build com a proteção repetiu os 260 PNGs e os registros VDP
+da primeira captura sem diferenças.
+
+Em `build/stg1a-area2-pal-frames-20261204-r1/`, `comparison.csv` registra 200
+pares. São os quadros PAL 2386–2585 e os updates PCE 1–240, amostrados pela
+cadência 6:5. No recorte comum 256×224, excluído o HUD, o fundo tem 100% de
+acordo após normalização RGB, a região de sprites tem 59,96% e o recorte
+completo tem 94,41%. O alvo foi capturado em 320×240 a 49,701 fps. As 64
+entradas da CRAM conferem com a paleta empacotada. A tela usa entre 26 e 34
+cores RGB nos quadros avaliados. O replay PCE parte do save estático.
+
+O resíduo visual da área 2 está nas regiões de sprites. O trace PCE muda o
+objeto 22 de Type 16 para Type 18 no update 216. A paleta da VCE em gameplay
+continua em aberto. Os artefatos e scripts locais ficam em `build/`.
+
+## Retomada — pilha e cache de paleta da STG1A — 4 de dezembro de 2026
+
+A anotação anterior sobre o marcador direto foi superada pela causa confirmada:
+o stack do 68000 começava em `$FFFD00` e invadia a cache de paleta da BIOS em
+`$FFFB80–$FFFC00` durante o desenho dos eventos da área 2. Isso sobrescrevia
+os índices 51–63 depois de o upload da paleta terminar.
+
+`game/makefile` seleciona agora `stage1a_init.s`. Essa inicialização executa
+`BASIC_INIT`, salva o SP recebido, troca para `$FFF500` na RAM reservada ao
+módulo durante `main` e restaura o SP ao retornar. Build EU/PAL:
+`build/stg1a-room2-safe-stack-pal.iso`, SHA-256
+`DDD8CE42E89B7459A71D9DE87E75929F420EAF4CDEAA211B56C33AD74FB853A1`.
+
+O replay chegou ao PAL 4100 a 49,701 Hz. Nos quadros 3518–3522, todas as 64
+palavras em `$FFFB80` conferem com `stage1a_room2_script_pal_late.bin`. As
+capturas são 320×240, com 44–47 cores RGB por quadro. A comparação de fundo
+com o PCE, após remover HUD e regiões SAT de ambos os sistemas, ficou em
+100% para updates 608–611 contra PAL 3519–3522: 38.368/38.368, 37.744/37.744,
+37.744/37.744 e 37.712/37.712. Relatório de comparação:
+`build/stg1a-room2-safe-stack-pal-comparison-r3/`; capturas:
+`build/stg1a-room2-safe-stack-pal-replay-r2/`. O estado VDP foi serializado no
+mesmo replay em `build/stg1a-room2-safe-stack-pal-vdp-r1/vdp-snapshots.json`.
+
+O replay PCE segue baseado em estado estático; a VCE ao vivo não foi comparada.
+Permanecem a análise visual e de comportamento dos demais atores da sala 2,
+os controles da área 3 e a cobertura integral da área 4. Depois de concluir
+STG1A, continuar na ordem do PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A,
+STG4B, STG4C e STG5A, validando H40 320×240 e até 64 cores simultâneas.

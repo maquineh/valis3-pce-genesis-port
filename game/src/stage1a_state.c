@@ -30,6 +30,8 @@ extern u8 res_stage1a_room2_map[], res_stage1a_room3_map[];
 extern u8 res_stage1a_room0_hud[], res_stage1a_room1_hud[];
 extern u8 res_stage1a_room2_hud[], res_stage1a_room3_hud[];
 
+u32 stage1a_saved_stack_pointer;
+
 static u8 *room_palettes[STAGE1A_ROOM_COUNT] = {
   res_stage1a_room0_pal, res_stage1a_room1_pal,
   res_stage1a_room2_pal, res_stage1a_room3_pal
@@ -51,7 +53,18 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
   STAGE1A_ROOM2_EVENT_TILE_COUNT, 0
 };
 
+#define STAGE1A_H40_SAT_ADDR 0xB800
 #define STAGE1A_HSCROLL_ADDR 0xBC00
+
+/* Area 2's contiguous event bank must fit between the base patterns and
+ * the first VDP table in the H40 layout. The end address is exclusive. */
+#if STAGE1A_EVENT_TILE_BASE < STAGE1A_STATE_TILE_COUNT + 4 * 48 + 1
+#error "STG1A area 2 event tiles overlap the base patterns"
+#endif
+#if (STAGE1A_EVENT_TILE_BASE + STAGE1A_ROOM1_EVENT_TILE_COUNT) * 32 > STAGE1A_H40_SAT_ADDR
+#error "STG1A area 2 event tiles overlap the VDP tables"
+#endif
+
 #define STAGE1A_ROOM2_EVENT_TILE_BASE 1109
 #define STAGE1A_ROOM0_EXIT_X 752
 #define STAGE1A_ROOM1_EXIT_Y 368

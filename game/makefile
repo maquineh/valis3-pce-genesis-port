@@ -178,7 +178,7 @@ $(DISC_PATH)/stage4a.mmd: \
 
 $(DISC_PATH)/stage1a.mmd: \
 	shared_mmd_layout.s \
-	std_init.s \
+	stage1a_init.s \
 	stage1a_state.c \
 	stage1a_state_res.s \
 	$(DISC_PATH)/ipx.mmd
