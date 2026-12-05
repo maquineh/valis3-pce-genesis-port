@@ -2924,10 +2924,31 @@ decodificável, mas `retro_unserialize` do core local o rejeitou. Mednafen
 carregar o slot; nenhum save original foi alterado. Captura narrativa em
 `build/stg1a-area4-full-20261205/ntsc-audit/pce-live-rescue-r1`.
 
-Próximo: comparar campos e versão do estado STG1A com o serializer do core PCE
-para tentar torná-lo restaurável; se incompatível, localizar estaticamente a
-transferência VCE nos dados/rotinas PCE e manter a limitação de evidência para
-atores fora da rota. Não iniciar revisão final de STG2A antes disso. As
-alterações rastreadas que já estavam no workspace — `dist/valis3_mcd.json`,
+O parser confirma que o estado estático STG1A e a serialização atual do core
+Beetle PCE Fast usam esquemas diferentes (240 campos contra 210; por exemplo,
+`cdda.CDDADiv` tem 8 bytes no estado e 4 no core). A tentativa de adaptar esse
+estado não produziu uma captura de gameplay válida. As alterações rastreadas
+que já estavam no workspace — `dist/valis3_mcd.json`,
 `game/res/gfx/stage2b_state_maps.bin` e `tools/pack_phase2_wide.py` — permanecem
 fora do commit de documentação.
+
+## Retomada — CRAM do replay PCE estático — 5 de dezembro de 2026
+
+Executei o loop PCE `$42D8` sem entradas de jogador e com VBlank sintético,
+partindo do estado estático STG1A. Na área 2, os 334 updates cobrem a aparição
+de Type 18 no update 216; as 334 snapshots de CRAM são idênticas. Na área 3,
+1.027 updates foram executados e 35 snapshots selecionadas (updates 1–30,
+607–609 e 1026–1027) são idênticas entre si. Na área 4, as 237 snapshots são
+idênticas. Os dumps têm 1.024 bytes cada (512 palavras CRAM PCE). Esse resultado
+descreve somente o replay sintético derivado do save estático; não verifica
+mudanças de paleta durante gameplay real.
+
+Relatórios e dados em
+`build/stg1a-area4-full-20261205/ntsc-audit/pce-source-area2-ntsc-r1.json`,
+`pce-source-area2-cram-ntsc-r1`, `pce-source-area3-ntsc-r1.json`,
+`pce-source-area3-cram-ntsc-r1`, `pce-source-area4-ntsc-r1.json` e
+`pce-source-area4-cram-ntsc-r1`. Manter como lacunas da STG1A a trajetória de
+câmera pós-dano, atores fora da rota observada e a captura VCE/CRAM nativa.
+Seguir a ordem de fases do disco PCE quando essas evidências estiverem
+resolvidas ou quando ficar documentado que não há save STG1A de gameplay entre
+os arquivos fornecidos.

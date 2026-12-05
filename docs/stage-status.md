@@ -6,6 +6,8 @@ A recaptura confirmatória em Genesis Plus GX cobriu a rota até STG2A: 4.071 qu
 
 O trace usado para comparar STG1A continua vindo do save estático PCE, com entradas sintéticas; não é uma gravação de gameplay PCE. Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A. O usuário confirmou que são os únicos e que não há um save de gameplay STG1A.
 
+O traçador executou o loop PCE `$42D8` com entradas neutras e VBlank sintético a partir do save estático: 334 updates da área 2 (incluindo a aparição de Type 18 no update 216), 1.027 da área 3 e 237 da área 4. A CRAM permaneceu idêntica nas 334 snapshots da área 2, nas 35 amostras da área 3 (incluindo updates 607–609 e 1026–1027) e nas 237 da área 4. Isso confirma somente o comportamento desse replay sintético; a paleta usada durante gameplay PCE continua sem captura ao vivo. Relatórios JSON e snapshots `.cram` estão em `build/stg1a-area4-full-20261205/ntsc-audit/pce-source-area2-ntsc-r1.json`, `pce-source-area2-cram-ntsc-r1`, e os equivalentes `area3` e `area4`.
+
 Slots extraídos do diretório informado: `mc0`/`mc1` = STG2A, `mc2` = STG2C,
 `mc3`/`mc9` = STG4A, `mc4`/`mc5` = STG3A. O campo de fase em CDRAM `$A000`
 confirmou esses rótulos nos sete estados gzip `MDFNSVST`.
