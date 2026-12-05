@@ -1021,6 +1021,12 @@ static void stage1a_upload_word_ram_tiles(u16 tile_base, const u8 *tiles, u16 ti
   bios_dma_xfer_word_ram(to_vdp_addr(dest), tiles, words);
 }
 
+static void stage1a_hide_sprites(void)
+{
+  bios_sprlist[0].pos_y = 0;
+  bios_sprlist[0].next = 0;
+}
+
 static void stage1a_load_room(u8 room, u16 blank)
 {
   if (room == 1) {
@@ -1116,6 +1122,12 @@ static void stage1a_load_room(u8 room, u16 blank)
   if (room == 3) {
     stage1a_type2 = (Stage1AFlyer){0};
     stage1a_wave = (Stage1AWave){0};
+  }
+  if (room == 2) {
+    /* Publish an empty SAT before revealing the new map and palette together. */
+    stage1a_hide_sprites();
+    bios_copy_sprlist();
+    bios_vblank_wait_default();
   }
   bios_vdp_disp_enable();
 }
@@ -1324,7 +1336,7 @@ void main(void)
       stage1a_draw_room2_script_sprites(&sprite_end);
       stage1a_draw_event_sprites(room, &sprite_end);
       if (sprite_end) bios_sprlist[sprite_end - 1].next = 0;
-      else bios_sprlist[0].next = 0;
+      else stage1a_hide_sprites();
     } else {
       u8 items_active = room == 0 || room == 3;
       if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);

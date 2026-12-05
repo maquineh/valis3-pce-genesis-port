@@ -2629,3 +2629,32 @@ posição, câmera e SAT durante os 1027 updates da rota de controle PCE
 O `handoff.log` da build da queda registra a chegada a STG2A em (32, 160)
 nas duas rotas testadas e o Continue a frio em (76, 160). O quadro misto da
 saída da área 4 permanece documentado na auditoria de saída.
+
+## Retomada — Type 22 e transição para a área 3 — 4 de dezembro de 2026
+
+A diferença de 8 px registrada acima vinha do pareamento. A SAT capturada
+representa a posição calculada na iteração PAL anterior. Usar o contador
+anterior resolve também os quadros em que a lógica avançou dois updates.
+Subtrair 1 do contador atual, como na medição anterior, deslocava a referência
+PCE em um update nesses quadros. Exemplo: a SAT do PAL 2577 na build antiga
+mostrava o update 6, em Y=208. O Y=200 pertence ao update 7.
+
+O comparador `tools/compare_stg1a_area3_type22.py` confirmou os 23 pares
+originais e os 854 pares da build nova (PAL 2574–3427, updates PCE amostrados
+entre 2 e 1025). Em 794 pares a peça esquerda estava na janela PAL de 240
+linhas. Em 170 pares o contador avançou dois updates. Os CSVs de ambos os
+replays estão em `build/stg1a-area3-sprite-timing-20261204`.
+
+O quadro misto era visível na build anterior. O carregador agora limpa a
+SAT e aguarda o VBlank antes de habilitar o vídeo da área 3. No PAL 2571,
+durante a troca de mapa e CRAM, a saída inteira fica preta. No 2572, a área
+aparece completa, sem sprites antigos. O recorte de 256×224 coincide em
+57.344/57.344 pixels com o fundo de referência do PCE após quantizar RGB
+para três bits. O mesmo quadro era o primeiro completo na build anterior.
+O roteiro começa a avançar no PAL 2573. A comparação cobre a rota em EU/PAL
+de 49,701 Hz e usa a referência PCE em replay a partir do save estático.
+
+`build/stg1a-area3-sprite-timing-eu-pal.iso` tem SHA-256
+`0fefa7ee3deab7024b5f3d8b558e1e1cd66599f684e17d22feff30b03eb0fd33`.
+Os PNGs e a SAT estão na pasta `verified` da captura. O resumo da
+transição está em `transition.json`.
