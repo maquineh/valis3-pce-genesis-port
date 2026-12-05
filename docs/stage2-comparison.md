@@ -11,7 +11,7 @@ Mednafen save states; it is not a port of an existing Genesis level.
 |-----------|-------------|----------------|---------|-------------------|-------------|
 | STG2A opening (coast) | root `.mc0` | `STAGE2.MMD` | 4 | captured BAT/VRAM/CRAM, rows 32/40 | captured lance knight (from the seaside sprite table) |
 | STG2A room 2 (seaside) | `states/.mc1` | `STAGE2A2.MMD` | 2 | captured BAT windows at rows 7 and 20 | four-frame captured lance knight |
-| STG2B (forest) | root `.mc2` | `STAGE2B.MMD` | 2 | captured BAT windows at rows 0 and 8 | three-frame captured red-outlined figure |
+| STG2B (forest) | root `.mc2` | `STAGE2B.MMD` | 2 | captured BAT windows at rows 7 and 8 | three-frame captured red-outlined figure |
 | STG2C (dungeon) | `states/.mc2` | `STAGE2C.MMD` | 4 | captured orange-brick dungeon BAT/VRAM/CRAM | four-frame captured player and two-frame captured fire patrol |
 | STG2C boss | root `.mc3` background; `states/.mc3` actors | `STG2BOSS.MMD` | 1 | blue corridor capture | full blue-robed figure (48×64) and flame (16×16) |
 

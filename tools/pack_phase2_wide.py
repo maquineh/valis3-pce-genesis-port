@@ -1,10 +1,8 @@
-"""Pack the two horizontally adjacent captured screens for STG2A2 and STG2B.
+"""Pack two playfield windows for each of STG2A2 and STG2B.
 
-The source BAT is the same live 64x64 ring used by pack_phase2_rooms.py.  The
-left screen is BAT columns 0-31 and the right screen columns 32-63; the status
-rows 49-53 and playfield rows 7-29 keep the same raster split.  The output map
-is therefore 64x28 cells: two complete 256-pixel screens with one shared tile
-and palette catalogue.
+Both windows use columns 0-31 of the captured 64x64 BAT and a shared HUD
+from rows 49-53. Each output map contains two consecutive 32x28 screens
+with one tile and palette catalogue.
 """
 import json
 import struct
@@ -74,7 +72,12 @@ def generate(name, source, forest):
     starts = (7, 20) if not forest else (0, 8)
     pixels, inverse, counts = map_words(vram, colors, starts)
     tiles, entries, palette = palette_map(pixels, counts, colors, 256 + 16 * line)
-    maps = entries[inverse]
+    maps = entries[inverse].reshape(2, 28, 32)
+    if forest:
+        # Start the first playfield at BAT row 7, below the unused rows.
+        # Both captured windows share a tile catalogue, so extend the first
+        # window with its continuation from the second while keeping the HUD.
+        maps[0, 5:] = np.concatenate((maps[0, 12:], maps[1, 20:27]))
     actors = bytearray()
     for ptr in (0x8636, 0x8651, 0x865c, 0x86c3):
         parts = []
