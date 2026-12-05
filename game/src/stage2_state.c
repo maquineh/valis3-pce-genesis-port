@@ -85,7 +85,6 @@ static void stage_load(void)
     to_vdp_addr(vram_addr_from_tileidx(0)),
     &res_stage2_state_tiles[0],
     (STAGE_TILES * 32) >> 1);
-  bios_load_pal_update((Palette *)&res_stage2_state_pal[0]);
 
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
                          res_stage2_actors, (4 * PLAYER_FRAME_TILES + 48) * 16);
@@ -200,7 +199,7 @@ static void player_draw(void)
   stage_items_draw(11, 0, camera_x, 0, 256);
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
-    u16 hud[32 * 5];
+    static u16 hud[32 * 5];
     for (u16 i = 0; i < 32 * 5; ++i) hud[i] = res_stage2_hud[i];
     for (u8 i = (stage_combat.hp + 1) / 2; i < 12; ++i) hud[32 + 4 + i] = 0;
     bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 31, 4, hud);
@@ -224,13 +223,18 @@ void main(void)
   stage_load();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
-  bios_vdp_disp_enable();
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
   draw_screen(0, screen_no);
   draw_screen(SCREEN_COLS, next_screen(screen_no));
+  player_draw();
+  stage_scroll();
   engine_repeat_cdda(24); /* Coast, original PCE track 40. */
+  /* Keep the old palette and any partially uploaded tiles off screen. */
+  bios_load_pal_update((Palette *)&res_stage2_state_pal[0]);
+  bios_vblank_wait_default();
+  bios_vdp_disp_enable();
 
   for (;;)
   {

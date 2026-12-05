@@ -4,6 +4,8 @@
 enum {
   STG1A_FLYER_SPAWN_AT = 239,
   STG1A_FLYER_WALL_X = 248,
+  STG1A_FLYER_DIVE_DISTANCE = 80,
+  STG1A_FLYER_DIVE_START = 289 - STAGE1A_TYPE2_TRACE_FIRST_UPDATE,
   STG1A_FLYER_HP = 2,
   STG1A_CONTACT_DAMAGE = 2,
   STG1A_DASH_DAMAGE = 3,
@@ -20,6 +22,7 @@ typedef struct {
   u8 active, frame_index, contact_active, hp;
   u8 hit_timer, player_hit_timer, path_started;
   s8 player_knockback_direction;
+  s16 path_offset_x_q4, path_offset_y_q4;
 } Stage1AFlyer;
 
 typedef struct {
@@ -65,13 +68,17 @@ static void stage1a_flyer_apply_trace(Stage1AFlyer *enemy)
   if (!step->active) {
     enemy->active = 0;
     enemy->contact_active = 0;
+    enemy->path_offset_x_q4 = 0;
+    enemy->path_offset_y_q4 = 0;
     return;
   }
   if (!enemy->active) enemy->hp = step->hp;
   enemy->active = 1;
-  enemy->x_q4 = step->x_q4;
-  enemy->y_q4 = step->y_q4;
-  enemy->frame_index = step->frame_index;
+  enemy->x_q4 = step->x_q4 + enemy->path_offset_x_q4;
+  enemy->y_q4 = step->y_q4 + enemy->path_offset_y_q4;
+  /* Keep this byte store separate from contact_active, which follows an
+   * odd address in the 68000 layout. */
+  *(volatile u8 *)&enemy->frame_index = step->frame_index;
   enemy->contact_active = step->contact_active;
 }
 
@@ -101,7 +108,17 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
     return;
   }
   if (!enemy->hp) return;
-  if (enemy->trace_index + 1 < STAGE1A_TYPE2_TRACE_COUNT) {
+  s16 approach_q4 = enemy->x_q4 - (s16)(*player_x * 16);
+  if (*player_x == STG1A_FLYER_WALL_X &&
+      approach_q4 >= 0 && approach_q4 < STG1A_FLYER_DIVE_DISTANCE * 16 &&
+      enemy->trace_index + 1 < STG1A_FLYER_DIVE_START) {
+    /* Reuse the relative dive motion from the current approach position. */
+    const Stage1AType2Trace *lead_in =
+      &stage1a_type2_trace[STG1A_FLYER_DIVE_START - 1];
+    enemy->path_offset_x_q4 = enemy->x_q4 - lead_in->x_q4;
+    enemy->path_offset_y_q4 = enemy->y_q4 - lead_in->y_q4;
+    enemy->trace_index = STG1A_FLYER_DIVE_START;
+  } else if (enemy->trace_index + 1 < STAGE1A_TYPE2_TRACE_COUNT) {
     ++enemy->trace_index;
   } else {
     enemy->trace_index = STAGE1A_TYPE2_TRACE_LOOP_INDEX;

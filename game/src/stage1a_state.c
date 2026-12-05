@@ -50,6 +50,7 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_H40_SAT_ADDR 0xB800
 #define STAGE1A_HSCROLL_ADDR 0xBC00
 #define STAGE1A_ROOM1_WALK_TILE_BASE (STAGE1A_EVENT_TILE_BASE + STAGE1A_ROOM1_EVENT_TILE_COUNT)
+#define STAGE1A_ROOM3_WALK_TILE_BASE STAGE1A_EVENT_TILE_BASE
 
 /* Area 2's contiguous event bank must fit between the base patterns and
  * the first VDP table in the H40 layout. The end address is exclusive. */
@@ -58,6 +59,9 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #endif
 #if (STAGE1A_ROOM1_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT) * 32 > STAGE1A_H40_SAT_ADDR
 #error "STG1A area 2 sprite tiles overlap the VDP tables"
+#endif
+#if STAGE1A_ROOM3_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT > STAGE1A_ACTION_TILE_BASE
+#error "STG1A area 4 player tiles overlap the action bank"
 #endif
 
 #if STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_BASE + STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_COUNT > STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE
@@ -82,6 +86,8 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM3_CAMERA_MAX 105
 #define STAGE1A_ROOM3_EXIT_START_X 242
 #define STAGE1A_ROOM3_EXIT_DELAY 95
+#define STAGE1A_ROOM3_WALK_FIRST_TICK 23
+#define STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET 8
 #define STAGE1A_PCE_JUMP_HOLD_MAX 19
 #define STAGE1A_SAVE_MARK 0x8000
 
@@ -128,7 +134,8 @@ static void stage1a_draw_type2(u16 camera, u8 *next_slot)
   const Stage1AType2Frame *frame =
     &stage1a_type2_frames[stage1a_type2.frame_index];
   s16 left = (stage1a_type2.x_q4 >> 4) + frame->origin_x - camera;
-  s16 top = (stage1a_type2.y_q4 >> 4) + frame->origin_y;
+  s16 top = (stage1a_type2.y_q4 >> 4) + frame->origin_y -
+            STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET;
   if (left >= 320 || left + frame->width <= 0 ||
       top >= 240 || top + frame->height <= 0)
     return;
@@ -146,7 +153,9 @@ static void stage1a_draw_type2(u16 camera, u8 *next_slot)
     bios_sprlist[slot].tile = STAGE1A_TYPE2_TILE_BASE + layer->tile_offset;
     bios_sprlist[slot].palette = layer->palette;
     bios_sprlist[slot].priority = 1;
-    bios_sprlist[slot].h_flip = bios_sprlist[slot].v_flip = 0;
+    /* The packed descriptor is mirrored relative to the active path. */
+    bios_sprlist[slot].h_flip = 1;
+    bios_sprlist[slot].v_flip = 0;
     bios_sprlist[slot].next = slot + 1;
   }
 }
@@ -615,14 +624,15 @@ static void stage1a_draw_sprite(u16 tile, s16 left, s16 top, u8 width, u8 height
   bios_sprlist[slot].next = 0;
 }
 
-static void stage1a_draw_room1_player(u16 x, u16 y, u8 pose, u8 flip, u8 *next_slot)
+static void stage1a_draw_player_pieces(u16 tile_base, s16 x, s16 y,
+                                        u8 pose, u8 flip, u8 *next_slot)
 {
   const Stage1ARoom1WalkFrame *frame = &stage1a_room1_walk_frames[pose];
   for (u8 i = 0; i < frame->count; ++i) {
     const Stage1ARoom1WalkPiece *piece = &stage1a_room1_walk_pieces[frame->first + i];
     s16 offset_x = flip ? -piece->x - piece->width : piece->x;
-    stage1a_draw_sprite(STAGE1A_ROOM1_WALK_TILE_BASE + piece->tile,
-                        (s16)x + offset_x, (s16)y + piece->y,
+    stage1a_draw_sprite(tile_base + piece->tile,
+                        x + offset_x, y + piece->y,
                         piece->width, piece->height, 3, flip, next_slot);
   }
 }
@@ -931,9 +941,11 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     *x = STAGE1A_ROOM1_WALL_X;
     *x_fraction = 0;
   }
-  if (room == 3 && *x > STAGE1A_ROOM3_WALL_X) {
+  if (room == 3 && (*x > STAGE1A_ROOM3_WALL_X ||
+      (previous_x == STAGE1A_ROOM3_WALL_X && *x_speed > 0))) {
     *x = STAGE1A_ROOM3_WALL_X;
     *x_fraction = 0;
+    *x_speed = 0;
   }
 
   /* Area 2 samples support at the position entering the source update. */
@@ -1016,6 +1028,14 @@ static void stage1a_hide_sprites(void)
   bios_sprlist[0].next = 0;
 }
 
+static void stage1a_upload_base_tiles(void)
+{
+  stage1a_upload_word_ram_tiles(0, res_stage1a_state_tiles,
+                                 STAGE1A_STATE_TILE_COUNT);
+  stage1a_upload_word_ram_tiles(STAGE1A_STATE_TILE_COUNT, res_window_player,
+                                 4 * 48 + 1);
+}
+
 static void stage1a_load_room(u8 room, u16 blank)
 {
   if (room == 1) {
@@ -1032,11 +1052,11 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_early_type20_frame = 0xFF;
   }
   bios_vdp_disp_disable();
+  if (room == 3 && stage1a_room2_script_tick == STAGE1A_ROOM2_SCRIPT_DURATION)
+    stage1a_upload_base_tiles(); /* Area 3 temporarily reuses base patterns. */
   if (room == 2)
     bios_load_pal_update((Palette *)res_stage1a_room2_script_intro_pal);
-  else if (room == 3)
-    bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
-  else
+  else if (room != 3)
     bios_load_pal_update((Palette *)room_palettes[room]);
   if (room == 1) {
     stage1a_upload_word_ram_tiles(STAGE1A_EVENT_TILE_BASE, res_stage1a_room1_event_tiles,
@@ -1044,6 +1064,9 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_upload_word_ram_tiles(STAGE1A_ROOM1_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
   }
+  if (room == 3)
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
+                                 STAGE1A_ROOM1_WALK_TILE_COUNT);
   if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
                              STAGE1A_ROOM2_SCRIPT_TILE_BASE)),
@@ -1111,6 +1134,10 @@ static void stage1a_load_room(u8 room, u16 blank)
   if (room == 3) {
     stage1a_type2 = (Stage1AFlyer){0};
     stage1a_wave = (Stage1AWave){0};
+    /* Queue CRAM only after the tile and map writes have finished. */
+    bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
+    /* The main loop reveals the room after the first SAT has been published. */
+    return;
   }
   if (room == 2) {
     /* Publish an empty SAT before revealing the new map and palette together. */
@@ -1130,6 +1157,9 @@ void main(void)
   u8 x_fraction = 0, grounded = 1, jump_hold_updates = 0;
   u8 source_phase = 0, action_tick = 0;
   u8 room1_walk_tick = 0, room1_air_pose = 0;
+  u8 room3_walk_tick = 0;
+  enum { ROOM3_DRAW_FIRST_SAT, ROOM3_WAIT_FOR_VBLANK, ROOM3_VISIBLE };
+  u8 room3_reveal = ROOM3_DRAW_FIRST_SAT;
   u8 player_hp;
   u8 action_charge = 0, run_down_window = 0;
   s8 x_speed = 0, y_speed = 0;
@@ -1139,15 +1169,9 @@ void main(void)
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(pal_320_registers);
   bios_vdp_disp_disable();
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(0)),
-                         res_stage1a_state_tiles,
-                         STAGE1A_STATE_TILE_COUNT * 16);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                           STAGE1A_STATE_TILE_COUNT)),
-                         res_window_player, (4 * 48 + 1) * 16);
+  stage1a_upload_base_tiles();
   /* Static room BATs begin at PCE row 7; area 4's stream is viewport-relative. */
   stage1a_set_vertical_scroll(-16);
-  bios_vdp_disp_enable();
 
   if (engine_resume_position(FILE_STAGE1A_MMD, &saved_x, &saved_y)) {
     if (saved_x & STAGE1A_SAVE_MARK) {
@@ -1170,6 +1194,10 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
+    if (room == 3 && room3_reveal == ROOM3_WAIT_FOR_VBLANK) {
+      bios_vdp_disp_enable();
+      room3_reveal = ROOM3_VISIBLE;
+    }
     if (room == 2) {
       stage1a_commit_room2_script_map();
       /* The BIOS just copied the SAT from the previous iteration. Upload
@@ -1248,6 +1276,14 @@ void main(void)
         }
       }
       if (room == 3) {
+        if (!grounded || !x_speed)
+          room3_walk_tick = 0;
+        else if (!action_tick && !dash_this_update) {
+          if (!room3_walk_tick)
+            room3_walk_tick = STAGE1A_ROOM3_WALK_FIRST_TICK;
+          else if (++room3_walk_tick > STAGE1A_ROOM1_WALK_TICKS)
+            room3_walk_tick = 1;
+        }
         stage1a_flyer_step(&stage1a_type2, &x);
         u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
                                          grounded && (pad & PAD_DOWN),
@@ -1266,6 +1302,7 @@ void main(void)
           flip = action_tick = action_charge = run_down_window = 0;
           x_fraction = jump_hold_updates = 0;
           x_speed = y_speed = 0;
+          room3_walk_tick = 0;
           grounded = 1;
           stage1a_type2 = (Stage1AFlyer){0};
           stage1a_wave = (Stage1AWave){0};
@@ -1303,6 +1340,8 @@ void main(void)
     }
 
     if (room == 3 && room3_exit_ticks > STAGE1A_ROOM3_EXIT_DELAY) {
+      bios_vblank_wait_default(); /* Let the preceding SAT finish its frame. */
+      bios_vdp_disp_disable();
       engine_transition_scene(FILE_STAGE2_MMD, FILE_STAGE2_MMD, 32, 160,
                               &next_module);
       return;
@@ -1335,7 +1374,8 @@ void main(void)
       u8 sprite_end = 0;
       if (room == 1) {
         u8 room_pose = room1_air_pose ? room1_air_pose : stage1a_room1_walk_ticks[room1_walk_tick];
-        stage1a_draw_room1_player(x, y, room_pose, flip, &sprite_end);
+        stage1a_draw_player_pieces(STAGE1A_ROOM1_WALK_TILE_BASE, x, y,
+                                  room_pose, flip, &sprite_end);
       } else if (room == 3 && run_down_window) {
         u8 frame = STAGE1A_ACTION_RUNDOWN_FRAME_FIRST +
           STAGE1A_ACTION_RUNDOWN_FRAME_COUNT - run_down_window;
@@ -1344,6 +1384,11 @@ void main(void)
       } else if (action_tick) {
         stage1a_draw_action_sprites(action_tick - 1, x, y, camera, flip,
                                     &sprite_end);
+      } else if (room == 3 && grounded) {
+        stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,
+                                  (s16)x - (s16)camera, y,
+                                  stage1a_room1_walk_ticks[room3_walk_tick],
+                                  flip, &sprite_end);
       } else {
         s16 origin_x = flip ? 40 : 8;
         s16 origin_y = room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32;
@@ -1364,6 +1409,8 @@ void main(void)
       if (sprite_end && items_active) stage_items_draw(sprite_end - 1, room, camera, 0, 320);
     }
     bios_copy_sprlist();
+    if (room == 3 && room3_reveal == ROOM3_DRAW_FIRST_SAT)
+      room3_reveal = ROOM3_WAIT_FOR_VBLANK;
     if ((bios_joy1_hit & PAD_START) && !run_down_combo) {
       engine_save_position(FILE_STAGE1A_MMD,
                            STAGE1A_SAVE_MARK | ((u16)room << 11) |

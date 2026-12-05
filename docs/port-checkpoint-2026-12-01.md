@@ -217,7 +217,8 @@ posições CRAM).
   70% dos pixels de HUD correspondem às screenshots PCE.
 - A build oficial `EU/PAL` compilou em
   `build/valis3-stage1-pal-40x32-hud.iso`. Para a captura local foi necessária
-  uma build diagnóstica `US/PAL`; ela mostra 320×240 H40/V30 a 59,923 Hz. Sem
+  uma build diagnóstica híbrida (`US` security + modo VDP `PAL`); ela mostra
+  320×240 H40/V30 a 59,923 Hz. Sem
   BIOS EU compatível, a execução real a 50 Hz ainda não foi verificada.
 - O atlas SAT do save estático não contém sprite desenhável. A extração
   corrigida contém 1.792 tiles e 20.480 bytes de dados variáveis/objetos ainda
@@ -244,7 +245,8 @@ blocos PCE em ordem de setor.
 Retomada a partir do checkpoint anterior. A compilação corrente está em
 `build/valis3-stage1a-rooms-pal.iso` (EU/PAL, H40/V30, 320×240), sem teste de
 boot: a máquina local ainda não tem BIOS EU compatível. O alvo continua 50 Hz;
-o único diagnóstico local PAL reportou 59,923 Hz.
+o único diagnóstico local híbrido US/PAL reportou 59,923 Hz, não os 50 Hz do
+alvo EU/PAL.
 
 - Os quatro mapas runtime continuam reconstruídos pelo inicializador `$42A3`.
   `tools/compare_stg1a_room_pack.py` compara cada recorte 40×32 e o HUD 40×4
@@ -2739,10 +2741,51 @@ das transferências de sprites e do limite dos bancos em VRAM.
 
 ## Retomada — captura r3 e posições dos sprites — 5 de dezembro de 2026
 
-Confirmei a região do alvo: EU/PAL com BIOS europeia, 49,701 fps e 320×240. Não usei PAL-M; o diagnóstico US-security/PAL de 59,923 fps era uma captura separada e não vale para medir o posicionamento. O build atual usa 64 cores simultâneas e modo H40/V30.
+O alvo da captura r3 é EU/PAL, com BIOS europeia, 49,701 fps e 320×240. As capturas antigas a 59,923 fps vieram do perfil híbrido US-security + modo VDP PAL, usado para boot local quando faltava uma BIOS EU configurada. Esse perfil não valida o alvo de 50 Hz e não deveria ter sido usado como referência final de posição; chamar isso simplesmente de `US-security/PAL` também causou a confusão com PAL-M. A taxa e a resolução não bastam para confirmar a codificação analógica PAL-M. O build atual usa 64 cores simultâneas e modo H40/V30.
 
 A ISO r3, `build/stg1a-room1-walk-eu-pal-r3.iso`, mede 3.344.384 bytes e tem SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura EU/PAL está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros entre PAL 2378 e 3450, área 3 completa a partir do PAL 2573, update 1027 a partir do PAL 3429 e entrada da área 4 no PAL 3450.
 
 A comparação quadro a quadro usa o trace PCE japonês do save estático e o SAT da iteração PAL anterior. O Type 22 conferiu posição em 854/854 pares, com a peça visível em 794; a base atual é 1112. O Type 19 conferiu o envelope em 785/854 pares. Uma ausência ocorre no update 608 durante a troca de mapa/paleta. As outras 62 diferenças são só as caixas: 35 têm 8 px de linhas transparentes na caixa SAT do PCE e 27 usam a caixa MD 32×32 para partes PCE 16×16. As amostras visuais favorecem offset (0,0), sem deslocamento consistente. O Type 20 alinhou todas as 413 poses visíveis; nos outros 441 pares estava fora da janela nos dois sistemas.
 
 O relatório CSV detalha cada par em `build/stg1a-area3-entry-eu-pal-r3-full-20261205/sprite-position-compare.csv`; o resumo está em `sprite-position-compare.json`, junto com `current-type22.csv`. Essa execução não mudou o código do renderer. Ela confirma a posição no trecho roteirizado da área 3, mas não conclui STG1A nem substitui uma gravação de gameplay PCE. Próxima etapa: abrir os saves Mednafen fornecidos, comparar a seção interativa e fechar a área 4 seguindo a ordem original das fases PCE.
+
+## Retomada — área 4 completa e passagem para STG2A — 5 de dezembro de 2026
+
+Build `build/stg1a-area4-full-eu-pal-r5.iso`, SHA-256
+`ca0942375c1f5989df7416bfdae012e05c90fbb9c155501c67d12997550e3692`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. Comparei a rota vinda da
+área 3 e a partida direta de um checkpoint da área 4. Ambas seguram RIGHT
+até a saída. A referência é a inicialização separada da área 4 do PCE a
+partir do save estático, com transferência após o update 237. O alinhamento
+6:5 foi calibrado pela posição de Valis e da câmera antes do inimigo.
+
+Na rota contínua, os dez pares finais amostrados da área 3 mantêm a
+posição do Type 22. O PAL 3429–3432 fica preto durante o carregamento.
+O 3433 mostra a área 4 com mapa, paleta e SAT prontos. O carregador restaura
+os padrões base reutilizados pela área 3 e envia a paleta depois de preparar
+a VRAM para que o VBlank não altere o endereço durante esses envios.
+
+Em cada rota, os 198 quadros PAL cobrem a área 4 do update PCE 1 ao 237.
+Foram 11.007.051/11.007.051 pixels de fundo e 111.041/111.041 pixels opacos
+de Valis no recorte comum, após quantizar RGB. Valis reaproveita as peças
+existentes e sua animação segue os updates de movimento até a parede.
+O Type 2 conferiu em posição, quadro e orientação nos 81 pares com o ator.
+Os 21.373 pixels do Type 2 conferem com o mapa de cores do port, com
+5.233 coincidências sem a remapagem. O desenho corrige os 8 px em Y e o
+espelhamento. Junto à parede, o mergulho reutiliza a trajetória relativa
+existente a partir da posição atual. A escrita da pose usa bytes separados
+para evitar o acesso desalinhado que travava o 68000 ao criar o inimigo.
+
+Na mesma rota contínua, a tela fica preta no PAL 3634, a mudança de módulo
+ocorre no PAL 3650 e o 3702 é o primeiro quadro visível de STG2A. A paleta
+de STG2A já está completa nesse quadro e os sprites já estão na SAT. O
+teste confirmou a chegada em (32, 160) e Continue a frio em (76, 160).
+O teste separado da onda carregada marcou 3 pontos de dano no PAL 2742
+com a aproximação calibrada de 122 quadros PAL de RIGHT.
+
+Artefatos em `build/stg1a-area4-full-20261205`: `area3-to-area4.csv`,
+`area3-exit-type22.csv`, `release-natural/area4-comparison.csv`,
+`release-direct/area4-comparison.csv` e `release-check/handoff/handoff.json`.
+O trace PCE encerra na transferência de disco e não mede as imagens de
+carregamento de STG2A. Outros percursos e VCE de gameplay ao vivo continuam
+fora da cobertura desta comparação.
