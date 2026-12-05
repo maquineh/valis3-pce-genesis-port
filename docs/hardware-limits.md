@@ -18,8 +18,9 @@ reports 49.701 fps. The serialized VDP registers at frame 2748 were
 `R1=$7C` and `R12=$81`, confirming 320×240 active output. Rows 224–239 are
 black inside the active display in both the earlier and current captures.
 The check establishes the display mode; matching the scene composition is a
-separate visual check. The earlier US-security/PAL run at 59.923 Hz remains
-diagnostic only. [Genesis Plus GX VDP timing](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/system.c)
+separate visual check. The earlier diagnostic combined US security code with
+PAL VDP mode and ran at 59.923 Hz; it does not validate the EU/PAL 50 Hz target.
+[Genesis Plus GX VDP timing](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/system.c)
 
 The source PCE viewport is 256×224 (32×28 cells). Preserve the source pixels
 at 1:1 scale. The STG1A PAL profile displays a 40×30 viewport and stores a

@@ -1,6 +1,8 @@
 ### Retomada atual — EU/PAL e auditoria de sprites — 5 de dezembro de 2026
 
-O alvo desta captura é EU/PAL: o ISO foi compilado com região EU e vídeo PAL, a BIOS é europeia e a saída do emulador registra 49,701 fps em 320×240, no modo H40/V30. Não é PAL-M. O log US-security/PAL de 59,923 fps é um diagnóstico antigo e não serve como referência de posição.
+Minha resposta anterior dizendo que não era PAL-M foi categórica demais. As capturas antigas chamadas `US-security/PAL` vieram de um perfil diagnóstico híbrido: código de segurança US com o modo PAL de 240 linhas, mas execução a 59,923 fps. Usei esse perfil para conseguir iniciar uma build local quando ainda faltava uma BIOS EU configurada; foi um erro deixar essa captura servir de referência para o alvo de 50 Hz. O perfil da captura atual é `EU/PAL`, com BIOS europeia e 49,701 fps em 320×240 H40/V30. A taxa e a resolução, sozinhas, não demonstram a codificação analógica de cor PAL-M.
+
+Os sete saves Mednafen fornecidos são das fases STG2A, STG2C, STG3A e STG4A; nenhum está em STG1A e o usuário confirmou que são os únicos. Para STG1A, a comparação disponível continua sendo o trace PCE quadro a quadro contra a captura atual do Mega CD, derivada de save estático.
 
 ISO: `build/stg1a-room1-walk-eu-pal-r3.iso`, 3.344.384 bytes, SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura completa está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros, PAL 2378–3450; o primeiro quadro completo da área 3 é o 2573, o update PCE 1027 aparece primeiro no PAL 3429 e o PAL 3450 já está na área 4.
 
@@ -155,7 +157,9 @@ title still use H32. The latest EU/PAL ISO for the current STG1A entry compariso
 `build/stg1a-room1-walk-eu-pal-r2.iso` (3,344,384 bytes, SHA-256
 `0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68`), compiled with `tools/build_megacd.ps1 -Region EU -Video PAL`.
 Four H40 actor samples and their backgrounds pass direct image comparison in a
-US-security/PAL diagnostic build, which reports 59.923 Hz. The local EU BIOS is
+diagnostic build with US security code and PAL VDP mode, which reports 59.923 Hz.
+This hybrid profile does not validate the requested EU/PAL 50 Hz target. The
+local EU BIOS is
 `build/campaign-save-pal-20261203/system/bios_CD_E.bin` (MD5
 `E66FA1DC5820D254611FDCDBA0662372`). In the current-source Genesis Plus GX run,
 VDP registers confirm H40/V30: `R1=$7C` enables PAL's 240-line mode and
@@ -660,8 +664,9 @@ physics and event sprite integration compiled into
 `build/valis3-stage1a-stream-physics-pal.iso` (3,135,488 bytes). It was not
 launched in the local emulator because its configured system folder has no EU
 BIOS. The current EU/PAL build with the area-3 script is documented below. An earlier
-US-security/PAL diagnostic booted at 320×240 H40/V30 but reported 59.923 Hz,
-so it does not certify the requested 50 Hz runtime.
+The diagnostic with US security code and PAL VDP mode booted at 320×240 H40/V30
+but reported 59.923 Hz. That hybrid run does not certify the requested EU/PAL
+50 Hz runtime.
 
 The earlier H40 verification of the single-room player-art build compares four representative full-screen samples:
 PCE frames 100, 125, 225 and 250 with Mega CD frames 2550, 2412, 2603 and
