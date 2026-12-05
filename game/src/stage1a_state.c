@@ -60,7 +60,13 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #error "STG1A area 2 sprite tiles overlap the VDP tables"
 #endif
 
-#define STAGE1A_ROOM2_EVENT_TILE_BASE 1109
+#if STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_BASE + STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_COUNT > STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE
+#error "STG1A area 3 intro sprites overlap the Type 22 bank"
+#endif
+#if (STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE + STAGE1A_ROOM2_LATE_TYPE22_VDP_CAPACITY) * 32 > STAGE1A_H40_SAT_ADDR
+#error "STG1A area 3 Type 22 tiles overlap the VDP tables"
+#endif
+
 #define STAGE1A_ROOM0_EXIT_X 752
 #define STAGE1A_ROOM1_EXIT_Y 368
 #define STAGE1A_ROOM1_WALL_X 155
@@ -345,6 +351,8 @@ static void stage1a_update_event_objects(u8 room)
 
 static const Stage1ARoom2LateAsset *stage1a_room2_late_asset(
   u8 object_type, u8 frame_id);
+static void stage1a_upload_word_ram_tiles(u16 tile_base, const u8 *tiles,
+                                          u16 tile_count);
 
 static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
                                      s16 anchor_x, s16 anchor_y,
@@ -391,8 +399,7 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     frame_flip = base_frame->horizontal_flip;
     frame_origin_x = base_frame->origin_x;
     frame_origin_y = base_frame->origin_y;
-    if (room == 2 && stage1a_room2_script_tick <
-        STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
+    if (room == 2) {
       if (object_type == 22)
         tile_base = STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE;
       else if (object_type == 19)
@@ -401,8 +408,7 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
         tile_base = STAGE1A_ROOM2_LATE_TYPE20_VDP_BASE;
       tile_offset_base = base_chunks[first_chunk].tile_offset;
     } else
-      tile_base = room == 2
-        ? STAGE1A_ROOM2_EVENT_TILE_BASE : STAGE1A_EVENT_TILE_BASE;
+      tile_base = STAGE1A_EVENT_TILE_BASE;
   }
 
   for (u16 n = 0; n < chunk_count; ++n) {
@@ -472,11 +478,10 @@ static void stage1a_load_room2_late_asset(u8 object_type, u8 frame_id)
   const Stage1ARoom2LateAsset *asset =
     stage1a_room2_late_asset(object_type, frame_id);
   if (!asset) return;
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                            asset->vdp_tile_base)),
+  stage1a_upload_word_ram_tiles(asset->vdp_tile_base,
     res_stage1a_room2_late_event_tiles +
       (u32)asset->rom_tile_offset * 32,
-    asset->tile_count * 16);
+    asset->tile_count);
 }
 
 static void stage1a_load_room2_early_event_frame(u8 object_type,
@@ -510,55 +515,46 @@ static void stage1a_load_room2_early_event_frame(u8 object_type,
   if (!tile_count || tile_count > tile_capacity ||
       chunk->tile_offset + tile_count > STAGE1A_ROOM2_EVENT_TILE_COUNT)
     return;
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                            vdp_tile_base)),
+  stage1a_upload_word_ram_tiles(vdp_tile_base,
     res_stage1a_room2_event_tiles + (u32)chunk->tile_offset * 32,
-    tile_count * 16);
+    tile_count);
   if (object_type == 19)
     stage1a_room2_early_type19_frame = frame_id;
   else if (object_type == 20)
     stage1a_room2_early_type20_frame = frame_id;
 }
 
-static void stage1a_update_room2_late_actor_tiles(void)
+static void stage1a_commit_room2_actor_tiles(void)
 {
-  if (stage1a_room2_script_tick >= STAGE1A_ROOM2_ACTOR_REPLAY_COUNT) return;
+  if (!stage1a_room2_script_tick ||
+      stage1a_room2_script_tick >= STAGE1A_ROOM2_ACTOR_REPLAY_COUNT) return;
+  Stage1ARoom2ActorReplay actor;
+  stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &actor);
   if (stage1a_room2_script_tick <
       STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
-    Stage1ARoom2ActorReplay replay;
-    stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
-    const Stage1ARoom2ActorReplay *actor = &replay;
-    if (actor->type19_frame &&
-        actor->type19_frame != stage1a_room2_early_type19_frame)
-      stage1a_load_room2_early_event_frame(19, actor->type19_frame);
-    if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
-        actor->type20_frame != stage1a_room2_early_type20_frame)
-      stage1a_load_room2_early_event_frame(20, actor->type20_frame);
+    if (actor.type19_frame &&
+        actor.type19_frame != stage1a_room2_early_type19_frame)
+      stage1a_load_room2_early_event_frame(19, actor.type19_frame);
+    if ((actor.flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
+        actor.type20_frame != stage1a_room2_early_type20_frame)
+      stage1a_load_room2_early_event_frame(20, actor.type20_frame);
     return;
   }
 
   if (!stage1a_room2_late_type22_loaded) {
-    bios_vdp_disp_disable();
     stage1a_load_room2_late_asset(22, 125);
-    bios_vdp_disp_enable();
     stage1a_room2_late_type22_loaded = 1;
   }
-  Stage1ARoom2ActorReplay replay;
-  stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
-  const Stage1ARoom2ActorReplay *actor = &replay;
-  if (stage1a_room2_script_tick ==
-      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE)
-    return;
-  if (actor->type19_frame != stage1a_room2_late_type19_frame) {
-    if (actor->type19_frame != 50 && actor->type19_frame != 51)
-      stage1a_load_room2_late_asset(19, actor->type19_frame);
-    stage1a_room2_late_type19_frame = actor->type19_frame;
-    return;
+  if (actor.type19_frame != stage1a_room2_late_type19_frame) {
+    if (actor.type19_frame != 50 && actor.type19_frame != 51)
+      stage1a_load_room2_late_asset(19, actor.type19_frame);
+    stage1a_room2_late_type19_frame = actor.type19_frame;
   }
-  if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
-      actor->type20_frame != stage1a_room2_late_type20_frame) {
-    stage1a_load_room2_late_asset(20, actor->type20_frame);
-    stage1a_room2_late_type20_frame = actor->type20_frame;
+  if ((actor.flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
+      actor.type20_frame != stage1a_room2_late_type20_frame) {
+    if (actor.type20_frame != 52)
+      stage1a_load_room2_late_asset(20, actor.type20_frame);
+    stage1a_room2_late_type20_frame = actor.type20_frame;
   }
 }
 
@@ -568,17 +564,10 @@ static void stage1a_draw_room2_actor_replay(u8 *next_slot)
   Stage1ARoom2ActorReplay replay;
   stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
   const Stage1ARoom2ActorReplay *actor = &replay;
-  u8 type19_frame = stage1a_room2_script_tick <
-      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE
-      ? stage1a_room2_early_type19_frame
-      : stage1a_room2_late_type19_frame;
-  if (actor->type19_frame && actor->type19_frame == type19_frame)
+  if (actor->type19_frame)
     stage1a_draw_event_frame(2, 19, actor->type19_frame,
       STAGE1A_ROOM2_TYPE19_SCREEN_X, actor->type19_y, next_slot);
-  if ((actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE) &&
-      actor->type20_frame == (stage1a_room2_script_tick <
-        STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE
-        ? stage1a_room2_early_type20_frame : stage1a_room2_late_type20_frame))
+  if (actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE)
     stage1a_draw_event_frame(2, 20, actor->type20_frame,
       STAGE1A_ROOM2_TYPE20_SCREEN_X, actor->type20_y, next_slot);
   if (actor->type19_frame)
@@ -1181,7 +1170,12 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
-    if (room == 2) stage1a_commit_room2_script_map();
+    if (room == 2) {
+      stage1a_commit_room2_script_map();
+      /* The BIOS just copied the SAT from the previous iteration. Upload
+       * the tiles for that same script tick before advancing the actors. */
+      stage1a_commit_room2_actor_tiles();
+    }
     u16 previous_x = x, previous_y = y;
     u16 pad = bios_joy1_hold;
     u8 cast = stage_spell_input() && campaign_items.mana >= item_spell_cost(campaign_items.magic);
@@ -1279,10 +1273,7 @@ void main(void)
         room3_exit_ticks = x >= STAGE1A_ROOM3_EXIT_START_X ? room3_exit_ticks + 1 : 0;
       }
       stage1a_update_event_objects(room);
-      if (room == 2) {
-        stage1a_update_room2_script();
-        stage1a_update_room2_late_actor_tiles();
-      }
+      if (room == 2) stage1a_update_room2_script();
     }
 
     if (room == 2 && stage1a_room2_script_tick >=

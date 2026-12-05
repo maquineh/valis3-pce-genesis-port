@@ -19,9 +19,9 @@ def source_position(trace):
     return None
 
 
-def target_position(snapshot):
+def target_position(snapshot, tile):
     for sprite in snapshot["sprites"]:
-        if (sprite["tile"] == 1109
+        if (sprite["tile"] == tile
                 and -sprite["h"] < sprite["y"] < snapshot["dimensions"][1]):
             return sprite["x"], sprite["y"]
     return None
@@ -32,6 +32,8 @@ def main():
     parser.add_argument("pce_trace", type=Path)
     parser.add_argument("pal_snapshots", type=Path)
     parser.add_argument("csv_output", type=Path)
+    parser.add_argument("--type22-tile", type=int, default=1112,
+                        help="first Type 22 tile (1109 for older captures)")
     args = parser.parse_args()
 
     source = {
@@ -49,7 +51,7 @@ def main():
         if current["frame"] != previous["frame"] + 1:
             raise ValueError(f"Missing PAL frame before {current['frame']}")
         expected = source_position(source[update])
-        actual = target_position(current)
+        actual = target_position(current, args.type22_tile)
         rows.append({
             "pal_frame": current["frame"],
             "current_tick": current["room2_tick"],

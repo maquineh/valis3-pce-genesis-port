@@ -2658,3 +2658,30 @@ de 49,701 Hz e usa a referência PCE em replay a partir do save estático.
 `0fefa7ee3deab7024b5f3d8b558e1e1cd66599f684e17d22feff30b03eb0fd33`.
 Os PNGs e a SAT estão na pasta `verified` da captura. O resumo da
 transição está em `transition.json`.
+
+## Retomada — sincronização dos sprites da área 3 — 5 de dezembro de 2026
+
+Os tiles dos atores passam a ser enviados após o VBlank que publica a SAT
+da iteração anterior. As duas transferências podem ocorrer nesse VBlank.
+O Type 22 foi movido para 1112–1363. O banco da abertura termina no tile 1111
+e os bytes dos recursos gráficos são os mesmos.
+
+No replay EU/PAL de 49,701 Hz, os 854 pares dos Types 19 e 20 conferiram em
+posição, tamanho, presença na SAT e conteúdo dos tiles. A peça esquerda do
+Type 22 conferiu nos mesmos 854 pares. Os sete quadros amostrados da abertura
+conferiram, incluindo todos os 16 tiles da peça do update 8. Nos 15 PNGs
+remedidos para o Type 19, os 1.634 pixels quantizados que distinguem as poses
+conferiram com a pose esperada. A referência é o mesmo trace PCE derivado do
+save estático.
+
+PAL 2571 permanece preto durante a troca. O PAL 2572 exibe o fundo completo
+da área 3 e coincide com os 57.344 pixels quantizados do recorte de referência.
+Passaram as regressões de A/C nas áreas 2 e 3 e as duas rotas para STG2A,
+incluindo Continue a frio. A auditoria de layout confirmou os limites dos
+bancos de tiles e das tabelas VDP.
+
+ISO `build/stg1a-area3-sprite-sync-eu-pal.iso`, SHA-256
+`f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`.
+Evidência local em `build/stg1a-area3-sprite-sync-20261205`, com
+`actor-audit/type19-type20-frames.csv`, `type22-frames.csv`,
+`visual-regression.json`, `event-actions` e `handoff`.
