@@ -2991,7 +2991,7 @@ Artefatos locais em `build/stg2b-transition-audit-20261205`:
 
 ## Retomada — animação de dano da STG1A em NTSC — 5 de dezembro de 2026
 
-Branch `checkpoint/2026-12-01-frames`; base desta retomada `485f82b`. O alvo
+Branch `checkpoint/2026-12-01-frames`; base desta retomada `80a798a`. O alvo
 permanece US/NTSC 60 Hz, H40/V28, 320×224, dentro das 64 cores simultâneas do
 Mega Drive.
 
@@ -3019,9 +3019,21 @@ Mega Drive.
   `pce-post-damage-source-r5/`, `action-hurt-r1/` e
   `combat-hurt-clean-us-bios-r3/`.
 
-O alinhamento visual da animação ainda não está certificado pixel a pixel;
-alguns offsets precisam de revisão. VCE/CRAM em gameplay e atores fora da rota
-observada também continuam sem evidência. Próxima ação: comparar cada máscara
-de dano PCE com os PNGs NTSC, ajustar origem/espelhamento se necessário e
-repetir a captura antes de fechar a STG1A. Não iniciar STG2A final nem as fases
-posteriores até esse checkpoint ser resolvido.
+A revisão quadro a quadro corrigiu dois problemas no empacotador: ordem de bits
+horizontal dos tiles PCE e aplicação duplicada do flip nas poses capturadas
+viradas à esquerda. A build experimental `build/valis3-stg1a-hurt-ntsc-r3.iso`
+tem SHA-256 `71A948D31E7ED12E757378FD98B10E36EFFF583BC5190692CF87EEA4015040A9`.
+Genesis Plus GX reportou 59,923 Hz; contato e dash passaram novamente.
+
+Os 46 updates PCE 318–363 e os quadros Mega CD 2845–2890 estão alinhados em
+(0,0). A máscara-fonte confere em 23.052/23.052 pixels; o alvo confere
+integralmente em 38/46 quadros. Os oito restantes (348–355) têm um efeito claro
+sobreposto no alvo, sem gameplay PCE disponível para validar a origem. Relatório
+e imagem: `build/stg1a-area4-full-20261205/ntsc-audit/damage-pixel-audit-r1.json`
+e `damage-crop-pairs-r3.png`.
+
+Próxima ação: identificar a diferença visual dos updates 348–355 sem declarar
+paridade pixel a pixel para eles. Continuam abertas a captura PCE ao vivo de
+VCE/CRAM e a verificação dos atores fora da rota. Não fechar STG1A nem avançar
+para STG2A até registrar esses limites; depois, seguir as fases na ordem do
+PCE.

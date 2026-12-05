@@ -3133,8 +3133,30 @@ e causando 3 de dano. Capturas, traces PCE e comparação ficam em
 `build/stg1a-area4-full-20261205/ntsc-audit/combat-hurt-clean-us-bios-r3`,
 `pce-post-damage-source-r5` e `action-hurt-r1`.
 
-A comparação visual das novas poses ainda precisa de ajuste fino: as máscaras
-e caixas de tela das amostras estão próximas, mas não foi certificado o acordo
-pixel a pixel de todos os frames. Não fechar a STG1A nem iniciar a fase seguinte
-até resolver esse alinhamento, a captura PCE ao vivo da VCE/CRAM e os atores
-fora da rota medida.
+A revisão quadro a quadro encontrou duas causas no pacote inicial: a extração
+lia os pixels de cada palavra VRAM do PCE na ordem horizontal errada, e o flip
+da captura virada para a esquerda era reaplicado no Mega Drive. O empacotador
+agora decodifica bit 15 primeiro, normaliza as imagens para a direita e ajusta
+os offsets para o flip de runtime acontecer uma vez.
+
+A build experimental US/NTSC r3 mede 3.354.624 bytes (SHA-256
+`71A948D31E7ED12E757378FD98B10E36EFFF583BC5190692CF87EEA4015040A9`). A paleta
+PCE 5 continua mapeada sem erro para a CRAM 3: 51.641/51.641 pixels do pacote
+foram remapeados exatamente. A 59,923 Hz, o teste de combate passou novamente:
+contato 24→22 HP, segundo contato na RAM do Mega CD no quadro 2933 (22→20 HP) e
+RUN+DOWN derrotando o Type 2 no quadro 2848 com 3 de dano.
+
+A auditoria pareou os 46 updates PCE 318–363 com os quadros Mega CD 2845–2890
+(offset +2527). As máscaras-fonte conferem em 23.052/23.052 pixels. O offset
+de melhor correspondência é (0,0) nos 46 updates; 38 quadros também têm todos
+os pixels do jogador exatos no alvo. Nos updates 348–355, um efeito claro
+adicional sobrepõe parte da personagem: o alvo mantém 20.932/23.052 pixels na
+CRAM 3 e 19.820/23.052 pixels são exatos no total. Como os saves fornecidos não
+incluem gameplay STG1A, ainda não confirmei se esse efeito sobreposto também
+aparece no PCE. Relatório: `build/stg1a-area4-full-20261205/ntsc-audit/damage-pixel-audit-r1.json`;
+comparação visual: `build/stg1a-area4-full-20261205/ntsc-audit/damage-crop-pairs-r3.png`.
+
+A posição dos sprites de dano está alinhada em todos os 46 updates. A STG1A
+continua aberta para explicar esse efeito nos oito quadros, obter evidência PCE
+ao vivo da VCE/CRAM e verificar atores fora da rota medida. Fechar essas lacunas
+antes da revisão final da STG1A e seguir depois a ordem de fases do PCE.

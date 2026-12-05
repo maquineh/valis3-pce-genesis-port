@@ -95,6 +95,8 @@ def build_action(state, segments):
                         update["camera_y_12_4_raw"]) / 16
             frame_items = []
             allowed_palettes = segment.get("palettes", SOURCE_PALETTES)
+            canonicalize_horizontal = segment.get(
+                "canonicalize_horizontal", False)
             for source in update["source_sat"]:
                 pattern = source["pattern"]
                 attr = source["attributes"]
@@ -103,11 +105,17 @@ def build_action(state, segments):
                     continue
                 width, height, _ = sprite_size(attr)
                 key = (pattern, palette_id, width, height,
-                       bool(attr & 0x8000), bool(attr & 0x0800))
+                       bool(attr & 0x8000), bool(attr & 0x0800),
+                       canonicalize_horizontal)
                 if key not in keys:
-                    rows = decode_sprite(vram, pattern, attr)
+                    # The HuC6270 shifts each little-endian VRAM word from bit
+                    # 15 first, so the high byte supplies the left eight pixels.
+                    rows = decode_sprite(vram, pattern, attr,
+                                         high_byte_first=True)
                     if len(rows) != height or len(rows[0]) != width:
                         raise ValueError(f"pattern {pattern} has unexpected dimensions")
+                    if canonicalize_horizontal:
+                        rows = [row[::-1] for row in rows]
                     keys[key] = len(sprites)
                     source_rows[key] = rows
                     sprites.append({
@@ -117,6 +125,8 @@ def build_action(state, segments):
                         "height": height,
                         "vertical_flip_baked": bool(attr & 0x8000),
                         "horizontal_flip_baked": bool(attr & 0x0800),
+                        "high_byte_first": True,
+                        "canonicalized_horizontal": canonicalize_horizontal,
                         "rows": rows,
                     })
                 sid = keys[key]
@@ -125,9 +135,12 @@ def build_action(state, segments):
                     pixel for row in rows for pixel in row if pixel)
                 if pattern == STATIC_PATTERN:
                     continue
+                item_x = int(source["screen_x"] - player_x)
+                if canonicalize_horizontal:
+                    item_x = -item_x - width
                 frame_items.append({
                     "sprite_id": sid,
-                    "x": int(source["screen_x"] - player_x),
+                    "x": item_x,
                     "y": int(source["screen_y"] - player_y),
                     "source_x": source["screen_x"],
                     "source_y": source["screen_y"],
@@ -217,7 +230,8 @@ def build_action(state, segments):
 def source_sprite_image(state, source):
     attr = source["attributes"]
     palette_id = attr & 0x0F
-    rows = decode_sprite(state["VRAM"][2], source["pattern"], attr)
+    rows = decode_sprite(state["VRAM"][2], source["pattern"], attr,
+                         high_byte_first=True)
     cram = source_sprite_cram(state)
     image = Image.new("RGBA", (len(rows[0]), len(rows)), (0, 0, 0, 0))
     pixels = image.load()
@@ -341,7 +355,8 @@ def render_comparison(state, segments, traces, sprites, frames, mappings,
             key = (pattern, palette_id, attr)
             if key not in sprite_cache:
                 sprite_cache[key] = md_rgb_image(
-                    decode_sprite(state["VRAM"][2], pattern, attr),
+                    decode_sprite(state["VRAM"][2], pattern, attr,
+                                  high_byte_first=True),
                     palette_id, mappings, palette_lines, palette)
             md.alpha_composite(sprite_cache[key],
                                (source["screen_x"], source["screen_y"]))
@@ -397,6 +412,9 @@ def main():
                         help="optional source trace containing Valis's damage animation")
     parser.add_argument("--hurt-first-update", type=int, default=318)
     parser.add_argument("--hurt-last-update", type=int, default=363)
+    parser.add_argument("--hurt-source-facing", choices=("left", "right"),
+                        default="left",
+                        help="direction of the PCE source capture; packed assets are normalized to face right")
     parser.add_argument("--hurt-render-dir", type=Path,
                         help="PCE render folder for --hurt-trace")
     parser.add_argument("--output", type=Path,
@@ -432,6 +450,8 @@ def main():
             "last_update": args.hurt_last_update,
             "render_dir": args.hurt_render_dir,
             "palettes": (5,),
+            "canonicalize_horizontal": args.hurt_source_facing == "left",
+            "source_facing": args.hurt_source_facing,
         })
     elif args.hurt_render_dir:
         parser.error("--hurt-render-dir requires --hurt-trace")
@@ -502,6 +522,9 @@ def main():
             "source_update_range": [segment["first_update"],
                                     segment["last_update"]],
             "palettes": list(segment.get("palettes", SOURCE_PALETTES)),
+            "source_facing": segment.get("source_facing"),
+            "canonicalized_horizontal": segment.get(
+                "canonicalize_horizontal", False),
         } for segment in segments],
         "target_palette_lines": palette_lines,
         "palette_mapping": palette_reports,
