@@ -25,7 +25,7 @@ STATE = ROOT / 'states' / (
     'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1')
 # Keep the room-1 scripted object first so palette allocation can preserve its
 # existing mapping before adding the Type 16 object observed in the full loop.
-OBJECT_TYPES = (17, 16, 22, 19, 20)
+OBJECT_TYPES = (17, 16, 18, 22, 19, 20)
 # The full $42D8 frame trace switches Type 17 to animation $2D at source
 # update 87, with Type 16's position copied into the object slot.
 # The room-2 frame trace switches Type 19 from animation $1E to $22 at

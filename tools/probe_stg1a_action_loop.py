@@ -74,17 +74,14 @@ def render_frame(emu, colors, output, include_sprites=True):
         y, x, pattern, attributes = struct.unpack_from("<4H", sat_raw, offset)
         screen_y = (y & 0x03FF) - 64
         screen_x = (x & 0x03FF) - 32
-        if screen_y < 0 or screen_x < 0 or screen_y >= 512 or screen_x >= 512:
-            screen_y = screen_x = 0xFFFF
-        struct.pack_into("<4H", sat, offset, screen_y, screen_x,
-                         pattern, attributes)
+        struct.pack_into("<hhHH", sat, offset, screen_y, screen_x, pattern, attributes)
 
     scroll_x = emu.regs[7] & 0x01FF
     scroll_y = emu.regs[8] & 0x01FF
     background, opaque = render_background(
         bytes(emu.vram), colors, scroll_x, scroll_y)
     image = (composite_sprites(background, opaque, bytes(emu.vram),
-                               colors, bytes(sat))
+                               colors, bytes(sat), signed_positions=True)
              if include_sprites else background)
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output)

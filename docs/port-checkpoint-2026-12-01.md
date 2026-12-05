@@ -2403,3 +2403,189 @@ Permanecem a análise visual e de comportamento dos demais atores da sala 2,
 os controles da área 3 e a cobertura integral da área 4. Depois de concluir
 STG1A, continuar na ordem do PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A,
 STG4B, STG4C e STG5A, validando H40 320×240 e até 64 cores simultâneas.
+
+## Retomada — transformação Type 18 na área 2 da STG1A — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe`. O Type 16 vira Type 18
+no update PCE 216 da rota de espera. O Type 17 deixa a SAT no mesmo update.
+O Type 18 repete os quadros 52–59 a cada 16 updates, cai com aceleração até
+2,5 px/update e sai da SAT a partir do 283. Seu estado congela no 334.
+O port restaura o estado inicial dos dois atores ao carregar a área 2.
+O roteiro permanece fora da seleção de alvos da onda; o Type 2 recebe dano
+normalmente na área 4.
+
+O packer acrescenta 64 tiles (1077–1140) e reserva as três cores do Type 18
+que faltavam na linha 3. Elas usam os índices 59–61 depois da troca. O offset
+do recurso da paleta é em bytes para a BIOS europeia. O primeiro envio do
+banco ampliado cruzava `$220000` e corrompia o fim dos padrões. A divisão do
+DMA em dois envios produziu os 304 tiles intactos nos snapshots do VDP.
+
+Build EU/PAL `build/stg1a-type18-eu-pal-20261204/stg1a-type18-eu-pal.cue`,
+ISO SHA-256 `d4f1f55c81372f91906c52be89c3a1df78ae40bed9077bc7916ad61350637d85`.
+O teste a 49,701 Hz marcou a troca lógica no PAL 2564 e o primeiro frame
+visível no 2565. Os 64 pixels opacos desse frame conferem com os tiles e a
+CRAM após quantização RGB. O último frame visível é o PAL 2620. Nove pulsos
+de A/C na área 2 renderizaram os mesmos 38 PNGs do controle. Os 128 estados
+amostrados também bateram. O controle da área 4 confirma dano 3 no Type 2.
+Handoff STG2A e Continue a frio passaram. Os relatórios ficam nos diretórios
+`pal-event-test-final`, `vdp-check-final`, `type2-final` e `handoff-final`
+dentro da pasta do build. `dist/valis3_mcd.json` contém a edição preexistente.
+
+Para retomar a comparação visual da área 2, usar esse CUE e os estados do
+VDP e reexecutar a comparação anterior por região SAT até o update 240. O
+timing acima usa o save estático do PCE e a rota de espera, com alvo EU/PAL
+emulado.
+
+## Retomada — revisão quadro a quadro da área 2 até o update 240 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com a transformação
+Type 18 do checkpoint anterior. Em `build/stg1a-area2-compare-20261204`, a
+referência PCE renderiza os 240 updates da espera, corrigindo a ordem das
+metades de 8 px na VRAM e a composição de sprites parcialmente fora da tela.
+Alinhei o primeiro Type 17 ao update 1 e usei a cadência 6:5 para os 200 pares.
+A janela da build corrigida vai do PAL 2388 ao 2587.
+
+Ajustei a âncora visual de Valis em −8 X e −24 Y na área 2. Os 117.000 pixels
+de Valis bateram. A seleção por índice das quatro linhas de CRAM corrige os
+tons dominantes do Type 16 e melhora a fidelidade de suas cores no atlas de
+68,03% para 84,69%. A carga observada fica em até 304 px e 13 sprites por
+linha graças ao recorte das camadas e à remoção das peças vazias de Valis.
+Os 393 tiles dos eventos e os 64 valores de CRAM conferiram no replay.
+
+Coincidência 3-bit no recorte comum 256×224 de 97,03% para 99,37%. Nas regiões
+SAT normalizadas, de 82,35% para 97,73%, com fundo a 100%. Os 21 quadros PAL
+com Type 18 produziram 1.289/1.289 pixels opacos coincidentes. O Type 18
+entra na lógica no PAL 2566 e aparece no 2567. Os resíduos de cor dos Types
+16/17 estão em `verified/residual-colors.json`. A troca de slots livres que
+melhor favorecia o Type 16 piorava a representação do Type 17, por isso foi
+mantida a distribuição compartilhada já validada.
+
+`stg1a-area2-visuais-eu-pal.cue`, ISO SHA-256
+`bd53ced1c6d0652a10bf8db99fcd76688392b77ac6c8e88eaaec6137a4a6a08e`.
+Genesis Plus GX EU/PAL a 49,701 Hz. Passaram A/C durante a transformação e
+o handoff com Continue a frio, em `pal-event-test.log` e `handoff.log`.
+Na área 4, o primeiro replay de medida ficou aquém do gatilho de aparição
+do Type 2. Após realinhar os comandos em +2 quadros PAL por causa do tempo
+de carga, as 56 amostras coincidiram com a build anterior. A onda tirou 3 HP
+no PAL 2744. O teste aceita `--gameplay-frame-offset 2` para esse CUE.
+Os CSVs, JSONs e as capturas comparam os diretórios `baseline` e `verified`.
+O replay do PCE parte do save estático com os dados de paleta do programa.
+
+Na próxima revisão visual, estender a medição à rota em movimento da área 2
+e usar a tabela de resíduos para avaliar a paleta em capturas ao vivo do PCE.
+
+## Retomada — Valis em movimento e paleta dos eventos da área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com as mudanças locais
+dos checkpoints anteriores. Captura em `build/stg1a-area2-movimento-20261204`.
+PCE com alternância RIGHT/LEFT nos updates 13, 68, 128 e 195 e câmera fixa.
+A calibração da inversão em `$24B9` preserva os passos de 4 perto do repouso
+na área 2, conforme o probe PCE `pce-reversal.json`. A coordenada X de Valis
+confere nos 200 quadros PAL, de 2386 a 2585, contra os updates 1–240 do PCE.
+
+O packer calcula os índices visíveis da composição H40. Plane A cobre o HUD
+de Plane B durante a área 2 e libera a linha 1 do CRAM. O Type 16 ocupa essa
+linha. O Type 17 usa as linhas 0, 2 e 3 com mapeamento exato. Após a troca,
+o Type 18 continua na linha 3. Os recursos da área passaram de 393 para 222
+tiles. Os snapshots confirmam todos os tiles, a CRAM e o pico do SAT de 144
+pixels e seis sprites por linha no percurso capturado.
+
+Pixels opacos quantizados no PAL. Type 16 311.949/311.949, Type 17
+88.462/88.462 e Type 18 1.289/1.289. Na transformação no update 216, Valis
+estava em X=68 e continuou para a esquerda. A imagem mostra o Type 18 no
+PAL 2565. A comparação completa 256×224 passou de 98,19% a 99,36%. Os 72.909
+pixels residuais ficam todos dentro dos limites SAT de Valis.
+
+Build `stg1a-area2-movimento-eu-pal.cue`, ISO SHA-256
+`c000c970fe9bc2caa96c56f668878d21d94a1109eecd026983c0f5de3e4bac14`.
+Genesis Plus GX com BIOS EU, 49,701 Hz e 320×240. Com e sem A/C durante a
+rota em movimento, os 200 PNGs e estados de VDP são iguais. Os testes de
+eventos e do handoff STG2A com Continue a frio também passaram. A edição
+anterior em `dist/valis3_mcd.json` continua no checkout.
+
+Para a próxima revisão visual da área 2, usar os pares do CSV para confrontar
+os quadros de caminhada de Valis com a sequência PCE. Os atores de roteiro
+já passaram a comparação de cores na rota medida.
+
+## Retomada — sequência e posição dos passos de Valis na área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com as alterações
+locais anteriores. O código PCE usa as poses `44, 45, 41, 42, 43, 41`,
+com durações `8, 8, 6, 8, 8, 6`. O cronômetro reinicia na pose 40 ao parar
+e continua em passos subpixel e nas inversões com velocidade não zero.
+`tools/pack_stg1a_room1_walk.py` empacota as peças dos descritores no estado
+STG1A, mantém os índices da paleta de Valis e aplica os offsets SAT de cada
+peça. O ID 41 usa 16 px a X−8, em vez do alinhamento X−16 das poses de 32 px.
+Os 128 tiles ocupam 1059–1186, após o banco dos eventos da sala.
+
+Em `build/stg1a-area2-passos-20261204`, o comparador confirmou o ciclo nos
+240 updates PCE e a SAT de Valis nos 200 pares PAL 2387–2586. Em caminhada,
+são 94.484/94.484 pixels opacos (47.598 antes). A imagem completa 256×224
+coincidiu em 11.468.800/11.468.800 após quantização RGB. No update 216 o
+Type 18 aparece no PAL 2566. Valis está em X=68, pose 41, para a esquerda.
+Quatro pulsos de A/C durante a caminhada preservaram os 200 quadros e
+snapshots de VDP. Os testes de evento e do Continue de STG2A passaram.
+
+`stg1a-area2-passos-eu-pal.cue`, ISO SHA-256
+`b65ec01ecfe645e7c522913f44c0169c9605330dc44fcec64820c70d57345530`.
+Genesis Plus GX, BIOS europeia, 49,701 Hz e 320×240. A referência PCE
+continua sendo a rota sintética iniciada com o save estático. A correção
+abrange Valis no chão da área 2. Para medir recortes que faltam da STG1A,
+reusar a captura por peça com Valis no ar e no percurso até o buraco, antes
+de comparar a entrada da área 3. O release em `dist/` permanece como estava.
+
+## Retomada — poses aéreas da área 2 e entrada da área 3 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com os ajustes locais
+anteriores. Os relatórios estão em `build/stg1a-area2-ar-20261204`. O replay
+PCE combina um pulo sustentado para a direita, um toque curto para a esquerda
+e a queda pelo buraco pela direita. A pose 46 compõe três peças na subida.
+A pose 47 compõe quatro peças no sentido da queda. O pack reaproveita a peça
+656 das duas poses e mantém os offsets dos descritores `$867D` e `$AF6F`.
+O banco de Valis tem 160 tiles em 1059–1218.
+
+Na área 2, a borda esquerda dá suporte até X=132 na posição anterior ao
+avanço horizontal. A saída a pé congela a pose da caminhada até a velocidade
+de descida 16. Na descida do pulo, o corte para a pose 47 ocorre no passo
+com velocidade 2. A velocidade armazenada continua a crescer após o limite
+de cinco pixels por update. A aterrissagem é corrigida no update seguinte
+à chegada ou à passagem pelo piso, como na captura PCE.
+
+PCE solicita a área 3 no update 220, X=155/Y=368. A build EU/PAL reproduziu
+a SAT e todos os 10.436.608 pixels quantizados dos 182 quadros visíveis da
+área 2. A troca Type 16 → Type 18 aparece no PAL 2567 (update 216).
+O PAL 2570 preserva na SAT o update 219 durante o carregamento. A área 3
+é exibida no PAL 2571 e seu roteiro avança no 2572. Os testes de A/C dos
+eventos e o Continue a frio de STG2A também passaram.
+
+`stg1a-area2-ar-eu-pal.cue`, ISO SHA-256
+`be061815259203545d704bb83c7c91fd20c94fa22e550f34a665bce5753d89d3`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. A referência começa no save
+estático do PCE. Na próxima comparação da área 3, usar a troca da CRAM e
+do mapa no PAL 2571 como ponto inicial e alinhar o contador do roteiro à
+inicialização da área 3 no PCE antes de comparar seus sprites e fundos.
+
+## Retomada — alinhamento dos sprites de Valis com o PCE — 4 de dezembro de 2026
+
+Build `build/stg1a-room1-walk-eu-pal-r2.iso`, EU/PAL a 49,701 Hz,
+SHA-256 `0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68`.
+O banco da área 2 tem 222 tiles de eventos e 160 tiles de Valis.
+
+Comparei 200 quadros PAL (2388–2587) com os updates PCE 1–240, na cadência
+6:5 e no recorte comum 256×224. As entradas RIGHT/LEFT em PAL 2397, 2443,
+2493 e 2549 correspondem às mudanças PCE nos updates 13, 68, 128 e 195.
+Capturas iniciadas um quadro PAL antes ou depois deslocavam os pares e davam
+a impressão de erro de origem. Com a sincronização corrigida, a coordenada e
+o desenho coincidem em todos os 200 pares.
+
+No comparador quantizado para RGB de 3 bits, os 11.468.800 pixels da tela
+comum coincidiram (100%). Fundo: 8.376.138/8.376.138; regiões de sprites:
+788.662/788.662; Valis: 109.694/109.694. Types 16, 17 e 18 também coincidiram
+integralmente, com 311.949, 88.462 e 1.289 pixels opacos. A comparação está
+em [`comparacao-area2.png`](../build/stg1a-room1-walk-compare-r5-20261204/comparacao-area2.png)
+e os dados em [`report.json`](../build/stg1a-room1-walk-compare-r5-20261204/report.json).
+
+A referência PCE parte do save estático da STG1A e usa entradas sintéticas;
+este replay não é uma captura ao vivo de gameplay no Mednafen. Retomar pela
+comparação da entrada da área 3 e alinhar o contador do roteiro à troca de mapa
+e CRAM no PAL 2571, conforme o checkpoint anterior.

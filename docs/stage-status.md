@@ -2835,11 +2835,140 @@ preservaram o estado dos atores e o HP da personagem em relação ao controle.
 As sequências continuaram a avançar e os 18 quadros amostrados
 coincidiram entre as execuções. O controle positivo na área 4 registrou o
 acerto carregado no quadro 2742, com HP 20 → 17 no Type 2 de diagnóstico.
-O teste de espera incluiu o intervalo que corresponde ao Type 18 no PCE.
-O port ainda usa o Type 16 nesse trecho. A transformação visual permanece
-como trabalho de roteiro.
+O teste de espera dessa build incluiu a janela que corresponde ao Type 18
+no PCE, quando o port ainda mantinha o Type 16 nesse trecho.
 [Teste das áreas 2 e 3](../build/stg1a-actor-action-pal-20261204/pal-event-cases-extended/pal-event-actions.json) ·
 [Controle Type 2](../build/stg1a-actor-action-pal-20261204/type2-positive/action.json)
+
+### STG1A — transformação Type 16 → Type 18 na área 2 — 4 de dezembro de 2026
+
+Na rota de espera do PCE, o Type 18 entra no update 216, com o quadro 52,
+e o Type 17 sai da lista de sprites. Os quadros 52–59 duram dois updates cada.
+O movimento vertical acelera de 0,5 a 2,5 px por update. O Type 18 sai da
+lista de sprites a partir do update 283, e sua atualização congela no 334.
+O port segue essa sequência e mantém o ator no roteiro, fora da colisão da
+onda. Ao entrar na área, o módulo restaura os dois atores ao estado inicial.
+[Rastreio PCE](../build/stg1a-type18-eu-pal-20261204/pce-area2-wait.json)
+
+Os oito quadros usam os 64 tiles 1077–1140, além dos 240 tiles já carregados
+para os eventos da área. A transferência do banco foi dividida na fronteira
+de 128 KiB da Word RAM para reproduzir integralmente os 304 tiles na VRAM.
+Na transformação, a CRAM altera só os índices 59–61. Os 64 pixels opacos do
+primeiro sprite conferem com o raster PAL após quantização RGB.
+
+Em Genesis Plus GX com BIOS europeia, 49,701 Hz e 320×240, o contador chega
+a 216 no PAL 2564. A SAT e a tela passam a mostrar Type 18 no PAL 2565, na
+posição `(176, 8)`, e o último quadro visível é o 2620. Nove pulsos alternados
+de A/C antes, durante e após a transformação preservaram os 38 PNGs, os 128
+estados amostrados e o HP. A sala não gera uma onda com esses pulsos. O
+controle positivo na área 4 tirou 3 HP do Type 2. O handoff para STG2A e o
+Continue a frio também passaram no mesmo disco.
+[Teste PAL](../build/stg1a-type18-eu-pal-20261204/pal-event-test-final/pal-event-actions.json) ·
+[VDP](../build/stg1a-type18-eu-pal-20261204/vdp-check-final/vdp-state.json) ·
+[Raster](../build/stg1a-type18-eu-pal-20261204/vdp-check-final/screen-pixels.json)
+
+### STG1A — comparação visual da área 2 até o update 240 — 4 de dezembro de 2026
+
+O replay da espera capturou os 240 updates no PCE e comparou 200 quadros PAL
+com a cadência 6:5, partindo da primeira aparição do Type 17 em cada build.
+A referência do PCE agora lê primeiro o byte alto de cada palavra de sprite
+e recorta sprites que cruzam a origem da tela. A comparação usa o recorte
+comum 256×224 e quantiza RGB para três bits por canal.
+
+A nova build desenha Valis 8 px à esquerda e 24 px acima da build anterior,
+com as coordenadas de movimento intactas. As peças vazias da personagem foram
+retiradas da SAT. A seleção de cores por índice do Type 16 reaproveita as
+quatro linhas de CRAM. Esse ator passou de 68,03% para 84,69% de cores exatas
+no atlas. O banco de eventos usa os 393 tiles 837–1229. No replay, a carga
+máxima foi 304 px e 13 sprites por linha, dentro dos limites H40.
+
+No recorte completo, a coincidência passou de 97,03% para 99,37%. Nas regiões
+SAT com normalização por cor, passou de 82,35% para 97,73%. O fundo permaneceu
+em 100%. Os 117.000 pixels de Valis conferiram e os 1.289 pixels opacos do
+Type 18 conferiram nos 21 quadros PAL desde o update 216. A primeira aparição
+foi no PAL 2567. As diferenças residuais são aproximações de cor dos Types
+16 e 17. A CRAM conferiu com o pack nas duas fases da sequência.
+
+Os testes de A/C para o Type 18 e da passagem para STG2A com Continue a frio
+passaram nessa build europeia em Genesis Plus GX a 49,701 Hz e 320×240.
+O carregamento nessa build desloca a cadência de entrada da área 4 em dois
+quadros PAL. Com o replay de combate realinhado, as 56 amostras de estado
+coincidiram com a build anterior e a onda carregada voltou a tirar 3 HP.
+[Comparação por quadro](../build/stg1a-area2-compare-20261204/verified/comparison.csv) ·
+[Comparação visual](../build/stg1a-area2-compare-20261204/verified/comparacao-area2.png) ·
+[Cores residuais](../build/stg1a-area2-compare-20261204/verified/residual-colors.json)
+
+### STG1A — Valis em movimento na área 2 — 4 de dezembro de 2026
+
+O replay alterna RIGHT e LEFT, mantém a câmera fixa e percorre X=32–97.
+Os 200 quadros PAL 2386–2585 foram pareados com a referência PCE até o
+update 240. O teste de inversão do PCE confirmou que velocidades pequenas
+passam pelo passo de quatro unidades em `$24B9`. O port passou a usar os
+limiares da área 2, e a diferença máxima de X caiu de 6 px para 0 nos 200
+pares. Valis estava se deslocando para a esquerda quando o Type 18 apareceu.
+
+A composição H40 provou que o cenário cobre todos os pixels do HUD de
+Plane B nessa área e deixa toda a linha 1 disponível. O Type 16 usa essa
+linha, e o Type 17 usa principalmente a linha 2. O pack preserva os índices
+que aparecem no cenário e nos sprites de Valis. A carga caiu de 393 para
+222 tiles, com pico de 144 px e seis sprites por linha nos quadros medidos.
+Os 64 índices de CRAM conferiram com os recursos antes e depois da troca.
+
+O Type 16 passou de 260.900 para 311.949 pixels coincidentes em 311.949.
+O Type 17 passou de 66.827 para 88.462 em 88.462, e o Type 18 confirmou
+1.289/1.289 em 21 quadros. A troca foi no update 216 e ficou visível no
+PAL 2565. O recorte comum 256×224 foi de 98,19% para 99,36%, com todo o
+resíduo dentro dos limites SAT de Valis, principalmente nos passos.
+Quatro pulsos de A/C na rota em movimento deixaram os 200 PNGs e os 200
+estados de VDP idênticos aos do controle. STG2A e Continue também passaram.
+[CSV](../build/stg1a-area2-movimento-20261204/verified/comparison.csv) ·
+[Relatório](../build/stg1a-area2-movimento-20261204/verified/report.json) ·
+[Rota com A/C](../build/stg1a-area2-movimento-20261204/attack-while-moving.json)
+
+### STG1A — poses e posição das peças de Valis na área 2 — 4 de dezembro de 2026
+
+A caminhada do PCE repete `44, 45, 41, 42, 43, 41` em `8, 8, 6, 8, 8, 6`
+updates. A sequência continua nas inversões e durante os passos subpixel,
+enquanto a velocidade horizontal permanece diferente de zero. Ao parar,
+volta à pose 40. A pose 41 usa peças de 16 px a X−8. As demais poses de
+caminhada usam peças de 32 px a X−16, com alturas e offsets Y por peça.
+O port usa 128 tiles a partir do ID 1059 para as seis poses e envia as
+peças à SAT na ordem do PCE.
+
+A sequência bateu nos 240 updates PCE. Nos 200 pares PAL de 2387–2586,
+bateram as peças, a orientação e as posições em todos os quadros, incluindo
+174 quadros de caminhada. Foram 94.484/94.484 pixels opacos coincidentes
+na caminhada, contra 47.598 antes da correção. No recorte comum 256×224,
+foram 11.468.800/11.468.800 pixels após quantização RGB. O Type 18 aparece
+no PAL 2566, no update 216, com Valis na pose 41 para a esquerda em X=68.
+Quatro pulsos alternados de A/C mantiveram os 200 PNGs e estados do VDP.
+O handoff e o Continue a frio passaram no mesmo CUE EU/PAL.
+[CSV](../build/stg1a-area2-passos-20261204/walk-frame-comparison.csv) ·
+[Comparação de poses](../build/stg1a-area2-passos-20261204/comparacao-passos.png) ·
+[Relatório](../build/stg1a-area2-passos-20261204/walk-report.json)
+
+### STG1A — pulo e queda de Valis até a área 3 — 4 de dezembro de 2026
+
+A rota PCE inclui um pulo sustentado para a direita, um pulo curto para
+a esquerda e uma queda pelo buraco. A subida usa três peças da pose 46.
+A queda usa quatro peças da pose 47, com offsets espelhados pelo eixo de
+Valis. Ao sair da borda andando, a pose da caminhada fica congelada até
+a velocidade vertical chegar a 16. Num pulo, a pose de queda entra com
+velocidade 2. A velocidade de descida continua a subir enquanto o passo
+vertical fica limitado a cinco pixels. A aterrissagem corrige os pés no
+update seguinte à chegada ao piso. O suporte da borda esquerda vale até
+X=132 e é consultado antes do avanço horizontal da rodada.
+
+Na build europeia, os 182 quadros PAL visíveis da área 2, de 2388 a 2569,
+coincidiram na SAT e nos 10.436.608 pixels do recorte 256×224, após a
+quantização RGB. O Type 18 aparece no PAL 2567, no update 216. A entrada na área 3 corresponde ao
+update 220 do PCE, em X=155 e Y=368. O PAL preserva a última SAT da área 2
+no 2570 enquanto carrega a área seguinte. A área 3 aparece no quadro 2571,
+e o contador do roteiro avança no 2572. O mesmo disco passou a regressão
+de eventos e o Continue a frio.
+[Comparação quadro a quadro](../build/stg1a-area2-ar-20261204/air-frame-comparison.csv) ·
+[Comparação das poses](../build/stg1a-area2-ar-20261204/comparacao-pulo-queda.png) ·
+[Relatório](../build/stg1a-area2-ar-20261204/air-report.json)
 
 ### STG1A — correção da cache de paleta pela pilha — 4 de dezembro de 2026
 
@@ -2866,7 +2995,20 @@ e [`stg1a-room2-safe-stack-pal-comparison-r3`](../build/stg1a-room2-safe-stack-p
 O VDP foi serializado no mesmo replay em
 [`vdp-snapshots.json`](../build/stg1a-room2-safe-stack-pal-vdp-r1/vdp-snapshots.json).
 
-STG1A continua aberto: ainda faltam comparar os pixels e comportamentos dos
-atores restantes da sala 2, obter uma referência PCE com VCE ao vivo, testar
-os controles da área 3 e cobrir a saída da área 4. O replay PCE atual parte de
-um estado estático e usa entradas sintéticas.
+### STG1A — sprites de Valis alinhados ao PCE — 4 de dezembro de 2026
+
+As entradas de movimento agora caem nos updates PCE 13, 68, 128 e 195. A
+captura PAL correspondente vai de 2388 a 2587 e cobre 240 updates PCE na
+cadência 6:5. No recorte 256×224 e após quantização RGB de três bits, os 200
+quadros completos, o fundo e as regiões de sprites coincidiram em 100%.
+Valis conferiu em 109.694/109.694 pixels; Types 16–18 também conferiram por
+inteiro. Isso confirma o posicionamento das peças no replay sincronizado.
+[Comparação](../build/stg1a-room1-walk-compare-r5-20261204/comparacao-area2.png) ·
+[Relatório](../build/stg1a-room1-walk-compare-r5-20261204/report.json)
+
+O banco de Valis contém 160 tiles e inclui caminhada, salto e queda. A rota
+deste replay foi iniciada no save estático da STG1A com entradas sintéticas;
+não é captura ao vivo de gameplay PCE no Mednafen.
+
+STG1A continua aberto para comparar a entrada da área 3, obter uma referência
+PCE com VCE ao vivo, testar os controles da área 3 e cobrir a saída da área 4.

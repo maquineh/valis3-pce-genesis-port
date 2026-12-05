@@ -10,6 +10,7 @@ and sprite size fields. The default viewport is 256x224 pixels.
 """
 import argparse
 import os
+import struct
 import sys
 
 from PIL import Image
@@ -66,7 +67,7 @@ def sprite_size(attr):
     return width, height, cgy
 
 
-def decode_sprite(vram, raw_pattern, attr):
+def decode_sprite(vram, raw_pattern, attr, *, high_byte_first=False):
     width, height, cgy = sprite_size(attr)
     pattern = raw_pattern >> 1
     if cgy & 1:
@@ -86,7 +87,10 @@ def decode_sprite(vram, raw_pattern, attr):
             cell = sprite16_pixels2(vram[offset:offset + 128])
             for y in range(16):
                 for x in range(16):
-                    pixels[cell_y * 16 + y][cell_x * 16 + x] = cell[y][x]
+                    # Each stored VRAM word is little-endian. The VDC shifts
+                    # bit 15 out first, so the high byte draws on the left.
+                    pixel_x = x ^ 8 if high_byte_first else x
+                    pixels[cell_y * 16 + y][cell_x * 16 + x] = cell[y][pixel_x]
 
     if attr & 0x8000:
         pixels.reverse()
@@ -95,16 +99,20 @@ def decode_sprite(vram, raw_pattern, attr):
     return pixels
 
 
-def composite_sprites(image, bg_opaque, vram, colors, sat):
+def composite_sprites(image, bg_opaque, vram, colors, sat, *, signed_positions=False):
     output = image.copy()
     out = output.load()
     occupied = bytearray(WIDTH * HEIGHT)
     for index in range(64):
         y, x, raw_pattern, attr = [word(sat, index * 8 + i)
                                    for i in (0, 2, 4, 6)]
+        if signed_positions:
+            if (y, x, raw_pattern, attr) == (0xFFFF, 0xFFFF, 0, 0):
+                continue
+            y, x = struct.unpack_from('<hh', sat, index * 8)
         if y >= 512 or x >= 512:
             continue
-        sprite = decode_sprite(vram, raw_pattern, attr)
+        sprite = decode_sprite(vram, raw_pattern, attr, high_byte_first=True)
         palette = attr & 0x0f
         front = bool(attr & 0x0080)
         for sy, row in enumerate(sprite):

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Adapt extracted STG1A event sprites to the four existing MD CRAM lines.
 
-The packer preserves all room/HUD/player-referenced colors. When unused CRAM
-slots can improve an event, it fills them and splits that sprite across
-palette-line layers, keeping the Mega Drive's 64-color limit unchanged.
+The packer preserves visible room/HUD colors and the player palette. When
+unused CRAM slots can improve an event, it fills them and splits that sprite
+across palette-line layers within the Mega Drive's 64-color limit.
 """
 import argparse
 from itertools import combinations
@@ -30,7 +30,8 @@ from extract_stg1a_event_objects import (
 
 GFX = ROOT / 'game/res/gfx'
 STATE_PACK = GFX / 'stage1a_state.json'
-ROOM_OBJECTS = {0: (), 1: (17, 16), 2: (22, 19, 20), 3: ()}
+TYPE18_PALETTE = 'stage1a_room1_type18_pal.bin'
+ROOM_OBJECTS = {0: (), 1: (17, 16, 18), 2: (22, 19, 20), 3: ()}
 ROOM_INSTANCES = {
     0: [],
     1: [
@@ -40,6 +41,9 @@ ROOM_INSTANCES = {
         {'object_type': 16, 'slot': 6, 'class_high_bit_set': True,
          'source': 'full outer loop $42D8, update 2',
          'world_x_pixels': 2296, 'world_y_pixels': 144},
+        {'object_type': 18, 'slot': 6, 'class_high_bit_set': False,
+         'source': 'full outer loop $42D8, update 216',
+         'world_x_pixels': 2232, 'world_y_pixels': 32},
     ],
     2: [
         {'object_type': 22, 'slot': 5, 'raw_type_argument': '16',
@@ -81,6 +85,31 @@ def color_map(source_colors, palette, frequencies):
     return best
 
 
+def visible_room1_background_slots(tiles, plane_a, plane_b):
+    """Read the static H40 composition, including Plane B's Y offset."""
+    def pixel(entry, x, y):
+        if entry & 0x0800:
+            x = 7 - x
+        if entry & 0x1000:
+            y = 7 - y
+        byte = tiles[(entry & 0x07FF) * 32 + y * 4 + x // 2]
+        return (byte & 15) if x & 1 else byte >> 4
+
+    visible = [set() for _ in range(4)]
+    for y in range(240):
+        hud_y = y - 16
+        for x in range(320):
+            a = plane_a[y // 8 * 40 + x // 8]
+            a_color = pixel(a, x % 8, y % 8)
+            b = plane_b[hud_y // 8 * 40 + x // 8] if 0 <= hud_y < 32 else 0
+            b_color = pixel(b, x % 8, hud_y % 8) if 0 <= hud_y < 32 else 0
+            if b_color and (not a_color or (b & 0x8000 and not a & 0x8000)):
+                visible[(b >> 13) & 3].add(b_color)
+            elif a_color:
+                visible[(a >> 13) & 3].add(a_color)
+    return visible
+
+
 def room_background_palette_slots(room):
     """Return slots used by a room BAT/HUD and its resident early script maps."""
     tile_base = event_tile_base()
@@ -110,10 +139,15 @@ def room_background_palette_slots(room):
         data = (GFX / name).read_bytes()
         if len(data) % 2:
             raise ValueError(f'malformed plane map: {name}')
+        if room == 1:
+            screens.append([value for value, in struct.iter_unpack('>H', data)])
+            continue
         screens.append([
             (word & 0x07FF, (word >> 13) & 3)
             for (word,) in struct.iter_unpack('>H', data)
         ])
+    if room == 1:
+        return visible_room1_background_slots(tiles, *screens)
     if room == 2 and script_meta_path.is_file() and script_maps_path.is_file():
         script_meta = json.loads(script_meta_path.read_text(encoding='utf-8'))
         map_count_total = int(script_meta['map_count'])
@@ -129,6 +163,33 @@ def room_background_palette_slots(room):
                 for (word,) in struct.iter_unpack('>H', data)
             ])
     return used_colors_by_line(screens, tiles)
+
+
+def assign_room1_event_colors(palette, objects, background, player_slots):
+    """Give Type 16 one line and keep Type 17 primarily on line 2."""
+    used = [set(slots) for slots in background]
+    used[3].update(player_slots)
+    result = {}
+    for kind, preferred in ((16, 1), (17, 2)):
+        obj = next(item for item in objects if item['object_type'] == kind)
+        lines, slots = [preferred] * 16, [0] * 16
+        for index, _ in obj['frequencies'].most_common():
+            color = obj['source_colors'][index]
+            other_lines = (0, 3, 1) if kind == 17 else ()
+            occupied = [(line, slot) for line in (preferred, *other_lines)
+                        for slot in sorted(used[line]) if palette[line * 16 + slot] == color]
+            free = [(line, slot) for line in (preferred, *other_lines)
+                    for slot in range(1, 16) if slot not in used[line]]
+            available = ([pair for pair in occupied if pair[0] == preferred] +
+                         [pair for pair in free if pair[0] == preferred] + occupied + free)
+            if not available:
+                raise ValueError(f'no exact CRAM slot for area 2 Type {kind} color {color:03x}')
+            line, slot = available[0]
+            palette[line * 16 + slot] = color
+            used[line].add(slot)
+            lines[index], slots[index] = line, slot
+        result[kind] = (preferred, slots, lines)
+    return result
 
 
 def optimize_unused_palette_lines(source_colors, palette, frequencies,
@@ -246,6 +307,30 @@ def frame_chunks(width, height, tile_base):
     return chunks, offset
 
 
+def pack_trimmed_layer(canvas, tile_base, palette):
+    """Keep only tile rows and columns that contain pixels in each sprite."""
+    parts, _ = frame_chunks(len(canvas[0]), len(canvas), tile_base)
+    packed = bytearray()
+    chunks = []
+    for part in parts:
+        x, y, width, height = (part['x'], part['y'], part['width'], part['height'])
+        tiles = [(dx // 8, dy // 8) for dy in range(height) for dx in range(width)
+                 if canvas[y + dy][x + dx]]
+        if not tiles:
+            continue
+        left = x + 8 * min(tx for tx, _ in tiles)
+        top = y + 8 * min(ty for _, ty in tiles)
+        right = x + 8 * (1 + max(tx for tx, _ in tiles))
+        bottom = y + 8 * (1 + max(ty for _, ty in tiles))
+        data = pack_sprite([row[left:right] for row in canvas[top:bottom]])
+        chunks.append({'x': left, 'y': top, 'width': right - left,
+                       'height': bottom - top, 'width_tiles': (right - left) // 8,
+                       'height_tiles': (bottom - top) // 8, 'tile_base': tile_base + len(packed) // 32,
+                       'tile_count': len(data) // 32, 'palette': palette})
+        packed.extend(data)
+    return chunks, packed
+
+
 def compare_images(source_image, indexed, mapping, palette, line,
                    mapping_lines=None):
     target = Image.new('RGBA', source_image.size, (0, 0, 0, 0))
@@ -272,23 +357,6 @@ def compare_images(source_image, indexed, mapping, palette, line,
                     'exact_rgb_percent': round(100 * exact / opaque, 2),
                     'mean_absolute_rgb_error_8bit': round(
                         absolute_error / (opaque * 3), 3)}
-
-
-def compare_prebuilt_image(source_image, target_image):
-    source, target = source_image.load(), target_image.load()
-    exact = opaque = absolute_error = 0
-    for y in range(source_image.height):
-        for x in range(source_image.width):
-            if not source[x, y][3]:
-                continue
-            opaque += 1
-            exact += source[x, y][:3] == target[x, y][:3]
-            absolute_error += sum(abs(a - b) for a, b in
-                                  zip(source[x, y][:3], target[x, y][:3]))
-    return {'opaque_pixels': opaque, 'exact_rgb_pixels': exact,
-            'exact_rgb_percent': round(100 * exact / opaque, 2),
-            'mean_absolute_rgb_error_8bit': round(
-                absolute_error / (opaque * 3), 3)}
 
 
 def comparison_panel(source_image, target_image, object_type, frame,
@@ -363,6 +431,11 @@ def emit_game_assets(reports, output_dir, tile_base):
                                frame['origin_from_object_anchor'][0],
                                frame['origin_from_object_anchor'][1]))
 
+    room1 = next(room for room in reports if room['room'] == 1)
+    type18 = next(obj for obj in room1['objects'] if obj['object_type'] == 18)
+    type18_chunks = [chunk for frame in type18['frames'] for chunk in frame['chunks']]
+    type18_base = min(chunk['tile_base'] for chunk in type18_chunks)
+    type18_end = max(chunk['tile_base'] + chunk['tile_count'] for chunk in type18_chunks)
     lines = [
         '#ifndef VALIS3_STAGE1A_EVENT_ASSETS_H',
         '#define VALIS3_STAGE1A_EVENT_ASSETS_H',
@@ -374,6 +447,8 @@ def emit_game_assets(reports, output_dir, tile_base):
         f'#define STAGE1A_EVENT_STEP_COUNT {len(steps)}',
         f'#define STAGE1A_EVENT_SEQUENCE_COUNT {len(sequences)}',
         f'#define STAGE1A_ROOM1_EVENT_TILE_COUNT {tile_counts.get(1, 0)}',
+        f'#define STAGE1A_ROOM1_TYPE18_TILE_BASE {type18_base}',
+        f'#define STAGE1A_ROOM1_TYPE18_TILE_COUNT {type18_end - type18_base}',
         f'#define STAGE1A_ROOM2_EVENT_TILE_COUNT {tile_counts.get(2, 0)}',
         '',
         'typedef struct {',
@@ -559,25 +634,38 @@ def main():
             raise ValueError(f'room {room}: invalid palette resource')
         palette = list(struct.unpack_from('>64H', palette_data, 2))
         source_palette = palette[:]
-        if room == 1:
-            type16 = next(obj for obj in objects if obj['object_type'] == 16)
-            # Three line-3 CRAM entries are unused by the room map and player.
-            # Dedicate them to the dominant shades of the large animated
-            # object before allocating the smaller Type 17 object.
-            palette[3 * 16 + 11] = type16['source_colors'][3]
-            palette[3 * 16 + 12] = type16['source_colors'][4]
-            palette[3 * 16 + 13] = type16['source_colors'][5]
         packed = bytearray()
         room_objects = []
         comparison_entries = []
         room_palette_optimization = None
         background_used = (room_background_palette_slots(room)
                            if room in (1, 2) else [set() for _ in range(4)])
+        exact_mappings = {}
+        if room == 1:
+            exact_mappings = assign_room1_event_colors(palette, objects, background_used,
+                                                        player_palette_slots)
+            palette_outputs[room] = palette_data[:2] + struct.pack('>64H', *palette)
+            room_palette_optimization = {
+                'strategy': 'reuse-slots-hidden-by-the-fixed-foreground',
+                'background_used_slots': [sorted(slots) for slots in background_used],
+                'player_used_slots_on_line3': sorted(player_palette_slots),
+            }
         for obj in objects:
             if obj['object_type'] not in ROOM_OBJECTS[room]:
                 continue
             instance = next(item for item in ROOM_INSTANCES[room]
                             if item['object_type'] == obj['object_type'])
+            if obj['object_type'] == 18:
+                # The transform retires both original event sprites. Reuse
+                # three colors that the background, HUD and player never use.
+                slots = (11, 12, 13)
+                assert set(slots).isdisjoint(background_used[3] | player_palette_slots)
+                colors = [obj['source_colors'][slot] for slot in slots]
+                first = 3 * 16 + slots[0]
+                palette[first:first + len(slots)] = colors
+                # The European BIOS header uses a byte offset into its cache.
+                (args.output / TYPE18_PALETTE).write_bytes(
+                    struct.pack('>BB3H', first * 2, len(slots) - 1, *colors))
             source_horizontal_flip = bool(instance['class_high_bit_set'])
             error, neg_exact, line, mapping = color_map(
                 obj['source_colors'], palette, obj['frequencies'])
@@ -606,14 +694,10 @@ def main():
                     if target_color == obj['source_colors'][index]:
                         exact_pixels += frequency
                 neg_exact = -exact_pixels
-            if (not shared_palette_object and
-                    ((room == 1 and obj['object_type'] == 17) or
-                    (room == 2 and obj['object_type'] == 22))):
+            if not shared_palette_object and room == 2 and obj['object_type'] == 22:
                 reserved_event_slots = [set() for _ in range(4)]
-                other_types = ((16, 17) if room == 1 else (19, 20))
                 for other in objects:
-                    if (other['object_type'] not in other_types or
-                            other['object_type'] == obj['object_type']):
+                    if other['object_type'] not in (19, 20):
                         continue
                     (_other_error, _other_neg_exact, other_line,
                      other_mapping) = color_map(
@@ -622,11 +706,6 @@ def main():
                     for index in other['frequencies']:
                         reserved_event_slots[other_line].add(
                             other_mapping[index])
-                if room == 1 and obj['object_type'] == 17:
-                    # These line-3 slots are intentionally shared/dedicated
-                    # for Type 16; the player and background do not reference
-                    # them in area 2.
-                    reserved_event_slots[3].update((11, 12, 13))
                 # Preserve mappings already assigned to preceding objects in
                 # this room as well as the source-palette baseline of later
                 # objects. This prevents one adapted sprite recoloring another.
@@ -680,6 +759,9 @@ def main():
                     room_palette_optimization = object_palette_optimization
                     palette_outputs[room] = palette_data[:2] + struct.pack(
                         '>64H', *palette)
+            if obj['object_type'] in exact_mappings:
+                line, mapping, mapping_lines = exact_mappings[obj['object_type']]
+                error, neg_exact = 0, -sum(obj['frequencies'].values())
             exact_pixels = -neg_exact
             total_pixels = sum(obj['frequencies'].values())
             frame_rows = []
@@ -687,107 +769,44 @@ def main():
             total_rgb_error = 0
             compared_pixels = 0
             object_used_lines = set()
-            packed_exact_pixels = 0
-            packed_error = 0
             for frame in obj['frames']:
                 image, indexed, descriptor, parts, origin = obj['decoded'][frame]
                 width, height = len(indexed[0]), len(indexed)
                 frame_chunks_out = []
                 layer_tile_ranges = []
                 frame_tile_count = 0
-                if room == 1 and obj['object_type'] == 16:
-                    target_image = Image.new('RGBA', (width, height),
-                                              (0, 0, 0, 0))
-                    target_pixels = target_image.load()
-                    for top in range(0, height, 32):
-                        for left in range(0, width, 32):
-                            chunk_w = min(32, width - left)
-                            chunk_h = min(32, height - top)
-                            chunk_indices = [row[left:left + chunk_w]
-                                for row in indexed[top:top + chunk_h]]
-                            frequencies = Counter(value for row in chunk_indices
-                                                  for value in row if value)
-                            if not frequencies:
-                                continue
-                            chunk_error, chunk_neg_exact, chunk_line, chunk_mapping = (
-                                color_map(obj['source_colors'], palette,
-                                          frequencies))
-                            remapped = []
-                            for y, row in enumerate(chunk_indices):
-                                mapped_row = []
-                                for x, value in enumerate(row):
-                                    if not value:
-                                        mapped_row.append(0)
-                                        continue
-                                    slot = chunk_mapping[value]
-                                    mapped_row.append(slot)
-                                    color = palette[chunk_line * 16 + slot]
-                                    rgb = tuple(component * 255 // 7
-                                                for component in md_rgb(color))
-                                    target_pixels[left + x, top + y] = (*rgb, 255)
-                                remapped.append(mapped_row)
-                            tile_base_rel = len(packed) // 32
-                            frame_data = pack_sprite(remapped)
-                            chunk_tile_count = len(frame_data) // 32
-                            chunk = {
-                                'x': left, 'y': top,
-                                'width': chunk_w, 'height': chunk_h,
-                                'width_tiles': chunk_w // 8,
-                                'height_tiles': chunk_h // 8,
-                                'tile_base': tile_base + tile_base_rel,
-                                'tile_count': chunk_tile_count,
-                                'palette': chunk_line,
-                                'source_index_to_md_slot': chunk_mapping,
-                            }
-                            frame_chunks_out.append(chunk)
-                            packed.extend(frame_data)
-                            frame_tile_count += chunk_tile_count
-                            object_used_lines.add(chunk_line)
-                            packed_exact_pixels += -chunk_neg_exact
-                            packed_error += chunk_error
-                            layer_tile_ranges.append({
-                                'palette_line': chunk_line,
-                                'tile_offset_in_event_blob': tile_base_rel,
-                                'tile_count': chunk_tile_count,
-                                'chunk': [left, top, chunk_w, chunk_h],
-                            })
-                    active_lines = sorted({chunk['palette']
-                                           for chunk in frame_chunks_out})
-                    visual_compare = compare_prebuilt_image(image, target_image)
-                else:
-                    target_image, visual_compare = compare_images(
-                        image, indexed, mapping, palette, line, mapping_lines)
-                    active_lines = sorted({mapping_lines[value]
-                                           for row in indexed for value in row
-                                           if value})
-                    for layer_line in active_lines:
-                        remapped = [[mapping[value] if value and
-                                     mapping_lines[value] == layer_line else 0
-                                     for value in row] for row in indexed]
-                        tile_base_rel = len(packed) // 32
+                target_image, visual_compare = compare_images(
+                    image, indexed, mapping, palette, line, mapping_lines)
+                active_lines = sorted({mapping_lines[value]
+                                       for row in indexed for value in row
+                                       if value})
+                for layer_line in active_lines:
+                    remapped = [[mapping[value] if value and
+                                 mapping_lines[value] == layer_line else 0
+                                 for value in row] for row in indexed]
+                    tile_base_rel = len(packed) // 32
+                    if obj['object_type'] in (16, 17):
+                        chunks, frame_data = pack_trimmed_layer(
+                            remapped, tile_base + tile_base_rel, layer_line)
+                        frame_chunks_out.extend(chunks)
+                    else:
                         frame_data = pack_sprite(remapped)
-                        chunks, chunk_tiles = frame_chunks(
-                            width, height, tile_base + tile_base_rel)
+                        chunks, chunk_tiles = frame_chunks(width, height, tile_base + tile_base_rel)
                         if chunk_tiles * 32 != len(frame_data):
-                            raise ValueError(
-                                f'object {obj["object_type"]} frame {frame:02X}: '
-                                'chunk layout mismatch')
+                            raise ValueError(f'object {obj["object_type"]} frame {frame:02X}: chunk layout mismatch')
                         for chunk in chunks:
-                            chunk_pixels = any(
-                                any(remapped[y][chunk['x']:chunk['x'] + chunk['width']])
-                                for y in range(chunk['y'],
-                                               chunk['y'] + chunk['height']))
-                            if chunk_pixels:
+                            if any(any(remapped[y][chunk['x']:chunk['x'] + chunk['width']])
+                                   for y in range(chunk['y'], chunk['y'] + chunk['height'])):
                                 chunk['palette'] = layer_line
                                 frame_chunks_out.append(chunk)
-                        packed.extend(frame_data)
-                        frame_tile_count += len(frame_data) // 32
-                        layer_tile_ranges.append({
-                            'palette_line': layer_line,
-                            'tile_offset_in_event_blob': tile_base_rel,
-                            'tile_count': len(frame_data) // 32,
-                        })
-                    object_used_lines.update(active_lines)
+                    packed.extend(frame_data)
+                    frame_tile_count += len(frame_data) // 32
+                    layer_tile_ranges.append({
+                        'palette_line': layer_line,
+                        'tile_offset_in_event_blob': tile_base_rel,
+                        'tile_count': len(frame_data) // 32,
+                    })
+                object_used_lines.update(active_lines)
                 comparison_entries.append(comparison_panel(
                     image, target_image, obj['object_type'], frame,
                     source_horizontal_flip))
@@ -809,12 +828,6 @@ def main():
                     'chunks': frame_chunks_out,
                     'pce_to_md_pixel_comparison': visual_compare,
                 })
-            if room == 1 and obj['object_type'] == 16:
-                exact_pixels = packed_exact_pixels
-                error = packed_error
-                mapping = None
-                mapping_lines = None
-                line = min(object_used_lines)
             room_objects.append({
                 'object_type': obj['object_type'],
                 'class_id': obj['class_id'],
@@ -839,9 +852,7 @@ def main():
                 'md_palette_line': line,
                 'source_index_to_md_slot': mapping,
                 'source_index_to_md_line': mapping_lines,
-                'palette_allocation': ('per-32x32-sprite-chunk'
-                    if room == 1 and obj['object_type'] == 16
-                    else 'per-source-index'),
+                'palette_allocation': 'per-source-index',
                 'md_palette_lines_used': sorted(object_used_lines),
                 'opaque_pixels': total_pixels,
                 'exact_color_pixels': exact_pixels,
@@ -890,7 +901,7 @@ def main():
     report = {
         'state': str(args.state),
         'source_sprite_palettes': 'CDRAM +$A464 (palette 5 matches live save CRAM)',
-        'objective': 'preserve background/HUD/player-referenced CRAM entries; reuse only their unreferenced slots for event sprites and split sprites by palette line where needed',
+        'objective': 'preserve visible background and HUD colors and every player color; reuse available CRAM entries for event sprites',
         'md_profile': {'width': 320, 'height': 240, 'palette_lines': 4,
                        'colors_per_line': 16, 'total_cram_entries': 64,
                        'background_and_hud_lines': [0, 1, 2],
@@ -905,6 +916,7 @@ def main():
         json.dumps(report, indent=2) + '\n', encoding='utf-8')
     if args.emit_game_assets:
         emit_game_assets(reports, args.output, tile_base)
+        (GFX / TYPE18_PALETTE).write_bytes((args.output / TYPE18_PALETTE).read_bytes())
         for room, palette_data in palette_outputs.items():
             (GFX / f'stage1a_room{room}_pal.bin').write_bytes(palette_data)
             print(f'Updated room {room} palette using unreferenced CRAM slots')

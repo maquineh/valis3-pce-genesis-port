@@ -36,6 +36,10 @@ GLABEL res_stage1a_room1_event_tiles
 .incbin "../res/gfx/stage1a_room1_event_tiles.bin"
 .align 2
 
+GLABEL res_stage1a_room1_type18_pal
+.incbin "../res/gfx/stage1a_room1_type18_pal.bin"
+.align 2
+
 GLABEL res_stage1a_room2_event_tiles
 .incbin "../res/gfx/stage1a_room2_event_tiles.bin"
 .align 2
@@ -104,4 +108,8 @@ GLABEL res_stage1a_action_sprites
 
 GLABEL res_stage1a_type2_sprites
 .incbin "../res/gfx/stage1a_type2_sprites.bin"
+.align 2
+
+GLABEL res_stage1a_room1_walk_tiles
+.incbin "../res/gfx/stage1a_room1_walk_tiles.bin"
 .align 2

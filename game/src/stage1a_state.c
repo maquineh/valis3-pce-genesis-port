@@ -2,6 +2,7 @@
 #include "captured_window.h"
 #include "stage1a_state_assets.h"
 #include "stage1a_event_assets.h"
+#include "stage1a_room1_walk.h"
 #include "stage1a_room2_actor_replay.h"
 #include "stage1a_room2_late_event_assets.h"
 #include "stage1a_action_assets.h"
@@ -17,6 +18,8 @@ extern u8 res_stage1a_room2_script_sprites[], res_stage1a_room2_script_pal[];
 extern u8 res_stage1a_room2_script_intro_pal[];
 extern u8 res_stage1a_room2_script_pal_late[];
 extern u8 res_stage1a_room1_event_tiles[];
+extern const u8 res_stage1a_room1_walk_tiles[];
+extern const u8 res_stage1a_room1_type18_pal[];
 extern u8 res_stage1a_room2_event_tiles[];
 extern u8 res_stage1a_room2_late_event_tiles[];
 extern u8 res_stage1a_action_sprites[];
@@ -44,25 +47,17 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
   res_stage1a_room0_hud, res_stage1a_room1_hud,
   res_stage1a_room2_hud, res_stage1a_room3_hud
 };
-static u8 *room_event_tiles[STAGE1A_ROOM_COUNT] = {
-  (u8 *)0, res_stage1a_room1_event_tiles,
-  res_stage1a_room2_event_tiles, (u8 *)0
-};
-static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
-  0, STAGE1A_ROOM1_EVENT_TILE_COUNT,
-  STAGE1A_ROOM2_EVENT_TILE_COUNT, 0
-};
-
 #define STAGE1A_H40_SAT_ADDR 0xB800
 #define STAGE1A_HSCROLL_ADDR 0xBC00
+#define STAGE1A_ROOM1_WALK_TILE_BASE (STAGE1A_EVENT_TILE_BASE + STAGE1A_ROOM1_EVENT_TILE_COUNT)
 
 /* Area 2's contiguous event bank must fit between the base patterns and
  * the first VDP table in the H40 layout. The end address is exclusive. */
 #if STAGE1A_EVENT_TILE_BASE < STAGE1A_STATE_TILE_COUNT + 4 * 48 + 1
 #error "STG1A area 2 event tiles overlap the base patterns"
 #endif
-#if (STAGE1A_EVENT_TILE_BASE + STAGE1A_ROOM1_EVENT_TILE_COUNT) * 32 > STAGE1A_H40_SAT_ADDR
-#error "STG1A area 2 event tiles overlap the VDP tables"
+#if (STAGE1A_ROOM1_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT) * 32 > STAGE1A_H40_SAT_ADDR
+#error "STG1A area 2 sprite tiles overlap the VDP tables"
 #endif
 
 #define STAGE1A_ROOM2_EVENT_TILE_BASE 1109
@@ -71,6 +66,9 @@ static const u16 room_event_tile_counts[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM1_WALL_X 155
 #define STAGE1A_ROOM1_WALL_Y 248
 #define STAGE1A_ROOM1_TYPE17_SWAP_UPDATE 87
+#define STAGE1A_ROOM1_TYPE18_START_UPDATE 216
+#define STAGE1A_ROOM1_TYPE18_HIDE_UPDATE 283
+#define STAGE1A_ROOM1_TYPE18_STOP_UPDATE 334
 #define STAGE1A_ROOM0_CAMERA_MAX 512
 #define STAGE1A_ROOM3_WALL_X 248
 #define STAGE1A_ROOM3_CAMERA_LEFT 112
@@ -92,7 +90,7 @@ static u8 stage1a_room2_late_type19_frame;
 static u8 stage1a_room2_late_type20_frame;
 static u8 stage1a_room2_early_type19_frame;
 static u8 stage1a_room2_early_type20_frame;
-static u8 stage1a_room1_event_tick;
+static u16 stage1a_room1_event_tick;
 static u8 stage1a_room1_event_triggered;
 static Stage1AFlyer stage1a_type2;
 static Stage1AWave stage1a_wave;
@@ -161,12 +159,14 @@ typedef struct {
   s16 velocity_x_q4, velocity_y_q4;
 } Stage1AEventObject;
 
-#define STAGE1A_EVENT_OBJECT_COUNT 5
-static Stage1AEventObject stage1a_events[STAGE1A_EVENT_OBJECT_COUNT] = {
+enum { STAGE1A_TYPE17_EVENT, STAGE1A_TRANSFORM_EVENT, STAGE1A_EVENT_OBJECT_COUNT = 5 };
+static const Stage1AEventObject stage1a_room1_initial_events[] = {
   {1, 17, 44, 101, 0, 0, 0, 0, 120, 200, 0, 0, 0, 0, 0},
   /* Type 16 first appears on area-2 source update two. */
-  {1, 16, 46, 111, 0, 0, 2, 0, 246, 138, 0, 0, 8, -24, 31},
-  {2, 22, 51, 125, 0, 0, 0, 0, 72, 24, 0, 0, 0, 0, 0},
+  {1, 16, 46, 111, 0, 0, 2, 0, 246, 138, 0, 0, 8, -24, 31}
+};
+static Stage1AEventObject stage1a_events[STAGE1A_EVENT_OBJECT_COUNT] = {
+  [2] = {2, 22, 51, 125, 0, 0, 0, 0, 72, 24, 0, 0, 0, 0, 0},
   {2, 19, 30, 50, 0, 0, 0, 0, 168, 24, 0, 0, 0, 0, 0},
   {2, 20, 31, 52, 0, 0, 0, 0, 168, 280, 0, 0, 0, 0, 0}
 };
@@ -217,8 +217,20 @@ static s16 stage1a_integrate_q4(s16 velocity_q4, u8 *fraction)
 
 static void stage1a_update_event_objects(u8 room)
 {
-  /* Area 3's scripted segment follows the source SAT replay table below. */
-  if (room == 2) return;
+  /* Area 3 uses the separate source SAT replay. */
+  if (room != 1 || stage1a_room1_event_tick == STAGE1A_ROOM1_TYPE18_STOP_UPDATE)
+    return;
+
+  if (++stage1a_room1_event_tick == STAGE1A_ROOM1_TYPE18_START_UPDATE) {
+    stage1a_events[STAGE1A_TYPE17_EVENT].frame = 0xFF;
+    /* The new sprite's source SAT top is Y=8, with origin Y=-16. */
+    stage1a_events[STAGE1A_TRANSFORM_EVENT] = (Stage1AEventObject){
+      .room = 1, .object_type = 18, .animation_id = 31, .frame = 52,
+      .anchor_x = 184, .anchor_y = 24
+    };
+    bios_load_pal_update((const Palette *)res_stage1a_room1_type18_pal);
+    return;
+  }
 
   u16 type16_previous_x = 0;
   u8 type16_previous_x_fraction = 0;
@@ -240,7 +252,7 @@ static void stage1a_update_event_objects(u8 room)
 
   for (u8 i = 0; i < STAGE1A_EVENT_OBJECT_COUNT; ++i) {
     Stage1AEventObject *object = &stage1a_events[i];
-    if (object->room != room) continue;
+    if (object->room != room || object->frame == 0xFF) continue;
     if (object->spawn_delay && --object->spawn_delay) continue;
 
     if (room == 1 && object->object_type == 17 &&
@@ -279,13 +291,10 @@ static void stage1a_update_event_objects(u8 room)
           }
         }
       }
-    } else {
-      u8 movement_q4 = object->object_type == 19 ? 12 :
-                       object->object_type == 20 ? 6 :
-                       object->object_type == 22 ? 8 : 0;
-      u16 moved_fraction = object->anchor_y_fraction + movement_q4;
-      object->anchor_y += moved_fraction >> 4;
-      object->anchor_y_fraction = moved_fraction & 15;
+    } else if (object->object_type == 18) {
+      if (object->velocity_y_q4 < 40) object->velocity_y_q4 += 8;
+      object->anchor_y += stage1a_integrate_q4(object->velocity_y_q4,
+                                             &object->anchor_y_fraction);
     }
 
     const Stage1AEventSequence *sequence =
@@ -303,9 +312,6 @@ static void stage1a_update_event_objects(u8 room)
     object->frame = step->frame;
   }
 
-  if (room == 1 && stage1a_room1_event_tick <
-                   STAGE1A_ROOM1_TYPE17_SWAP_UPDATE)
-    ++stage1a_room1_event_tick;
   if (room == 1 && !stage1a_room1_event_triggered &&
       stage1a_room1_event_tick == STAGE1A_ROOM1_TYPE17_SWAP_UPDATE) {
     Stage1AEventObject *type16 = (Stage1AEventObject *)0;
@@ -589,7 +595,10 @@ static void stage1a_draw_event_sprites(u8 room, u8 *next_slot)
 
   for (u8 i = 0; i < STAGE1A_EVENT_OBJECT_COUNT; ++i) {
     Stage1AEventObject *object = &stage1a_events[i];
-    if (object->room != room || object->spawn_delay) continue;
+    if (object->room != room || object->spawn_delay || object->frame == 0xFF)
+      continue;
+    if (object->object_type == 18 &&
+        stage1a_room1_event_tick >= STAGE1A_ROOM1_TYPE18_HIDE_UPDATE) continue;
     if (object->anchor_y >= 32768UL) continue;
     stage1a_draw_event_frame(room, object->object_type, object->frame,
       (s16)object->anchor_x, (s16)object->anchor_y, next_slot);
@@ -599,22 +608,41 @@ static void stage1a_draw_event_sprites(u8 room, u8 *next_slot)
 enum { STG1A_WAVE_LOWER_ASSET = 0, STG1A_WAVE_UPPER_ASSET = 1 };
 enum { STAGE1A_ROOM3_PCE_VDC_SCROLL_Y = 56 };
 
-static void stage1a_draw_action_piece(const Stage1AActionAsset *asset, s16 left,
-                                       s16 top, u8 flip, u8 *next_slot)
+static void stage1a_draw_sprite(u16 tile, s16 left, s16 top, u8 width, u8 height,
+                                u8 palette, u8 flip, u8 *next_slot)
 {
-  if (*next_slot >= 80 || left <= -(s16)asset->width || left >= 320) return;
+  if (*next_slot >= 80 || left <= -(s16)width || left >= 320) return;
   u8 slot = (*next_slot)++;
   if (slot) bios_sprlist[slot - 1].next = slot;
   bios_sprlist[slot].pos_x = 128 + left;
   bios_sprlist[slot].pos_y = 128 + top;
-  bios_sprlist[slot].width = asset->width / 8 - 1;
-  bios_sprlist[slot].height = asset->height / 8 - 1;
-  bios_sprlist[slot].tile = STAGE1A_ACTION_TILE_BASE + asset->tile_offset;
-  bios_sprlist[slot].palette = asset->palette;
+  bios_sprlist[slot].width = width / 8 - 1;
+  bios_sprlist[slot].height = height / 8 - 1;
+  bios_sprlist[slot].tile = tile;
+  bios_sprlist[slot].palette = palette;
   bios_sprlist[slot].priority = 1;
   bios_sprlist[slot].h_flip = flip;
   bios_sprlist[slot].v_flip = 0;
   bios_sprlist[slot].next = 0;
+}
+
+static void stage1a_draw_room1_player(u16 x, u16 y, u8 pose, u8 flip, u8 *next_slot)
+{
+  const Stage1ARoom1WalkFrame *frame = &stage1a_room1_walk_frames[pose];
+  for (u8 i = 0; i < frame->count; ++i) {
+    const Stage1ARoom1WalkPiece *piece = &stage1a_room1_walk_pieces[frame->first + i];
+    s16 offset_x = flip ? -piece->x - piece->width : piece->x;
+    stage1a_draw_sprite(STAGE1A_ROOM1_WALK_TILE_BASE + piece->tile,
+                        (s16)x + offset_x, (s16)y + piece->y,
+                        piece->width, piece->height, 3, flip, next_slot);
+  }
+}
+
+static void stage1a_draw_action_piece(const Stage1AActionAsset *asset, s16 left,
+                                       s16 top, u8 flip, u8 *next_slot)
+{
+  stage1a_draw_sprite(STAGE1A_ACTION_TILE_BASE + asset->tile_offset, left, top,
+                      asset->width, asset->height, asset->palette, flip, next_slot);
 }
 
 static void stage1a_draw_action_sprites(u8 frame, u16 x, u16 y, u16 camera_x,
@@ -850,7 +878,7 @@ static void stage1a_draw_room2_script_sprites(u8 *next_slot)
 static u16 stage1a_floor_y(u8 room, u16 x)
 {
   if (room == 0 || room == 3) return 208;
-  if (room == 1 && (x <= 128 || x >= 256)) return 208;
+  if (room == 1 && (x <= 132 || x >= 256)) return 208;
   return 0xFFFF;
 }
 
@@ -868,15 +896,16 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
   static const u16 pce_dx_q8[6] = {
     0x0010, 0x0020, 0x0040, 0x0080, 0x0100, 0x0180
   };
-  /* The measured source trace reverses on the first opposite input update. */
+  u16 previous_x = *x;
+  /* Area 2 still applies the four-unit step when reversing near a stop. */
   if ((pad & PAD_RIGHT) && !(pad & PAD_LEFT)) {
     *flip = 0;
-    if (*x_speed < 0) *x_speed = 20;
+    if (*x_speed < (room == 1 ? -4 : 0)) *x_speed = 20;
     else if (*x_speed < 20) *x_speed += 4;
     if (*x_speed > 20) *x_speed = 20;
   } else if ((pad & PAD_LEFT) && !(pad & PAD_RIGHT)) {
     *flip = 1;
-    if (*x_speed > 0) *x_speed = -20;
+    if (*x_speed >= (room == 1 ? 4 : 1)) *x_speed = -20;
     else if (*x_speed > -20) *x_speed -= 4;
     if (*x_speed < -20) *x_speed = -20;
   } else if (*x_speed > 0) {
@@ -918,7 +947,8 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     *x_fraction = 0;
   }
 
-  u16 floor = stage1a_floor_y(room, *x);
+  /* Area 2 samples support at the position entering the source update. */
+  u16 floor = stage1a_floor_y(room, room == 1 ? previous_x : *x);
   if (*grounded && (floor == 0xFFFF || *y < floor)) *grounded = 0;
   u8 jumping_now = 0;
   if (jump_hit && *grounded) {
@@ -929,6 +959,13 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
   }
 
   if (!*grounded) {
+    if (room == 1 && floor != 0xFFFF && *y >= floor && *y_speed > 0) {
+      *y = floor;
+      *y_speed = 0;
+      *grounded = 1;
+      *jump_hold_updates = 0;
+      return;
+    }
     if (jumping_now) {
       *jump_hold_updates = 1;
     } else if (*y_speed < 0) {
@@ -938,17 +975,18 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
         ++*y_speed;
         if (*y_speed == 0) *y_speed = 1;
       }
-    } else if (*y_speed < 10) {
+    } else if (*y_speed < (room == 1 ? 127 : 10)) {
       ++*y_speed;
     }
 
-    s16 dy = stage1a_vertical_delta(*y_speed);
+    /* The stored fall speed continues past 10, while movement caps at 5 px. */
+    s16 dy = stage1a_vertical_delta(*y_speed > 10 ? 10 : *y_speed);
     if (dy < 0) {
       u16 rise = (u16)-dy;
       *y = *y > rise ? *y - rise : 0;
     } else if (dy > 0) {
       floor = stage1a_floor_y(room, *x);
-      if (floor != 0xFFFF && *y <= floor && *y + dy >= floor) {
+      if (room != 1 && floor != 0xFFFF && *y <= floor && *y + dy >= floor) {
         *y = floor;
         *y_speed = 0;
         *grounded = 1;
@@ -967,11 +1005,29 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
   }
 }
 
+static void stage1a_upload_word_ram_tiles(u16 tile_base, const u8 *tiles, u16 tile_count)
+{
+  u16 dest = vram_addr_from_tileidx(tile_base);
+  u16 words = tile_count * 16;
+  /* The VDP source counter wraps within its 128 KiB bank. */
+  u32 bank_words = (0x20000UL - ((u32)tiles & 0x1FFFFUL)) >> 1;
+  if (words > bank_words) {
+    bios_dma_xfer_word_ram(to_vdp_addr(dest), tiles, (u16)bank_words);
+    u16 bytes = (u16)(bank_words * 2);
+    dest += bytes;
+    tiles += bytes;
+    words -= (u16)bank_words;
+  }
+  bios_dma_xfer_word_ram(to_vdp_addr(dest), tiles, words);
+}
+
 static void stage1a_load_room(u8 room, u16 blank)
 {
   if (room == 1) {
     stage1a_room1_event_tick = 0;
     stage1a_room1_event_triggered = 0;
+    stage1a_events[STAGE1A_TYPE17_EVENT] = stage1a_room1_initial_events[0];
+    stage1a_events[STAGE1A_TRANSFORM_EVENT] = stage1a_room1_initial_events[1];
   }
   if (room == 2) {
     stage1a_room2_late_type22_loaded = 0;
@@ -987,11 +1043,11 @@ static void stage1a_load_room(u8 room, u16 blank)
     bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
   else
     bios_load_pal_update((Palette *)room_palettes[room]);
-  if (room == 1 && room_event_tile_counts[room]) {
-    bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             STAGE1A_EVENT_TILE_BASE)),
-                           room_event_tiles[room],
-                           room_event_tile_counts[room] * 16);
+  if (room == 1) {
+    stage1a_upload_word_ram_tiles(STAGE1A_EVENT_TILE_BASE, res_stage1a_room1_event_tiles,
+                                 STAGE1A_ROOM1_EVENT_TILE_COUNT);
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM1_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
+                                 STAGE1A_ROOM1_WALK_TILE_COUNT);
   }
   if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
@@ -1072,6 +1128,7 @@ void main(void)
   u16 blank = STAGE1A_STATE_TILE_COUNT + 4 * 48;
   u8 x_fraction = 0, grounded = 1, jump_hold_updates = 0;
   u8 source_phase = 0, action_tick = 0;
+  u8 room1_walk_tick = 0, room1_air_pose = 0;
   u8 player_hp;
   u8 action_charge = 0, run_down_window = 0;
   s8 x_speed = 0, y_speed = 0;
@@ -1166,10 +1223,24 @@ void main(void)
           engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
         }
       }
+      u8 was_grounded = grounded;
       if ((room < 2 || room == 3) && !action_tick && !dash_this_update)
         stage1a_source_step(room, &x, &y, &x_fraction, &x_speed, &y_speed,
                            &grounded, &jump_hold_updates, pad,
                            update == 0 && (bios_joy1_hit & PAD_B), &flip);
+      if (room == 1) {
+        /* A subpixel step can leave X unchanged while the walk still advances. */
+        if (grounded) {
+          room1_air_pose = 0;
+          if (!x_speed) room1_walk_tick = 0;
+          else if (++room1_walk_tick > STAGE1A_ROOM1_WALK_TICKS) room1_walk_tick = 1;
+        } else if (was_grounded && y_speed < 0) {
+          room1_walk_tick = 0;
+          room1_air_pose = STAGE1A_ROOM1_JUMP_FRAME;
+        } else if (y_speed >= 16 || (room1_air_pose == STAGE1A_ROOM1_JUMP_FRAME && y_speed >= 2)) {
+          room1_air_pose = STAGE1A_ROOM1_FALL_FRAME;
+        }
+      }
       if (room == 3) {
         stage1a_flyer_step(&stage1a_type2, &x);
         u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
@@ -1259,7 +1330,10 @@ void main(void)
       if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);
       stage_items_tick(room, x, y, &player_hp, items_active, !flip, weapon_edge);
       u8 sprite_end = 0;
-      if (room == 3 && run_down_window) {
+      if (room == 1) {
+        u8 room_pose = room1_air_pose ? room1_air_pose : stage1a_room1_walk_ticks[room1_walk_tick];
+        stage1a_draw_room1_player(x, y, room_pose, flip, &sprite_end);
+      } else if (room == 3 && run_down_window) {
         u8 frame = STAGE1A_ACTION_RUNDOWN_FRAME_FIRST +
           STAGE1A_ACTION_RUNDOWN_FRAME_COUNT - run_down_window;
         stage1a_draw_action_sprites(frame, x, y, camera, flip,
@@ -1268,9 +1342,10 @@ void main(void)
         stage1a_draw_action_sprites(action_tick - 1, x, y, camera, flip,
                                     &sprite_end);
       } else {
+        s16 origin_x = flip ? 40 : 8;
+        s16 origin_y = room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32;
         draw_actor(0, STAGE1A_STATE_TILE_COUNT + pose * 48,
-                   (s16)x - (s16)camera - (flip ? 40 : 8),
-                   (s16)y - (room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32),
+                   (s16)x - (s16)camera - origin_x, (s16)y - origin_y,
                    64, 48, 3, flip, 1, 3);
         sprite_end = 4;
       }

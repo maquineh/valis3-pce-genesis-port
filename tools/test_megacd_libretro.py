@@ -119,6 +119,8 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
                         help='capture an additional frame; may be repeated')
     parser.add_argument('--capture-ram', type=int, action='append', default=[],
                         help='save libretro system RAM at the specified frame; may be repeated')
+    parser.add_argument('--capture-state', type=int, action='append', default=[],
+                        help='save the core state at the specified frame; may be repeated')
     parser.add_argument('--script-only', action='store_true',
                         help='disable the default BIOS, stage, and movement input sequence')
     parser.add_argument('--save-dir', type=Path,
@@ -146,6 +148,8 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
         parser.error('capture frames must be within the requested frames')
     if any(frame < 0 or frame >= args.frames for frame in args.capture_ram):
         parser.error('RAM capture frames must be within the requested frames')
+    if any(frame < 0 or frame >= args.frames for frame in args.capture_state):
+        parser.error('state capture frames must be within the requested frames')
     if args.return_start_frame is not None and (
         args.return_start_frame < args.stage_start_frame + 450 or
         args.return_start_frame + 120 >= args.frames
@@ -258,6 +262,10 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
     core.retro_get_memory_data.restype = ct.c_void_p
     core.retro_get_memory_size.argtypes = [ct.c_uint]
     core.retro_get_memory_size.restype = ct.c_size_t
+    core.retro_serialize_size.argtypes = []
+    core.retro_serialize_size.restype = ct.c_size_t
+    core.retro_serialize.argtypes = [ct.c_void_p, ct.c_size_t]
+    core.retro_serialize.restype = ct.c_bool
     for name, callback, callback_type in (
         ('retro_set_environment', environment, Environment),
         ('retro_set_video_refresh', video, Video),
@@ -317,6 +325,14 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
                 if not address or not size:
                     raise RuntimeError('libretro core did not expose system RAM')
                 (args.output / ('ram_%04d.bin' % frame)).write_bytes(ct.string_at(address, size))
+            if frame in args.capture_state:
+                # Save the portable core state for inspection of emulated VDP
+                # memory, which this core does not expose as RETRO_MEMORY_VIDEO_RAM.
+                size = core.retro_serialize_size()
+                data = ct.create_string_buffer(size)
+                if not core.retro_serialize(data, size):
+                    raise RuntimeError('libretro core could not serialize its state')
+                (args.output / ('state_%04d.bin' % frame)).write_bytes(data.raw)
             if frame in captures and state['video']:
                 write_png(args.output / ('frame_%04d.png' % frame), state['video'])
                 print('frame %d, audio samples %d, nonzero %d' %

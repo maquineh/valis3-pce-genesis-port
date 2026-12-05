@@ -19,6 +19,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--case', choices=('charged', 'quick', 'away', 'control', 'dash', 'spell'), required=True)
     parser.add_argument('--measure', action='store_true', help='give Type 2 20 HP to measure unsaturated damage')
+    parser.add_argument('--gameplay-frame-offset', type=int, default=0,
+                        help='shift gameplay input and observations if CD loading changes')
     args = parser.parse_args()
     if args.measure and args.case not in ('charged', 'quick'):
         parser.error('--measure requires charged or quick')
@@ -49,15 +51,17 @@ def main():
     core.retro_get_memory_data.argtypes = [ct.c_uint]
     core.retro_get_memory_data.restype = ct.c_void_p
     frames = {}
+    offset_frames = args.gameplay_frame_offset
 
     def before_frame(_, frame):
-        if not args.measure or frame != 2734:
+        if not args.measure or frame != 2734 + offset_frames:
             return
         ram = (ct.c_ubyte * 65536).from_address(core.retro_get_memory_data(2))
         assert ram[(flyer + 9) ^ 1] == 2
         ram[(flyer + 9) ^ 1] = 20
 
     def after_frame(frame, _):
+        frame -= offset_frames
         if not 2715 <= frame <= 2770:
             return
         ram = (ct.c_ubyte * 65536).from_address(core.retro_get_memory_data(2))
@@ -74,12 +78,18 @@ def main():
                          'wave_damage': ram[(wave + 6) ^ 1], 'wave_hit': bool(ram[(wave + 7) ^ 1])}
 
     sys.argv = [sys.argv[0], '--core', str(args.core), '--system', str(args.system), '--cue', str(args.cue),
-                '--output', str(args.output), '--frames', '2771', '--script-only', '--no-audio-file',
-                '--expect-video', 'pal', '--capture', '2741', '--capture', '2743', '--capture', '2750']
+                '--output', str(args.output), '--frames', str(2771 + offset_frames),
+                '--script-only', '--no-audio-file', '--expect-video', 'pal']
+    for capture in (2741, 2743, 2750):
+        sys.argv += ['--capture', str(capture + offset_frames)]
     for event in inputs + controls[args.case]:
+        frame, buttons = event.split(':', 1)
+        if int(frame) >= 2480:
+            event = f'{int(frame) + offset_frames}:{buttons}'
         sys.argv += ['--event', event]
     harness.main(before_frame=before_frame, after_frame=after_frame)
-    (args.output / 'action.json').write_text(json.dumps(frames, indent=2) + '\n')
+    report = {frame + offset_frames: row for frame, row in frames.items()}
+    (args.output / 'action.json').write_text(json.dumps(report, indent=2) + '\n')
 
     finish = frames[2770]
     if args.case in ('charged', 'quick'):
@@ -98,7 +108,7 @@ def main():
         else:
             assert frames[2727]['wave_dx'] == -2 and frames[2727]['wave_damage'] == 3
             assert frames[2750]['wave_ticks'] == 0
-        print(f'PASS: {args.case} wave dealt {damage} at PAL frame {hit}, enemy HP {shot["enemy_hp"]}')
+        print(f'PASS: {args.case} wave dealt {damage} at PAL frame {hit + offset_frames}, enemy HP {shot["enemy_hp"]}')
     elif args.case == 'dash':
         assert not any(row['wave_ticks'] for row in frames.values())
         assert finish['enemy_hp'] == 0 and finish['player_hp'] == 24
