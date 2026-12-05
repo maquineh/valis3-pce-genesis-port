@@ -2559,9 +2559,9 @@ Na captura limpa PAL, o módulo muda de STG1A para STG2A no quadro 2602. Pela
 cadência 6:5, esse ponto equivale ao update PCE 255, 17 updates depois do ponto
 de transferência PCE 238. A imagem ainda mostra a área 4 no quadro 2602; seguem
 o padrão de transição nos quadros 2603–2625, tela preta em 2626–2641 e quadros
-intermediários sem personagem/HUD em 2642–2653. A primeira imagem de gameplay
-com personagem aparece no PAL 2654, o HUD está completo no 2655 e os inimigos
-entram na imagem no 2670. RIGHT permanece pressionado até PAL 2687 e a sequência
+intermediários sem personagem/HUD em 2642–2654. A personagem e o HUD aparecem
+no PAL 2655, e os inimigos entram na imagem no 2670. RIGHT permanece pressionado
+até PAL 2687 e a sequência
 mostra a personagem avançando já em STG2A. Os painéis quadro a quadro estão em
 [`transição PAL 2600–2650`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r2/pal-transition-2600-2650-contact.png)
 e [`STG2A PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/pal-transition-2635-2699-contact.png);
@@ -2592,7 +2592,7 @@ PCE durante o carregador nem na primeira cena de STG2A.
 
 A captura completa também mede a geometria de saída: STG1A mantém 320×240 até
 PAL 2625; em PAL 2626 o core informa 256×240; de PAL 2627 em diante, incluindo
-a primeira imagem jogável de STG2A em PAL 2654, informa 256×224. Portanto, a
+a primeira imagem jogável de STG2A em PAL 2655, informa 256×224. Portanto, a
 próxima fase ainda precisa passar ao modo H40 320×240 do alvo Mega Drive. As
 faixas e os painéis em geometria nativa estão em
 [`video-geometry-ranges.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/video-geometry-ranges.json),
@@ -2604,8 +2604,8 @@ e [`PAL 2635–2699`](../build/stg1a-vram-layout-20261204/area4-exit-followup-ca
 Contei as cores RGB distintas nos PNGs PAL diretos da rota calibrada. Nos 213
 quadros da área 4 (PAL 2390–2602, 320×240), cada imagem usa 28–32 valores RGB;
 nos 45 quadros com HUD da abertura de STG2A (PAL 2655–2699), 45–52 valores
-RGB por imagem. O primeiro quadro com a personagem em PAL 2654 usa 15 antes
-da exibição do HUD. Todos os quadros amostrados ficam abaixo do limite de 64.
+RGB por imagem. O PAL 2654 ainda mostra apenas o cenário, com 15 cores.
+Todos os quadros amostrados ficam abaixo do limite de 64.
 O relatório inclui a janela, dimensões e intervalos de quadros máximos em
 [`pal-visible-color-counts.json`](../build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-visible-color-counts.json).
 
@@ -2718,3 +2718,51 @@ around the exact update-608 switch, then compare actor pixels and CRAM against
 gameplay evidence from Mednafen. Preserve the current 100% background match for
 PCE updates 608–611 / PAL frames 3519–3522. Other room-2 spawns/events, area-3
 controls, full area-4 coverage, and a live STG1A VCE reference remain open.
+
+### Área 4: CRAM e quadros da saída — 4 de dezembro de 2026
+
+Li as 64 entradas da CRAM após cada um dos 310 quadros PAL 2390–2699 do ISO
+EU/PAL `valis3-stg1a-yalign-20261204.iso`. Os 198 quadros PAL 2390–2587 da
+comparação anterior com o PCE saíram pixel a pixel iguais na recaptura.
+O último update PCE com imagem válida é 237. O 238 entra no carregador de CD.
+
+A área 4 em 320×240 usa 28–32 cores RGB por quadro. A CRAM tem 47 valores
+distintos e 59 entradas diferentes de zero. As 64 entradas conferem com
+`stage1a_room3_type2_pal.bin` do PAL 2390 ao 2635. O quadro 2636 troca 49
+entradas e passa a ter 55 valores distintos. A área seguinte ainda usa
+256×224 e chega a 52 cores RGB visíveis. Falta uma captura VCE de gameplay
+PCE para comparar a paleta ao vivo entre os sistemas.
+
+| PAL na recaptura | Imagem |
+|---:|---|
+| 2599 | Último quadro completo da área 4 |
+| 2600 | O módulo troca para STG2A. A imagem ainda tem parte da área 4 e o padrão de transição |
+| 2601–2622 | Padrão de transição, ainda em 320×240 |
+| 2623 | Tela preta em 256×240 |
+| 2624–2635 | Cenário da STG2A em 256×224 durante 12 quadros com a CRAM anterior |
+| 2636 | Nova CRAM. A captura ainda mostra cores das duas paletas |
+| 2637 | Personagem e HUD |
+| 2652 | Primeiros inimigos visíveis |
+
+Essa recaptura parte de um registro STG1A recuperado em cópia privada da BRAM.
+Na captura anterior a troca de módulo ocorreu no PAL 2602, e a personagem e o
+HUD apareceram no 2655. A causa da variação entre execuções segue em aberto.
+[Resumo da verificação](../build/stg1a-vram-layout-20261204/exit-control-audit-20261204-r1/area4-exit/verified-summary.json)
+
+### Área 3: retorno do controle na entrada da área 4 — 4 de dezembro de 2026
+
+No replay PCE, o update 1027 muda o ID da sala de 2 para 3 com `$21=$04`.
+Seguir rodando apenas `$42D8` mantém o bloqueio até o update 1050. Em duas
+repetições com o inicializador da próxima sala chamado logo após o 1027, ele
+zera `$21` e restaura X=32. No primeiro update após inicializar, o 1028 na
+contagem do probe, RIGHT já altera a velocidade `$24B9` de 0 para 4. A primeira
+diferença de posição aparece no 1031, quarto update da área 4: X=33 com RIGHT
+e X=32 no neutro. A chamada separada ao inicializador é uma intervenção do
+probe, portanto o índice 1031 pertence à contagem sintética.
+
+No ISO PAL de três linhas de fundo, o contador da área 3 atinge 1027 no quadro
+3867. A personagem reaparece na SAT em 3870. O primeiro deslocamento visível
+causado por RIGHT ocorre em 3873, com X do primeiro sprite em 25 px contra
+24 px no replay neutro. Até 3872, a posição e a imagem das duas rotas coincidem
+na janela capturada. [Trace PCE](../build/stg1a-vram-layout-20261204/exit-control-audit-20261204-r1/area3-pce-control.json) ·
+[Comparação PAL](../build/stg1a-vram-layout-20261204/exit-control-audit-20261204-r1/area3-pal-control-r2.json)

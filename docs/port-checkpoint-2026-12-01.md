@@ -2086,8 +2086,8 @@ antecipado para PAL 2388; o jogo o consome em PAL 2390.
 Na execução limpa, o módulo passa de STG1A para STG2A em PAL 2602, equivalente
 pela cadência 6:5 ao update PCE 255 (17 updates após `$E3C4`). O alvo ainda
 desenha a área 4 no quadro 2602; há transição até PAL 2625, preto em 2626–2641,
-imagem intermediária sem HUD/personagem em 2642–2653, primeira imagem jogável
-em 2654, HUD em 2655 e inimigos em 2670. A sequência PAL 2635–2699 mostra a
+imagem intermediária sem HUD/personagem em 2642–2654, personagem e HUD
+em 2655 e inimigos em 2670. A sequência PAL 2635–2699 mostra a
 personagem avançando em STG2A enquanto RIGHT está ativo. Painéis e registro:
 `build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r2/` e
 `build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/`.
@@ -2124,7 +2124,7 @@ continua sem comparação visual correspondente durante o carregador.
 
 O Genesis Plus GX informa 320×240 de PAL 2390 a 2625, 256×240 em PAL 2626 e
 256×224 desde PAL 2627, incluindo o primeiro quadro jogável de STG2A em PAL
-2654. O próximo estágio precisa mudar para H40 320×240 antes da revisão final,
+2655. O próximo estágio precisa mudar para H40 320×240 antes da revisão final,
 e validar seus tiles/layout nessa geometria. `video-geometry-ranges.json` e os
 painéis em geometria nativa ficam na pasta `area4-exit-followup-calibrated-r4`.
 
@@ -2140,7 +2140,7 @@ em `dist/valis3_mcd.json` e todos os artefatos em `build/`, `dist/` e `.agents/`
 
 Nos PNGs PAL diretos da área 4, PAL 2390–2602 em 320×240, contei 28–32 cores
 RGB distintas por quadro. Na abertura de STG2A, PAL 2655–2699 em 256×224, contei
-45–52; o primeiro quadro com personagem, PAL 2654, tem 15. Todos os quadros
+45–52. O PAL 2654 ainda mostra só o cenário, com 15 cores. Todos os quadros
 medidos ficam abaixo do orçamento de 64. A auditoria VDP já existente mede 41
 palavras CRAM distintas/52 entradas não zero na área 4 (PAL 3930) e 55/59 em
 STG2A (PAL 4150). Dados em
@@ -2286,3 +2286,43 @@ Próximo: gerar nova captura diagnóstica com mapa de símbolos do mesmo build e
 examinar RAM em torno do update 608; comparar CRAM e pixels dos atores com
 evidência de gameplay do Mednafen. Continuam abertos os demais spawns/eventos da
 sala 2, controles da área 3, cobertura integral da área 4 e VCE PCE ao vivo.
+
+## Retomada — CRAM da saída da área 4 e retorno do controle — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `d0ab832`. Resultados e scripts
+de captura em `build/stg1a-vram-layout-20261204/exit-control-audit-20261204-r1/`.
+Preservar `dist/valis3_mcd.json` e os artefatos locais existentes.
+
+Saída da área 4. Recapturei o ISO `valis3-stg1a-yalign-20261204.iso` (SHA-256
+`5d417c316a11c041b4bec3f149dc7500e9da6721526a908c595e674385411c9e`) com
+Genesis Plus GX 49,701 fps. A cópia privada da BRAM usou o registro STG1A
+anterior, sequência 2, posição `$9820,208`. RIGHT inicia no PAL 2388. Os
+198 quadros PAL 2390–2587 foram idênticos à captura usada para comparar os
+updates PCE até 237. No PCE, a transferência no 238 encerra a janela válida.
+
+Os 310 snapshots PAL 2390–2699 incluem todas as 64 entradas CRAM, decodificadas
+no formato serializado GPGX. Do PAL 2390 ao 2635, elas coincidem com o asset
+`stage1a_room3_type2_pal.bin`. São 47 valores distintos, 59 entradas não zero
+e 28–32 cores RGB visíveis enquanto o módulo ainda é STG1A. PAL 2600 troca o
+módulo com quadro misto. PAL 2623 é preto em 256×240. PAL 2624–2635 mostra o
+cenário seguinte em 256×224 com a paleta anterior. PAL 2636 muda 49 entradas
+para a nova CRAM (55 valores distintos). A personagem e o HUD aparecem em
+2637, e os inimigos em 2652. Na captura anterior, o módulo muda em 2602, a
+personagem e o HUD aparecem em 2655 e os inimigos em 2670. A causa
+da variação e a equivalência com a VCE PCE de gameplay continuam abertas.
+
+Controle da área 3. Quatro replays PCE comparam neutro e RIGHT, com e sem o
+inicializador da próxima sala após o update 1027. Só trocar o ID de sala
+nesse update deixa `$21=$04` e nenhuma posição diverge até 1050. Na rota
+diagnóstica, o inicializador chega a `$CE9E`, zera `$21` e restaura X=32.
+RIGHT altera `$24B9` já no 1028, primeiro update da próxima sala, e desloca
+um pixel no 1031, quarto update da área 4. No ISO
+`stg1a-room2-three-bg-lines-pal.iso`, o script chega a 1027 no PAL 3867.
+A personagem reaparece no PAL 3870 e o primeiro X diferente do neutro é o
+3873 (SAT X=25 contra 24). Isso localiza o retorno de movimento na entrada
+da área 4 para as rotas medidas.
+
+Continuam em aberto a VCE PCE de gameplay e as rotas alternativas da área 3.
+Para o handoff, o próximo diagnóstico é medir por que a camada de fundo da
+STG2A fica visível antes de a nova CRAM entrar e o que muda a duração do
+carregamento entre essas duas capturas.
