@@ -2589,3 +2589,43 @@ A referência PCE parte do save estático da STG1A e usa entradas sintéticas;
 este replay não é uma captura ao vivo de gameplay no Mednafen. Retomar pela
 comparação da entrada da área 3 e alinhar o contador do roteiro à troca de mapa
 e CRAM no PAL 2571, conforme o checkpoint anterior.
+
+## Retomada — posição dos sprites na entrada da área 3 — 4 de dezembro de 2026
+
+Base `9aa3861`, branch `checkpoint/2026-12-01-frames`. Conferi a captura
+EU/PAL da rota com queda (`build/stg1a-area2-ar-20261204/verified`) contra
+a SAT da inicialização independente do PCE
+(`build/stg1a-review-20261204/area3-entry/trace.json`, rotinas `$42A3` e
+`$42D8`). A referência PCE parte do save estático. Usei as coordenadas já
+convertidas para a origem da tela em ambos os sistemas.
+
+O snapshot PAL 2570 tem o display desativado. No 2571, a CRAM da área 3 já
+entrou, a SAT ainda guarda o tile 1003 da área anterior em (176, 11) e o PNG
+mostra a faixa superior preta, partes do cenário anterior e partes do novo.
+No 2572, o PNG já mostra o fundo da área 3 em toda a janela comum de 256×224.
+
+Para os 23 quadros PAL 2573–2595, usar o contador gravado em `pal-vdp.json`
+menos 1 como referência para a SAT do PCE. A peça superior do Type 19
+(tile MD 1680, padrões PCE 688/732) fica em X=152 e bate em X/Y nos 23
+pares. A peça esquerda do Type 22 (tile MD 1109, padrão PCE 480) fica em
+X=14. Está abaixo da janela comum na primeira amostra e nas 22 seguintes
+coincide em Y em 18 pares. Nos outros quatro, o Mega CD fica 8 px abaixo
+do PCE.
+
+| Quadro PAL | Update PCE | Y PCE | Y Mega CD |
+| --- | --- | --- | --- |
+| 2577 | 7 | 200 | 208 |
+| 2582 | 13 | 152 | 160 |
+| 2587 | 19 | 104 | 112 |
+| 2592 | 25 | 56 | 64 |
+
+O espaçamento regular sugere conferir quando a posição do Type 22 entra na
+SAT nos quadros PAL que avançam dois updates. A medição cobre a peça indicada
+e a janela de entrada, com a posição dos outros atores ainda em aberto.
+
+Os registros já existentes confirmam que RIGHT altera `$24B9`, mas preserva
+posição, câmera e SAT durante os 1027 updates da rota de controle PCE
+(`build/stg1a-vram-layout-20261204/area3-control-gate-20261204/comparison.json`).
+O `handoff.log` da build da queda registra a chegada a STG2A em (32, 160)
+nas duas rotas testadas e o Continue a frio em (76, 160). O quadro misto da
+saída da área 4 permanece documentado na auditoria de saída.
