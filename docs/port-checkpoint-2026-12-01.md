@@ -2789,3 +2789,55 @@ Artefatos em `build/stg1a-area4-full-20261205`: `area3-to-area4.csv`,
 O trace PCE encerra na transferência de disco e não mede as imagens de
 carregamento de STG2A. Outros percursos e VCE de gameplay ao vivo continuam
 fora da cobertura desta comparação.
+
+## Retomada — auditoria de STG2A e saída para STG2B — 5 de dezembro de 2026
+
+`STAGE2` agora grava o scroll horizontal no VDP enquanto mantém o HUD fixo.
+O DMA anterior deixava a tabela de scroll zerada durante a caminhada. Em
+`STAGE2A2` e `STAGE2B`, o compilador agrupava campos de um byte de
+`StageCombat` em uma escrita longa no endereço ímpar `$FFC727`. O 68000
+parava no meio da inicialização do encontro. A rotina passa a escrever cada
+campo separadamente.
+
+O primeiro quadro de cada módulo já tem mapa, HUD, SAT e as 64 palavras de
+CRAM da sala. A tela fica escura durante a transferência de módulos. Após a
+espera da BIOS, a entrada aguarda uma linha do intervalo `$E0–$E7` do V28
+para habilitar a imagem ainda no blanking vertical. Isso elimina a faixa
+preta que aparecia no topo do primeiro quadro nos testes intermediários.
+
+| Primeiro quadro completo | EU/PAL 49,701 Hz | US/NTSC 59,923 Hz |
+| --- | ---: | ---: |
+| Entrada de STG2A `(32, 160)` | 2331 | 2325 |
+| Trecho da cachoeira `(80, 172)` | 3131 | 3141 |
+| Entrada de STG2B `(32, 128)` | 3418 | 3448 |
+| Continue a frio em STG2B | 2332 | 2324 |
+
+O replay percorreu as quatro telas de `STAGE2` e as duas de `STAGE2A2`.
+O checkpoint de saída tem CRC válido e preserva posição e inventário no
+Continue a frio nos dois perfis. Na rota PAL, a câmera fica 2 px atrás
+do estado de movimento nos quadros 2433 e 2434, durante o primeiro encontro,
+e volta ao valor esperado no 2435. O teste de campanha US/NTSC mais longo
+chegou ao módulo do chefe de STG2C e parou antes de STG3A. A saída da
+STG2A foi validada separadamente.
+
+A referência de gameplay é o disco PCE japonês em Beetle PCE Fast,
+retomado do fim da cidade em `states/city_pce_after_boss.mednafen.gz`.
+O replay entra em STG2A e atravessa o primeiro fosso e as plataformas
+seguintes. O CSV contém os 1.088 quadros PAL da entrada até STG2B, com 107
+pares temporais no trecho inicial do PCE (59,820 Hz), em recorte de
+256×224. Depois desse trecho, os percursos se separam. O PCE tem três
+salas, terreno vertical, buracos e encontros diferentes. O port tem dois
+módulos com janelas de partidas salvas e terreno contínuo no início. A
+passagem original do PCE para STG2B ficou sem captura contínua. Os slots
+`mc0` e `mc1` do diretório do usuário fornecem imagens da cachoeira, mas
+o Beetle PCE Fast rejeita o formato de estado nativo do Mednafen.
+
+Artefatos locais em `build/stg2a-audit-20261205`, com `comparison/frames.csv`,
+`comparison/report.json`, `comparison/transicoes.png`, `final-pal` e
+`final-ntsc`. ISOs de teste em `build/stg2a-frame-sync-eu-pal.iso` e
+`build/stg2a-frame-sync-us-ntsc.iso`.
+
+Para retomar a auditoria, use uma gravação nativa do PCE que termine em
+STG2B e marque as transições das três salas antes de comparar os limites
+de cada módulo. O replay `pce-path-842` chega às plataformas depois do
+escorpião e tem estados intermediários em `s0900.bin` e `s1200.bin`.

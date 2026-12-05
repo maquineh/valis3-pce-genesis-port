@@ -7,6 +7,7 @@
 #include "scene_save.h"
 #include "resource.h"
 #include "engine.h"
+#include "phase2_video.h"
 #include <main/bios.h>
 #include <main/io.def.h>
 #include <main/memmap.h>
@@ -28,7 +29,6 @@ extern u16 res_stage2_hud[];
 #define PLAYER_TILE STAGE_TILES
 #define PLAYER_FRAME_TILES 48
 #define ENEMY_TILE (PLAYER_TILE + 4 * PLAYER_FRAME_TILES)
-#define HSCROLL_ADDR 0xBC00
 
 static u8 screen_no, walk_tick, encounter_started, displayed_hp, room_no;
 static u16 camera_x;
@@ -52,7 +52,7 @@ static void room_enemies(u8 room)
 
 static vdp_reg const stage_vdp_regs[] = {
     (VDP_REG_PL_SIZE & 0xFF00) | (VDP_PL_W64 | VDP_PL_H32),
-    VDP_REG_MODE4,                    /* 240p, 32-cell screen */
+    VDP_REG_MODE4,                    /* 224p, 32-cell screen */
     0};
 
 /* Screen index s -> pointer to its 32x24 plane A entries (the packed array is
@@ -197,6 +197,7 @@ static void player_draw(void)
                              && x > -48 && x < 256, 11);
   }
   stage_items_draw(11, 0, camera_x, 0, 256);
+  phase2_scroll(camera_x);
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
     static u16 hud[32 * 5];
@@ -205,14 +206,6 @@ static void player_draw(void)
     bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 31, 4, hud);
     displayed_hp = stage_combat.hp;
   }
-}
-
-static void stage_scroll(void)
-{
-  u16 hscroll[2];
-  hscroll[0] = -(camera_x & 255);
-  hscroll[1] = 0; /* Fixed HUD on plane B. */
-  bios_dma_xfer(to_vdp_addr(HSCROLL_ADDR), (const u8 *)hscroll, 2);
 }
 
 void main(void)
@@ -229,12 +222,9 @@ void main(void)
   draw_screen(0, screen_no);
   draw_screen(SCREEN_COLS, next_screen(screen_no));
   player_draw();
-  stage_scroll();
   engine_repeat_cdda(24); /* Coast, original PCE track 40. */
   /* Keep the old palette and any partially uploaded tiles off screen. */
-  bios_load_pal_update((Palette *)&res_stage2_state_pal[0]);
-  bios_vblank_wait_default();
-  bios_vdp_disp_enable();
+  phase2_reveal((Palette *)&res_stage2_state_pal[0]);
 
   for (;;)
   {
@@ -245,9 +235,9 @@ void main(void)
                        !stage_combat.game_over, stage_combat.facing,
                        stage_combat.attack_flash && !stage_spell_input());
     player_draw();
-    stage_scroll();
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
+      bios_vdp_disp_disable();
       engine_transition_scene(FILE_STAGE2A2_MMD, FILE_STAGE2A2_MMD, 80, 172,
                               &next_module);
       return;

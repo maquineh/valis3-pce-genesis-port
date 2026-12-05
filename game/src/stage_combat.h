@@ -21,7 +21,9 @@ typedef struct {
   unsigned char damage, cooldown, reach, contact_damage, sweep, freeze;
 } StageAttackStyle;
 
-static void stage_combat_init(StageCombat *c, StageEnemy *e,
+/* The 68000 requires word and long writes at even addresses. Keep the
+ * initialization of adjacent byte fields as separate stores when inlined. */
+static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
                               short x1, short y1, short l1, short r1,
                               short x2, short y2, short l2, short r2)
 {

@@ -7,6 +7,7 @@
 #include "scene_save.h"
 #include "resource.h"
 #include "engine.h"
+#include "phase2_video.h"
 #include <main/bios.h>
 #include <main/io.def.h>
 #include <main/memmap.h>
@@ -147,27 +148,22 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(0)), room_tiles, STAGE_TILES * 16);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(STAGE_TILES)),
                          room_actors, (4 + ENEMY_FRAMES) * 48 * 16);
-  bios_load_pal_update((Palette *)room_palette);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 63, 31, 0);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 63, 31, 0);
-  screen_no = displayed_screen = 0;
-  for (u16 i = 0; i < 32 * 28; ++i) plane_map[i] = room_map[i];
-  u16 scroll[2] = {0, 0};
-  bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL), (u8 *)scroll, 2);
+  phase2_scroll(0);
   stage_player = (StagePhysics){SPAWN_X, SPAWN_Y, 0, 0};
-  engine_repeat_cdda(24); /* Coast, original PCE track 40. */
   engine_resume_position(SCENE_ID, &stage_player.x, &stage_player.y);
   if (stage_player.x > WORLD_WIDTH - 16 || stage_player.y > 176)
     stage_player = (StagePhysics){SPAWN_X, SPAWN_Y, 0, 0};
   encounter_init();
-  screen_no = displayed_screen = (u8)(room_left >> 8);
-  for (u16 i = 0; i < 32 * 28; ++i) plane_map[i] = screen_map()[i];
-  displayed_hp = 255;
+  screen_no = (u8)(room_left >> 8);
+  displayed_screen = 255;
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
-  bios_vdp_disp_enable();
-  bios_vblank_wait_default();
-  bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 31, 27, plane_map);
+  /* Commit the initial map, HUD, sprites and palette before revealing the room. */
+  room_draw();
+  engine_repeat_cdda(24); /* Coast, original PCE track 40. */
+  phase2_reveal((Palette *)room_palette);
   for (;;) {
     bios_vblank_wait_default();
     room_input();
@@ -177,6 +173,7 @@ void main(void)
                        stage_combat.attack_flash && !stage_spell_input());
     room_draw();
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, WORLD_WIDTH - 24)) {
+      bios_vdp_disp_disable();
       engine_transition_scene(NEXT_SCENE, NEXT_SCENE, NEXT_X, NEXT_Y, &next_module);
       return;
     }
