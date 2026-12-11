@@ -3037,3 +3037,54 @@ paridade pixel a pixel para eles. Continuam abertas a captura PCE ao vivo de
 VCE/CRAM e a verificação dos atores fora da rota. Não fechar STG1A nem avançar
 para STG2A até registrar esses limites; depois, seguir as fases na ordem do
 PCE.
+
+
+## Integração e capturas do Mednafen - 11 de dezembro de 2026
+
+O merge local `330ba34` reuniu `73fb5c0` e `7d4b6b6`. O projeto conserva as
+duas compilações e os estados de referência. O CUE antigo em `dist/` continua
+usando cópias locais dos WAVs no subdiretório original. As ISOs experimentais
+ficaram em `build/pce_parity/merge-7d4b6b6/{campaign,sgdk}/valis3.cue`.
+
+A extração leu oito saves do Mednafen 1.32.1 e comparou o terreno com a
+faixa 2 do TJCD0009, INDEX 01 no setor 3365, bytes 16 a 2063 de cada setor
+MODE1/2352. A ferramenta `tools/extract_mednafen_saves.py` registra PC, MPR,
+câmera, hashes, registradores, paleta VCE e dados de vídeo em
+`build/pce_parity/mednafen/`. O README contém o comando de reprodução.
+
+| Slot | Fase | SHA-256 abreviado | Igual a arquivo do projeto | Palavras BAT verificadas | Amostras remapeadas na conversão |
+|---|---|---|---|---:|---:|
+| mc0 | STG2A | 06b6400c5863 | Sim | 1024 | 189 |
+| mc1 | STG1A | ab61fd0e590b | Novo | 1088 | 0 |
+| mc2 | STG2C | cda6fa4b2149 | Sim | 1156 | 0 |
+| mc3 | STG2C | 1cd6c70549d5 | Sim | 1024 | 0 |
+| mc4 | STG3A | d8d9968aab95 | Novo | 1156 | 0 |
+| mc7 | STG2C | c36bf5554c2d | Novo | 1088 | 0 |
+| mc8 | STG2A | 4c27dac6ec72 | Novo | 1024 | 225 |
+| mc9 | STG4A | 6acbecc9dfa7 | Sim | 1088 | 3 |
+
+Conferidos 88 binários e 8648 palavras BAT. O comparador de previews encontrou
+84049 amostras RGB exatas em 94208 pontos da área jogável. A pré-visualização
+do Mednafen é reamostrada de 256 para 288 pixels. Essa contagem não comprova
+paridade visual completa. As quatro capturas novas ficaram separadas das
+referências existentes. STG3B, STG4B, STG4C e STG5A continuam sem saves.
+
+A campanha precisava de dois recursos ausentes. O empacotador
+`tools/pack_stage_actor_frames.py` gerou os três quadros e a paleta pelo mc9.
+A cópia de referência gerou os mesmos bytes. Em STAGE4AX.MMD, os quadros
+ocupam 4608 bytes a partir de 17870 e a paleta ocupa 128 bytes a partir de 14670.
+Os testes de terreno, paleta, disco e extração passaram (12 casos).
+
+Genesis Plus GX com BIOS US, 59,923 Hz e 54 faixas de áudio por imagem.
+A cena 10 exibiu o cemitério e o personagem se moveu com o direcional
+(`campaign/stage4ax-move/`). O SGDK exibiu o diálogo da STG1A
+(`sgdk/boot/`) e passou a verificação dos 20 arquivos ISO9660. A compilação
+SGDK usou os recursos locais existentes e os WAVs de `build/extracted/audio`.
+
+Ao selecionar CITY, a campanha abre a cena 13 e permanece em preto.
+A compilação de controle restaurou ip.s, sp.s e ipx.c de 7d4b6b6 com os mesmos
+recursos do mc9. Os quadros 2820, 3350 e 4111 saíram idênticos e pretos nas
+duas imagens com Start em 600, 2250 e 3000. Ver `campaign/probe.log` e
+`control/boot.log`. O próximo passo é comparar a execução de STORY06
+durante a segunda transferência de vídeo com o replay anterior da cidade.
+Continuam abertas as diferenças dos updates 348 a 355 da STG1A.

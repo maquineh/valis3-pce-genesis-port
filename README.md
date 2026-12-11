@@ -174,6 +174,30 @@ The executable oracle runs the original row and collision lookup code from track
 
 Each stage supplies a sprite frame table at byte offset `0x07E4`. The retail frame dispatcher resolves all 987 indices across the ten stages, including aliases. The retail SAT writer reproduces the sprite words for every indexed piece facing both directions. The [stage event notes](docs/stage-events.md) describe the camera-triggered actor and secondary placements recovered for STG1A. The four distinct graphics banks still need independent character identification.
 
+## Extract local Mednafen saves
+
+Use Python 3 with Pillow and point the importer at the Mednafen `mcs` directory.
+The importer reads the Valis III slots in place and checks each stage and
+camera window against track 2. Existing captures under `states/` remain intact.
+
+```powershell
+py -3.13 tools/extract_mednafen_saves.py 'C:\projetos\mednafen-1.32.1-win64\mcs'
+py -3.13 tools/test_mednafen_saves.py
+```
+
+The tests also require NumPy. See `build/pce_parity/mednafen/manifest.json`
+for the source hashes, duplicate captures, stage IDs, camera coordinates,
+terrain checks and color differences. Each folder contains the original
+preview, PCE memory buffers, the active bank mapping and a converted 256×184
+playfield with tiles, map, palette and sprites in Mega Drive format. The
+conversion uses the VCE colors at save time. These are individual captures.
+They do not establish the timing of a complete animation.
+
+The campaign's alternate graveyard uses the player poses and palette from
+the verified STG4A `.mc9`. Run `py -3.13 tools/pack_stage_actor_frames.py
+--output build/pce_parity/actors` to rebuild the stage-local actor resources
+in a separate folder for comparison.
+
 ## Reproduce the map extraction
 
 Run from the project root with Python 3.

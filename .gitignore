@@ -32,3 +32,5 @@ build/pce_parity/
 build/sgdk_scenes/
 build/sgdk_cd/
 build/character_banks/
+# Local copies referenced by CUE files made before the flat WAV layout.
+/dist/valis3_mcd_audio/track_??.wav
