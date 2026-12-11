@@ -2,13 +2,19 @@
 #ifndef SCENE_SAVE_FORMAT_H
 #define SCENE_SAVE_FORMAT_H
 
-#include "shared.h"
+#include "campaign_save_format.h"
+
+enum { CHECKPOINT_BYTES = 64, CHECKPOINT_VERSION = 3,
+       CHECKPOINT_INVENTORY_OFFSET = 12, CHECKPOINT_CRC_OFFSET = CHECKPOINT_BYTES - 2 };
+_Static_assert(CHECKPOINT_INVENTORY_OFFSET + INVENTORY_BYTES <= CHECKPOINT_CRC_OFFSET,
+               "inventory must fit in one BRAM block");
 
 typedef struct SceneCheckpoint {
   unsigned char scene;
   unsigned char has_position;
   unsigned short x, y, sequence;
   unsigned char version;
+  CampaignItems items;
 } SceneCheckpoint;
 
 static unsigned short checkpoint_crc(const unsigned char *data, unsigned short length)
@@ -38,6 +44,10 @@ static unsigned char checkpoint_screens(unsigned char scene)
 static int checkpoint_valid_position(unsigned char scene, unsigned short x, unsigned short y)
 {
   unsigned char screens = checkpoint_screens(scene);
+  /* STAGE1A marks room-banded X values so older checkpoints remain readable. */
+  if (scene == FILE_STAGE1A_MMD)
+    return ((x & 0x8000) && (x & 0x7FFF) < 8192 && y < 8192) ||
+           (x <= 496 && y <= 176);
   if (scene == FILE_STAGE1_MMD && y <= 223) {
     if ((x >= 2048 && x < 3576) || (x >= 8192 && x < 8448)) return 1;
     if (x >= CITY_MOVIE_MEETING && x < CITY_MOVIE_MEETING + 1551) return 1;
@@ -49,7 +59,7 @@ static int checkpoint_valid_position(unsigned char scene, unsigned short x, unsi
 /* Buffer is one 64-byte, unprotected Sega BRAM block. v1 only saved scene. */
 static int checkpoint_decode(const unsigned char *data, SceneCheckpoint *out)
 {
-  unsigned short crc;
+  unsigned short crc_offset;
   if (data[0] != 'V' || data[1] != '3' || data[2] != 'S' ||
       !checkpoint_screens(data[4])) return 0;
   out->scene = data[4];
@@ -58,31 +68,35 @@ static int checkpoint_decode(const unsigned char *data, SceneCheckpoint *out)
     if (data[5] != (unsigned char)(data[4] ^ 0xa5)) return 0;
     out->has_position = 0;
     out->x = out->y = out->sequence = 0;
+    campaign_items_init(&out->items);
     return 1;
   }
-  if (data[3] != 2 || data[5] > 1) return 0;
-  crc = checkpoint_crc(data, 12);
-  if (data[12] != (unsigned char)(crc >> 8) || data[13] != (unsigned char)crc) return 0;
+  if ((data[3] != 2 && data[3] != CHECKPOINT_VERSION) || data[5] > 1) return 0;
+  crc_offset = data[3] == 2 ? 12 : CHECKPOINT_CRC_OFFSET;
+  if (inventory_read_word(data + crc_offset) != checkpoint_crc(data, crc_offset)) return 0;
   out->has_position = data[5];
-  out->x = (unsigned short)((data[6] << 8) | data[7]);
-  out->y = (unsigned short)((data[8] << 8) | data[9]);
-  out->sequence = (unsigned short)((data[10] << 8) | data[11]);
-  if (out->has_position) return checkpoint_valid_position(out->scene, out->x, out->y);
-  return out->x == 0 && out->y == 0;
+  out->x = inventory_read_word(data + 6);
+  out->y = inventory_read_word(data + 8);
+  out->sequence = inventory_read_word(data + 10);
+  if (out->has_position ? !checkpoint_valid_position(out->scene, out->x, out->y) : out->x || out->y)
+    return 0;
+  if (data[3] == CHECKPOINT_VERSION)
+    return inventory_decode(data + CHECKPOINT_INVENTORY_OFFSET, &out->items);
+  campaign_items_init(&out->items);
+  return 1;
 }
 
 static void checkpoint_encode(unsigned char *data, const SceneCheckpoint *record)
 {
-  unsigned short crc;
   unsigned char i;
-  for (i = 0; i < 64; ++i) data[i] = 0;
-  data[0] = 'V'; data[1] = '3'; data[2] = 'S'; data[3] = 2;
+  for (i = 0; i < CHECKPOINT_BYTES; ++i) data[i] = 0;
+  data[0] = 'V'; data[1] = '3'; data[2] = 'S'; data[3] = CHECKPOINT_VERSION;
   data[4] = record->scene; data[5] = record->has_position;
-  data[6] = (unsigned char)(record->x >> 8); data[7] = (unsigned char)record->x;
-  data[8] = (unsigned char)(record->y >> 8); data[9] = (unsigned char)record->y;
-  data[10] = (unsigned char)(record->sequence >> 8); data[11] = (unsigned char)record->sequence;
-  crc = checkpoint_crc(data, 12);
-  data[12] = (unsigned char)(crc >> 8); data[13] = (unsigned char)crc;
+  inventory_write_word(data + 6, record->x);
+  inventory_write_word(data + 8, record->y);
+  inventory_write_word(data + 10, record->sequence);
+  inventory_encode(data + CHECKPOINT_INVENTORY_OFFSET, &record->items);
+  inventory_write_word(data + CHECKPOINT_CRC_OFFSET, checkpoint_crc(data, CHECKPOINT_CRC_OFFSET));
 }
 
 /* Sequence comparison remains correct across wrap, as adjacent writes differ by 1. */

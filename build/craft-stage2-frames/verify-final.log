@@ -1,0 +1,148 @@
+== 1. Source disc extraction ==
+  PASS build/extracted/audio/ with 54 CD-DA tracks              (original soundtrack)
+  PASS build/extracted/data/ with 18 data tracks                
+  PASS audio_inventory: all 54 tracks present and non-silent    54 rows, 0 missing/silent; exit 0 
+== 2. Reverse engineering tools ==
+  PASS tools/cue_split.py                                       
+  PASS tools/disasm6280.py                                      
+  PASS tools/block_transfers.py                                 
+  PASS tools/find_bios_calls.py                                 
+  PASS tools/decode_cd_calls.py                                 
+  PASS tools/list_vram_reads.py                                 
+  PASS tools/find_maps.py                                       
+  PASS tools/pce_gfx.py                                         
+  PASS tools/pce2md.py                                          
+  PASS tools/render_bat.py                                      
+  PASS tools/extract_screens.py                                 
+  PASS tools/mcd_inspect.py                                     
+== 3. Extracted PC Engine assets ==
+  PASS game/res/gfx/title_tiles.bin                             11296 bytes
+  PASS game/res/gfx/title_map.bin                               1792 bytes
+  PASS game/res/gfx/title_pal.bin                               128 bytes
+  PASS game/res/gfx/stage1_all_tiles.bin                        41504 bytes
+  PASS game/res/gfx/stage1_all_maps.bin                         15360 bytes
+  PASS game/res/gfx/stage1_all_pal.bin                          128 bytes
+  PASS game/res/gfx/stage2_state_tiles.bin                      2656 bytes
+  PASS game/res/gfx/stage2_state_maps.bin                       7168 bytes
+  PASS game/res/gfx/stage2_state_pal.bin                        128 bytes
+  PASS game/res/gfx/stage2b_state_tiles.bin                     7072 bytes
+  PASS game/res/gfx/stage2b_state_maps.bin                      3584 bytes
+  PASS game/res/gfx/stage2b_state_pal.bin                       128 bytes
+  PASS game/res/gfx/stage3a_state_tiles.bin                     5632 bytes
+  PASS game/res/gfx/stage3a_state_maps.bin                      3072 bytes
+  PASS game/res/gfx/stage3a_state_pal.bin                       128 bytes
+  PASS game/res/gfx/stage2c_state_tiles.bin                     5088 bytes
+  PASS game/res/gfx/stage2c_state_maps.bin                      6144 bytes
+  PASS game/res/gfx/stage2c_state_pal.bin                       128 bytes
+  PASS game/res/gfx/stage2c_green_state_tiles.bin               1600 bytes
+  PASS game/res/gfx/stage2c_green_state_maps.bin                1536 bytes
+  PASS game/res/gfx/stage2c_green_state_pal.bin                 128 bytes
+  PASS game/res/gfx/stage2c_b_state_tiles.bin                   2560 bytes
+  PASS game/res/gfx/stage2c_b_state_maps.bin                    1536 bytes
+  PASS game/res/gfx/stage2c_b_state_pal.bin                     128 bytes
+  PASS game/res/gfx/stage2a2_state_tiles.bin                    5568 bytes
+  PASS game/res/gfx/stage2a2_state_maps.bin                     3584 bytes
+  PASS game/res/gfx/stage2a2_state_pal.bin                      128 bytes
+  PASS game/res/gfx/stage1a_state_tiles.bin                     5984 bytes
+  PASS game/res/gfx/stage1a_state_maps.bin                      3072 bytes
+  PASS game/res/gfx/stage1a_state_pal.bin                       128 bytes
+  PASS game/res/gfx/stage4a_state_tiles.bin                     9696 bytes
+  PASS game/res/gfx/stage4a_state_maps.bin                      3072 bytes
+  PASS game/res/gfx/stage4a_state_pal.bin                       128 bytes
+  PASS game/res/gfx/stage2_boss_tiles.bin                       1536 bytes
+  PASS game/res/gfx/stage2_boss_fire_tiles.bin                  128 bytes
+  PASS game/res/gfx/stage2_boss_pal.bin                         128 bytes
+  PASS game/res/gfx/city_items.bin                              512 bytes
+  PASS game/res/gfx/player_spr.bin                              288 bytes
+  PASS stage 1 placeholder metadata exists                      
+  PASS tools/test_stage_logic.py (stage 1 resources + streaming logic) 
+  PASS tools/test_cpu.py (HuC6280 core: ALU, block transfers, MPR, ST0/1/2) []
+== 4. Mega CD build ==
+  PASS game/ (megadev Mega CD project)                          
+  PASS game/src/game.c (title screen module)                    
+  PASS game/src/city.c (Genesis city module)                    
+  PASS Genesis city street has tile, palette, map and pose data 
+  PASS Genesis city meeting has tile, palette, map and pose data 
+  PASS Genesis city fall has tile, palette, map and pose data   
+  PASS Genesis city roof has tile, palette, map and pose data   
+  PASS game/src/stage2_state.c (real Stage 2 snapshot module)   
+  PASS game/src/stage2b_state.c (real Stage 2B snapshot module) 
+  PASS game/src/stage3a_state.c (real Stage 3A snapshot module) 
+  PASS game/src/stage2c_state.c (real Stage 2C snapshot module) 
+  PASS game/src/stage2c_green_state.c (real wrapped Stage 2C scene module) 
+  PASS game/src/stage2c_b_state.c (real Stage 2C corridor snapshot module) 
+  PASS game/src/stage2a2_state.c (real Stage 2A seaside snapshot module) 
+  PASS game/src/stage2boss_state.c (captured STG2C boss module) 
+  PASS game/res/audio/city_sfx.bin (original PCM effects)       
+  PASS game/res/gfx/city_items.bin (original HUD item icons)    
+== 4b. Stage modules match their packed resources ==
+  PASS stage1a_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage1a_state: STAGE_TILES matches the packed tile count 
+  PASS stage1a_state: map references uploaded tiles             0 out of range
+  PASS stage4a_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage4a_state: STAGE_TILES matches the packed tile count 
+  PASS stage4a_state: map references uploaded tiles             0 out of range
+  PASS stage4a_hw2: STAGE_SCREENS matches the packed screen count 
+  PASS stage4a_hw2: STAGE_TILES matches the packed tile count   
+  PASS stage4a_hw2: map references uploaded tiles               0 out of range
+  PASS stage2_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2_state: STAGE_TILES matches the packed tile count  
+  PASS stage2_state: map references uploaded tiles              0 out of range
+  PASS stage2b_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2b_state: STAGE_TILES matches the packed tile count 
+  PASS stage2b_state: map references uploaded tiles             0 out of range
+  PASS stage3a_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage3a_state: STAGE_TILES matches the packed tile count 
+  PASS stage3a_state: map references uploaded tiles             0 out of range
+  PASS stage2c_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2c_state: STAGE_TILES matches the packed tile count 
+  PASS stage2c_state: map references uploaded tiles             0 out of range
+  PASS stage2c_green_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2c_green_state: STAGE_TILES matches the packed tile count 
+  PASS stage2c_green_state: map references uploaded tiles       0 out of range
+  PASS stage2c_b_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2c_b_state: STAGE_TILES matches the packed tile count 
+  PASS stage2c_b_state: map references uploaded tiles           0 out of range
+  PASS stage2a2_state: STAGE_SCREENS matches the packed screen count 
+  PASS stage2a2_state: STAGE_TILES matches the packed tile count 
+  PASS stage2a2_state: map references uploaded tiles            0 out of range
+== 4c. Title dimensions, tiles and palette ==
+  PASS title resources, metadata and module exist               
+  PASS title map is 32x28 cells (256x224)                       
+  PASS title tile data matches upload and fits below sprite table 353 tiles, 11296 bytes
+  PASS title and menu font fit below sprite table               353 title tiles + 24 glyphs
+  PASS title tile 0 is transparent                              
+  PASS title map references uploaded tiles                      0 out of range
+  PASS title palette uses four valid Mega Drive lines           
+  PASS title palette index zero is transparent black            
+  PASS build/valis3.iso                                         3078144 bytes
+  PASS boot sector disc id                                      b'SEGADISCSYSTEM  '
+  PASS region field                                             b'JUE             '
+  PASS ISO9660 primary volume and root directory valid          
+  PASS ISO root contains nonempty IPX.MMD                       
+  PASS ISO root contains nonempty GAME.MMD                      
+  PASS ISO root contains nonempty STAGE1.MMD                    
+  PASS ISO root contains nonempty STAGE2.MMD                    
+  PASS ISO root contains nonempty STAGE2B.MMD                   
+  PASS ISO root contains nonempty STAGE3A.MMD                   
+  PASS ISO root contains nonempty STAGE2C.MMD                   
+  PASS ISO root contains nonempty STAGE2CG.MMD                  
+  PASS ISO root contains nonempty STAGE2CB.MMD                  
+  PASS ISO root contains nonempty STAGE2A2.MMD                  
+  PASS ISO root contains nonempty STAGE1A.MMD                   
+  PASS ISO root contains nonempty STAGE4A.MMD                   
+  PASS ISO root contains nonempty STAGE4AX.MMD                  
+  PASS ISO root contains nonempty STG2BOSS.MMD                  
+  PASS ISO root contains nonempty SPX.SMD                       
+== 5. Final disc with the original soundtrack ==
+  PASS dist/valis3_mcd.cue exists                               
+  PASS dist/valis3_mcd.json exists                              
+  PASS dist/valis3_mcd.iso exists                               
+  PASS final data track matches the current build               
+  PASS dist/valis3_mcd.cue with 55 tracks                       
+  PASS data track is MODE1/2048                                 
+  PASS cue references 55 existing disc files                    0 missing
+  PASS cue uses file-relative indexes and explicit audio pregaps 
+  PASS track manifest maps 54 disc tracks to the original PCE tracks 
+  PASS total original music on the disc                         50.0 min
+== 0 failure(s) ==

@@ -1,13 +1,14 @@
 """Try to align the STG map word region with the captured Stage 2 BAT.
 
-The STG tile data uses a bank layout: VRAM bank start 0x100+k*0x80 maps to
-block tile 0x100+k*0x93.  We build that mapping by content matching against
-the live VRAM, convert the 0x27C8..0x6E40 word region to VRAM tile indices,
-and look for the longest common run with the captured BAT.
+The logical MODE1 payload is deinterleaved before analysis. Raw tile patterns
+begin at +0x6000 and use direct PCE indices from $100. This scans the
+0x27C8..0x6000 candidate word region against the captured BAT; a match would
+support a map hypothesis, but no exact BAT window is assumed.
 """
 import sys
 sys.path.insert(0, 'tools')
 import numpy as np
+from cd_data import read_mode1_user_sectors
 from pce_state import decompress, parse
 
 STATE = 'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc0'
@@ -15,39 +16,27 @@ v = parse(decompress(STATE))
 vram = v['VRAM'][2]
 w = np.frombuffer(vram, dtype='<u2')
 d = open('build/extracted/data/track_02.bin', 'rb').read()
-base = 344 * 2352 + 16
-blk = d[base:base + 0x14000]
-TILES = 0x6E40
+blk = read_mode1_user_sectors(d, 344, 40)
+TILES = 0x6000
 
 
 def block_tile_off(t):
-    if t < 0x100:
+    if not 0x100 <= t < 0x800:
         return None
-    k = (t - 0x100) // 0x80
-    within = (t - 0x100) % 0x80
-    if within >= 0x40:
-        return None
-    bt = 0x100 + k * 0x93 + within
-    off = TILES + (bt - 0x100) * 32
+    off = TILES + (t - 0x100) * 32
     return off if off + 32 <= len(blk) else None
 
 
-# content map block tile -> VRAM tile
-vmap = {}
-for t in range(0x100, 0x800):
-    vmap.setdefault(vram[t * 32:(t + 1) * 32], []).append(t)
+# The STG tile bank is indexed directly at PCE tile $100.
 b2v = {}
 for t in range(0x100, 0x800):
     off = block_tile_off(t)
-    if off is None:
-        continue
-    hit = vmap.get(blk[off:off + 32])
-    if hit:
-        b2v[t] = hit[0]
+    if off is not None and blk[off:off + 32] == vram[t * 32:(t + 1) * 32]:
+        b2v[t] = t
 print('b2v mapped', len(b2v), 'of', 0x700)
 
 # convert the map region to VRAM-order words
-region = blk[0x27C8:0x6E40]
+region = blk[0x27C8:TILES]
 rw = np.frombuffer(region, dtype='<u2')
 conv = np.full(len(rw), 0xFFFF, dtype=np.uint16)
 for i, x in enumerate(rw):

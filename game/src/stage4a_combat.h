@@ -5,7 +5,7 @@
  * Actor centers use the PCE feet origin; all distances below are pixels. */
 #define STG4A_PLAYER_HP 24
 #define STG4A_SWORDS 3
-typedef struct { short x, y, vx; unsigned char life, overlap; } Stage4aSword;
+typedef struct { short x, y, vx; unsigned char life, overlap, damage, freeze; } Stage4aSword;
 
 static int stg4a_within(short a, short b, short radius)
 {
@@ -22,10 +22,12 @@ static void stg4a_player_damage(StageCombat *c, unsigned char damage)
   if (!c->hp) { c->game_over=1; c->death_timer=45; }
 }
 
-static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
+static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *skull,
                                ColumnShot *shots, Stage4aSword *swords,
                                unsigned short px, unsigned short py,
-                               unsigned char attack, unsigned char column_recovery)
+                               unsigned char attack, unsigned char column_recovery,
+                               unsigned char damage, unsigned char charge_delay,
+                               unsigned char freeze)
 {
   unsigned char i,j;
   short playerx=(px+8)*16, playery=((short)py-8)*16;
@@ -41,9 +43,11 @@ static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
       swords[i].vx=c->facing?32:-32;
       swords[i].life=24;
       swords[i].overlap=0;
+      swords[i].damage=damage;
+      swords[i].freeze=freeze;
       break;
     }
-    c->attack_cooldown=10; c->attack_flash=7;
+    c->attack_cooldown=charge_delay; c->attack_flash=7;
   }
   for (i=0;i<STG4A_SWORDS;++i) if (swords[i].life) {
     swords[i].x+=swords[i].vx;
@@ -59,8 +63,8 @@ static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
       if ((swords[i].overlap & bit) || e[j].hit_flash ||
           (!j && (!skull->awake || skull->pause))) continue;
       swords[i].overlap |= bit;
-      e[j].hp = e[j].hp > 4 ? e[j].hp-4 : 0;
-      e[j].hit_flash=10;
+      e[j].hp = e[j].hp > swords[i].damage ? e[j].hp-swords[i].damage : 0;
+      e[j].hit_flash=swords[i].freeze ? 24 : 10;
       if (!e[j].hp) e[j].alive=0;
     }
   }
@@ -77,5 +81,13 @@ static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
     if (shots[i].active && stg4a_within(shots[i].x,playerx,4+3) &&
         stg4a_within(shots[i].y,playery,4+22))
       stg4a_player_damage(c,3);
+}
+
+static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
+                               ColumnShot *shots, Stage4aSword *swords,
+                               unsigned short px, unsigned short py,
+                               unsigned char attack, unsigned char column_recovery)
+{
+  stg4a_combat_step_tuned(c, e, skull, shots, swords, px, py, attack, column_recovery, 4, 10, 0);
 }
 #endif

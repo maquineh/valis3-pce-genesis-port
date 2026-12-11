@@ -7,7 +7,7 @@ segments. This tool prints the headers and then scans aligned 0x600-byte
 regions for a tile-index concentration heuristic. A hit is only a candidate:
 no scanned region has been verified against a captured gameplay BAT.
 """
-import sys
+from cd_data import read_mode1_user_sectors
 
 TRACK = 'build/extracted/data/track_02.bin'
 GRID = 0x600
@@ -24,8 +24,7 @@ BLOCKS = [
 
 print('%-6s %-8s %-9s %s' % ('sect', 'label', 'file', 'header parameters'))
 for sec, label in BLOCKS:
-    off = sec * 2352 + 16
-    raw = b[off:off + 40]
+    raw = read_mode1_user_sectors(b, sec, 40)
     # label starts after a 2-byte code and a 1-byte flag
     li = raw.find(label.encode())
     params = raw[li + len(label) + 10:li + len(label) + 26] if li >= 0 else b''
@@ -34,15 +33,14 @@ print()
 
 print('candidate 0x600 regions (heuristic: tiles concentrated in $200-$2FF):')
 for sec, label in BLOCKS:
-    start = sec * 2352
-    end = start + 40 * 2352
+    block = read_mode1_user_sectors(b, sec, 40)
     found = []
-    off = start
-    while off + GRID <= end:
+    off = 0
+    while off + GRID <= len(block):
         n = 0
         distinct = set()
         for i in range(CELLS):
-            w = b[off + i * 2] | (b[off + i * 2 + 1] << 8)
+            w = block[off + i * 2] | (block[off + i * 2 + 1] << 8)
             t = w & 0xFFF
             if 0x200 <= t <= 0x2FF:
                 n += 1
@@ -51,7 +49,7 @@ for sec, label in BLOCKS:
         if conc >= 0.15 and len(distinct) >= 40:
             found.append((off, conc, len(distinct)))
         off += GRID
-    print('  %-8s sector %3d  $%06X-$%06X : %d candidates'
-          % (label, sec, start, end, len(found)))
+    print('  %-8s sector %3d logical $00000-$%05X : %d candidates'
+          % (label, sec, len(block) - 1, len(found)))
     for off, conc, d in found[:8]:
-        print('        $%06X concentration=%.2f distinct=%d' % (off, conc, d))
+        print('        +$%05X concentration=%.2f distinct=%d' % (off, conc, d))

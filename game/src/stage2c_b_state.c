@@ -16,6 +16,7 @@
 #include "shared.h"
 #include "stage_physics.h"
 #include "stage_combat.h"
+#include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"
 #include "engine.h"
@@ -128,10 +129,12 @@ static void stage_input(void)
   u8 previous_screen = screen_no;
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
+    if (!campaign_lose_life()) return;
     stage_player.x=SPAWN_X; stage_player.y=SPAWN_Y;
     stage_player.vy=0; stage_player.grounded=0;
     stage_player.slide_timer=0; stage_player.slide_hit=0;
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
+    stage_combat.hp = campaign_items.hp;
   }
   u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
   u8 old_hp = stage_combat.hp;
@@ -152,13 +155,13 @@ static void stage_input(void)
                      bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
                      SPAWN_X, SPAWN_Y);
   if (jumped) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
-  u8 hit = stage_combat_step_pose(&stage_combat, stage_enemies,
+  u8 hit = stage_items_attack(&stage_combat, stage_enemies,
                              attack && !stage_player.slide_timer,
                              stage_player.x, stage_player.y, SPAWN_X, SPAWN_Y,
                              1, stage_player.slide_timer != 0);
-  if (stage_player.slide_timer && stage_combat_slide_damage(
+  if (stage_player.slide_timer && stage_combat_slide_power(
         &stage_combat, stage_enemies, stage_player.x, stage_player.y,
-        &stage_player.slide_hit)) hit = 1;
+        &stage_player.slide_hit, campaign_items.power)) hit = 1;
   if (attack && !stage_player.slide_timer)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
@@ -226,12 +229,13 @@ static void player_draw(void)
       bios_sprlist[slot].width=0; bios_sprlist[slot].height=0;
       bios_sprlist[slot].palette=3; bios_sprlist[slot].priority=1;
       bios_sprlist[slot].next=(i<2) ? slot+1 : 0;
-      if (i < stage_combat.hp) {
+      if (i * 8 < stage_combat.hp) {
         bios_sprlist[slot].pos_x=128 + 224 + i*8;
         bios_sprlist[slot].pos_y=136;
       }
     }
   }
+  stage_items_draw(6, 0, camera_x, 0, 256);
   bios_copy_sprlist();
 }
 
@@ -249,6 +253,8 @@ void main(void)
   bios_load_vdp_regs(stage_vdp_regs);
   bios_vdp_disp_disable();
   stage_load();
+  stage_items_begin(SCENE_ID, &stage_combat.hp);
+  stage_items_upload();
   bios_vdp_disp_enable();
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
@@ -261,6 +267,10 @@ void main(void)
   {
     bios_vblank_wait_default();
     stage_input();
+    if (stage_items_game_over()) return;
+    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+                       !stage_combat.game_over, stage_combat.facing,
+                       stage_combat.attack_flash && !stage_spell_input());
     player_draw();
     stage_scroll();
 

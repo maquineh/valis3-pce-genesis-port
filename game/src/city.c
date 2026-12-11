@@ -112,7 +112,7 @@ static void load_room(enum Room next, u16 x, u16 foot)
   camera = camera_for_player();
   camera_cell = (camera+(room==LATE ? 512 : 0)) >> 3;
   displayed_hp = 255;
-  displayed_mana = 255;
+  displayed_mana = displayed_magic = displayed_lives = 255;
   if (room >= LATE) late_reset();
   if (room == ROOF) {
     enemies[0] = (Leaper){224,192,-1,0,142,246,2,18,0};
@@ -156,6 +156,7 @@ static void draw_pose_parts(const s16 *p, u16 count, s16 x, s16 y, u8 flip)
     left=x+(flip ? -left-width : left);
     top+=y;
     if (left<=-width || left>=256 || top>=224 || top+(s16)((shape&3)+1)*8<=32) continue;
+    if (slot >= 64) return;
     bios_sprlist[slot].pos_x=128+left;
     bios_sprlist[slot].pos_y=128+top;
     bios_sprlist[slot].tile=tile&2047;
@@ -206,7 +207,7 @@ static void update_enemies(void)
     Leaper *e=&enemies[i];
     if (e->flash) {
       --e->flash;
-      if (e->feet<(s16)ground_at(e->x)) update_leaper_height(e);
+      if (e->flash <= 20 && e->feet<(s16)ground_at(e->x)) update_leaper_height(e);
       continue;
     }
     if (!e->hp || e->x > (s16)xpos+152) continue;
@@ -221,7 +222,7 @@ static void update_enemies(void)
     s16 dx=e->x-(s16)xpos, dy=e->feet-(s16)feet;
     u8 damage=sword_damage(e->x,e->feet);
     if (damage) {
-      e->hp=remaining_hp(e->hp,damage); e->flash=20;
+      e->hp=remaining_hp(e->hp,damage); e->flash=foe_hit_duration(20,e->x,e->feet);
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     } else if (!invincible && !e->flash && dx>-16 && dx<16 && dy>-34 && dy<21) {
       hit_player(e->x);
@@ -240,9 +241,8 @@ static void player_step(void)
     --hurt; dir=recoil; attack_buffer=jump_buffer=0;
   } else if (bios_joy1_hit&PAD_B) jump_buffer=4;
   if (room>=ROOF && !recoiling && (bios_joy1_hit&(PAD_A|PAD_C))) {
-    if ((pad&PAD_UP) && (bios_joy1_hit&PAD_C) && has_magic && mana && !attack) {
-      --mana;
-      cast_city_magic();
+    if ((pad&PAD_UP) && (bios_joy1_hit&PAD_C) && equipped_magic != ITEM_NO_MAGIC) {
+      if (!attack) cast_city_magic();
     } else attack_buffer=4;
   }
   if (standing && jump_buffer) {
@@ -331,16 +331,43 @@ static void draw(void)
   bios_sprlist[slot-1].next=0;
   bios_copy_sprlist();
   if (room >= ROOF) draw_charge();
-  if (displayed_hp!=hp || displayed_mana!=mana) {
-    if (room>=ROOF) for (u8 i=0;i<12;++i) {
-      s16 units=(s16)hp-2*i;
-      hud[4+i]=combat_hp_tile(units>=2 ? 2 : units>0);
-      hud[36+i]=i<4*mana ? hud_map[36+i] : 0x8000;
+  if (displayed_hp!=hp || displayed_mana!=mana || displayed_magic!=equipped_magic ||
+      displayed_lives!=lives) {
+    if (room>=ROOF) {
+      for (u8 i=0;i<12;++i) {
+        s16 health=(s16)hp-2*i, magic=(s16)mana-2*i;
+        hud[4+i]=combat_hp_tile(health>=2 ? 2 : health>0);
+        hud[36+i]=magic>=2 ? hud_map[36+i]
+          : magic==1 ? 0x8000 | city_item_attribute(ITEM_HALF_MP) : 0x8000;
+      }
+      for (u8 i=0;i<ITEM_LIVES_MAX;++i)
+        hud[26+i]=i<lives ? 0x8000 | city_item_attribute(ITEM_1UP) : hud_map[26+i];
+      hud[58]=equipped_magic==ITEM_NO_MAGIC ? hud_map[58]
+        : 0x8000 | city_item_attribute(equipped_magic);
     }
     bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW),(const u8 *)hud,128);
     displayed_hp=hp;
     displayed_mana=mana;
+    displayed_magic=equipped_magic;
+    displayed_lives=lives;
   }
+}
+
+static u8 retry_city_room(void)
+{
+  if (!--lives) {
+    save_city_items();
+    reset_scroll();
+    engine_stop_cdda();
+    next_module = FILE_GAME_MMD;
+    return 0;
+  }
+  hp = ITEM_HP_MAX;
+  reset_city_power();
+  load_room((enum Room)room, 32, room==LATE ? 160 : 192);
+  invincible = 75;
+  if (room==BOSS) boss_intro_tick=BOSS_VOICE_TICKS;
+  return 1;
 }
 
 void main(void)
@@ -364,7 +391,7 @@ void main(void)
   if (x<8 || x>=(start==LATE ? (packs[start][0]-64)*8 : packs[start][0]*8) || y>223) {start=STREET;x=32;y=160;}
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
-  hp=24; invincible=0; facing=1;
+  hp=ITEM_HP_MAX; invincible=0; facing=1;
   reset_city_items();
   load_room(start,x,y+32);
   if (start==BOSS) boss_intro_tick=BOSS_VOICE_TICKS;
@@ -394,7 +421,7 @@ void main(void)
       if (room==STREET && xpos>=744) load_room(MEETING,24,168);
       else if (room==ROOF) {
         update_enemies();
-        if (!hp || feet>224) {hp=24; load_room(ROOF,32,192); invincible=75;}
+        if ((!hp || feet>224) && !retry_city_room()) return;
         if (!enemies[0].hp && !enemies[1].hp && xpos>=columns*8-24) {
           /* Both halves use the same streamed planes. Keep the ring, camera,
            * stride, sword charge and cloud phase when the encounter set changes. */
@@ -407,8 +434,7 @@ void main(void)
       } else if (room>=LATE) {
         if (!arena_arrival && !in_intro) late_step();
         if (!hp || feet>224) {
-          hp=24; load_room((enum Room)room,32,room==BOSS?192:160); invincible=75;
-          if (room==BOSS) boss_intro_tick=BOSS_VOICE_TICKS;
+          if (!retry_city_room()) return;
         }
         else if (room==LATE && xpos>=1248 && feet==192) {
           arena_arrival=1;
@@ -420,6 +446,7 @@ void main(void)
         }
         else if (room==BOSS && !boss_hp && boss_clear>=120) {
           reset_scroll();
+          save_city_items();
           engine_transition_scene(FILE_STAGE2_MMD,FILE_STORY_LAST,32,160,&next_module);
           return;
         }
@@ -428,6 +455,7 @@ void main(void)
     draw();
     if (bios_joy1_hit&PAD_START) {
       reset_scroll();
+      save_city_items();
       u16 checkpoint=origins[room]+xpos;
       if (room==MEETING) checkpoint=CITY_MOVIE_MEETING+movie_time;
       if (room==FALL) checkpoint=CITY_MOVIE_FALL+movie_time;

@@ -8,6 +8,8 @@ extern u8 res_stage4a_state_tiles[], res_stage4a_state_pal[], res_stage4a_state_
 
 void main(void)
 {
-  captured_window(FILE_STAGE4A_ALT_MMD, STAGE_SCREENS, STAGE_TILES,
-                  res_stage4a_state_tiles, res_stage4a_state_pal, res_stage4a_state_maps);
+  captured_window(FILE_STAGE4A_ALT_MMD, STAGE_SCREENS, 32, 24, STAGE_TILES,
+                  res_stage4a_state_tiles, res_stage4a_state_pal,
+                  res_stage4a_state_maps, 3, 3, 0, 96, 0, 0, 0,
+                  0, 0, 0);
 }

@@ -1,0 +1,14 @@
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+frame 3000, audio samples 2208578, nonzero 1677957
+frame 4000, audio samples 2944526, nonzero 2399416
+frame 4500, audio samples 3312500, nonzero 2767351
+frame 5000, audio samples 3680474, nonzero 2817162
+frame 5500, audio samples 4048447, nonzero 2817162
+frame 6000, audio samples 4416421, nonzero 2817162
+frame 6999, audio samples 5151633, nonzero 2817162
+Completed 7000 frames in 4.9s; input queries {1: 7000, 0: 7000, 8: 7000, 3: 7000, 4: 7000, 5: 7000, 6: 7000, 7: 7000}; 324 input frames asserted
+scenes [1, 20, 5]
+PASS: boss loaded, took sixteen hit points and opened STAGE3A
+PASS: boss 1319/1319 captured pixels at frame 2874
+PASS: fire 203/203 captured pixels at frame 3995
+PASS: three player and sixteen boss health cells visible at full HP

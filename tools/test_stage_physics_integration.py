@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from test_title_menu_integration import crc16_ccitt, save_records
+from test_title_menu_integration import checkpoint_crc_offset, crc16_ccitt, save_records
 
 HARNESS = Path(__file__).resolve().with_name('test_megacd_libretro.py')
 CASES = (
@@ -144,7 +144,7 @@ def main():
         check_scene_background(before_screen, first / 'frame_3300.png',
                                module + ' session CONTINUE')
         bram = (save / 'scd_U.brm').read_bytes()
-        valid = [o for o, v in save_records(bram) if v == 2 and bram[o + 4] == scene
+        valid = [o for o, v in save_records(bram) if v >= 2 and bram[o + 4] == scene
                  and bram[o + 5] & 1 and
                  int.from_bytes(bram[o + 6:o + 8], 'big') == saved[0] and
                  int.from_bytes(bram[o + 8:o + 10], 'big') == saved[1]]
@@ -187,12 +187,12 @@ def main():
     ceiling_dir = args.output / 'ceiling-save'
     ceiling_dir.mkdir()
     ceiling_bram = bytearray((source_save / 'scd_U.brm').read_bytes())
-    records = [(o, v) for o, v in save_records(ceiling_bram) if v == 2]
+    records = [(o, v) for o, v in save_records(ceiling_bram) if v >= 2]
     check(bool(records), '2C ceiling fixture has a valid position-aware save')
-    for offset, _ in records:
+    for offset, version in records:
         ceiling_bram[offset + 4:offset + 10] = bytes((6, 1, 0x01, 0x90, 0x00, 0x32))
-        ceiling_bram[offset + 12:offset + 14] = crc16_ccitt(
-            ceiling_bram[offset:offset + 12]).to_bytes(2, 'big')
+        end = offset + checkpoint_crc_offset(version)
+        ceiling_bram[end:end + 2] = crc16_ccitt(ceiling_bram[offset:end]).to_bytes(2, 'big')
     (ceiling_dir / 'scd_U.brm').write_bytes(ceiling_bram)
     cart = source_save / '4Mbit_cart.brm'
     if cart.exists():
@@ -258,7 +258,7 @@ def main():
     run_case(args, 'air-checkpoint', air_save,
              air_events + ['2454:start:4'], [2453], 2550)
     data = (air_save / 'scd_U.brm').read_bytes()
-    check(any(version == 2 and data[offset + 4] == 3 and data[offset + 5] & 1 and
+    check(any(version >= 2 and data[offset + 4] == 3 and data[offset + 5] & 1 and
               int.from_bytes(data[offset + 6:offset + 8], 'big') == expected_air[0] and
               int.from_bytes(data[offset + 8:offset + 10], 'big') == expected_air[1]
               for offset, version in save_records(data)),

@@ -7,6 +7,8 @@ description: Continue the Valis III PC Engine CD to SGDK/Sega CD port, verify as
 
 Read the current checkout's README and its linked parity findings. Check the Git diff and existing captures before regenerating files. Resolve the source disc revision, CUE track, INDEX 01, 2048-byte user offset, and the active HuC6280 bank for each new extraction. Use a Mednafen frame or recorded execution to establish visual IDs and behavior. Keep the source coordinates in RomProvenance and document conversion losses or unknown identities. For changes to the target, test the SGDK module inside the Sega CD image when a compatible emulator and BIOS are available.
 
+The campaign checkpoint is [docs/port-checkpoint-2026-12-01.md](../../../docs/port-checkpoint-2026-12-01.md). Check the latest dated entry before resuming and record evidence and outstanding work there. Keep experimental artifacts under build/ and preserve the validated disc in dist/.
+
 ## Continue in a fresh chat
 
 For ongoing work under the user's 60% handoff request, check usage at the start, after substantial tool output or milestones, and before finishing. Run `python <skill-directory>/scripts/context_usage.py` from the **owning chat**, once per check. The helper reads the latest usage event for the current chat and prints only the last request's token usage, window and decision. If telemetry is unavailable, use the current chat's context meter when available and report any measurement gap.

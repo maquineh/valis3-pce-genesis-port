@@ -10,6 +10,7 @@ and sprite size fields. The default viewport is 256x224 pixels.
 """
 import argparse
 import os
+import struct
 import sys
 
 from PIL import Image
@@ -66,7 +67,7 @@ def sprite_size(attr):
     return width, height, cgy
 
 
-def decode_sprite(vram, raw_pattern, attr):
+def decode_sprite(vram, raw_pattern, attr, *, high_byte_first=False):
     width, height, cgy = sprite_size(attr)
     pattern = raw_pattern >> 1
     if cgy & 1:
@@ -86,7 +87,10 @@ def decode_sprite(vram, raw_pattern, attr):
             cell = sprite16_pixels2(vram[offset:offset + 128])
             for y in range(16):
                 for x in range(16):
-                    pixels[cell_y * 16 + y][cell_x * 16 + x] = cell[y][x]
+                    # Each stored VRAM word is little-endian. The VDC shifts
+                    # bit 15 out first, so the high byte draws on the left.
+                    pixel_x = x ^ 8 if high_byte_first else x
+                    pixels[cell_y * 16 + y][cell_x * 16 + x] = cell[y][pixel_x]
 
     if attr & 0x8000:
         pixels.reverse()
@@ -95,16 +99,20 @@ def decode_sprite(vram, raw_pattern, attr):
     return pixels
 
 
-def composite_sprites(image, bg_opaque, vram, colors, sat):
+def composite_sprites(image, bg_opaque, vram, colors, sat, *, signed_positions=False):
     output = image.copy()
     out = output.load()
     occupied = bytearray(WIDTH * HEIGHT)
     for index in range(64):
         y, x, raw_pattern, attr = [word(sat, index * 8 + i)
                                    for i in (0, 2, 4, 6)]
+        if signed_positions:
+            if (y, x, raw_pattern, attr) == (0xFFFF, 0xFFFF, 0, 0):
+                continue
+            y, x = struct.unpack_from('<hh', sat, index * 8)
         if y >= 512 or x >= 512:
             continue
-        sprite = decode_sprite(vram, raw_pattern, attr)
+        sprite = decode_sprite(vram, raw_pattern, attr, high_byte_first=True)
         palette = attr & 0x0f
         front = bool(attr & 0x0080)
         for sy, row in enumerate(sprite):
@@ -170,19 +178,40 @@ def main():
     parser.add_argument('state')
     parser.add_argument('output', nargs='?', default='build/pce_state.png')
     parser.add_argument('--atlas', help='also write a labeled SAT sprite atlas')
+    parser.add_argument('--palette-source', choices=('vce', 'valis-cdram'),
+                        default='vce',
+                        help='read CRAM from the VCE state or Valis III CDRAM')
+    parser.add_argument('--scroll-x', type=int,
+                        help='override the saved background X scroll')
+    parser.add_argument('--scroll-y', type=int,
+                        help='override the saved background Y scroll')
     args = parser.parse_args()
     state_path, output_path = args.state, args.output
     variables = parse(decompress(state_path))
-    required = ('VRAM', 'color_table', 'SAT', 'BG_XOffset', 'BG_YOffset')
+    required = ('VRAM', 'SAT', 'BG_XOffset', 'BG_YOffset')
     missing = [key for key in required if key not in variables]
     if missing:
         raise SystemExit('state is missing: ' + ', '.join(missing))
 
     vram = variables['VRAM'][2]
-    cram = variables['color_table'][2]
+    if args.palette_source == 'vce':
+        if 'color_table' not in variables:
+            raise SystemExit('state is missing: color_table')
+        cram = variables['color_table'][2]
+    else:
+        if 'CDRAM' not in variables:
+            raise SystemExit('state is missing: CDRAM')
+        cdram = variables['CDRAM'][2]
+        bg_cram = cdram[0xA264:0xA464]
+        sprite_cram = cdram[0xA464:0xA664]
+        if len(bg_cram) != 512 or len(sprite_cram) != 512:
+            raise SystemExit('Valis III palette data is missing from CDRAM')
+        cram = bg_cram + sprite_cram
     sat = variables['SAT'][2]
-    scroll_x = int.from_bytes(variables['BG_XOffset'][2], 'little') & 511
-    scroll_y = int.from_bytes(variables['BG_YOffset'][2], 'little') & 511
+    scroll_x = (int.from_bytes(variables['BG_XOffset'][2], 'little')
+                if args.scroll_x is None else args.scroll_x) & 511
+    scroll_y = (int.from_bytes(variables['BG_YOffset'][2], 'little')
+                if args.scroll_y is None else args.scroll_y) & 511
     colors = palette_colors(cram)
     image, bg_opaque = render_background(vram, colors, scroll_x, scroll_y)
     image = composite_sprites(image, bg_opaque, vram, colors, sat)

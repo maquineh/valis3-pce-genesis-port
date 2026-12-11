@@ -24,7 +24,7 @@ def packed(pixels):
     return bytes(a * 16 + b for a, b in zip(pixels[::2], pixels[1::2]))
 
 
-def components(vram, parts, width, height):
+def component_pixels(vram, parts, width, height):
     canvas = [[0] * width for _ in range(height)]
     for x, y, pattern, attr in reversed(parts):
         # In each 16-pixel VDC cell the two bytes of a plane are little-endian.
@@ -34,6 +34,12 @@ def components(vram, parts, width, height):
                 if value:
                     assert 0 <= y + dy < height and 0 <= x + dx < width
                     canvas[y + dy][x + dx] = value
+    return canvas
+
+
+def pack_sprite(canvas):
+    """Pack each 32x32 hardware piece in Mega Drive column-first tile order."""
+    height, width = len(canvas), len(canvas[0])
     result = bytearray()
     for top in range(0, height, 32):
         for left in range(0, width, 32):
@@ -41,6 +47,10 @@ def components(vram, parts, width, height):
                 for ty in range(top, min(top + 32, height), 8):
                     result.extend(packed([canvas[y][x] for y in range(ty, ty+8) for x in range(tx, tx+8)]))
     return result
+
+
+def components(vram, parts, width, height):
+    return pack_sprite(component_pixels(vram, parts, width, height))
 
 
 def generate():

@@ -23,8 +23,11 @@ def main():
     for name in ('core', 'system', 'cue', 'artifacts', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--mode', choices=('progress', 'death'), required=True)
-    parser.add_argument('--frames', type=int, default=6500)
+    parser.add_argument('--frames', type=int, help='default: 10000 for progress, 6500 for death')
     args = parser.parse_args()
+    if args.frames is None:
+        # The full route returns from STAGE3A after frame 8000, including the boss intro.
+        args.frames = 10000 if args.mode == 'progress' else 6500
     args.output = args.output.resolve()
     if args.output.exists():
         parser.error('output must be a fresh directory (isolated backup RAM)')
@@ -103,7 +106,7 @@ def main():
                     enemies.append((ex, ey, byte(a + 8), byte(a + 9)))
                 snap = (scene, hp, dead, tuple((e[2], e[3]) for e in enemies))
                 if snap != cache['last']:
-                    if cache['last'] and cache['last'][2] and not dead and hp == 3:
+                    if cache['last'] and cache['last'][2] and not dead and hp == 24:
                         respawn = True
                     logs.append({'frame': frame, 'scene': scene,
                                  'player': [x, y, hp, dead], 'enemies': enemies})
@@ -160,7 +163,7 @@ def main():
             assert xs and max(xs) >= (screens - 1) * 256, \
                 ('scene', scene, 'visited all packed screens', max(xs) if xs else None)
         bram = (args.output / 'scd_U.brm').read_bytes()
-        records = [offset for offset, version in save_records(bram) if version == 2]
+        records = [offset for offset, version in save_records(bram) if version >= 2]
         assert records, 'valid BRAM checkpoint CRC'
         assert any(bram[o + 4] == 3 and bram[o + 5] & 1 and
                    bram[o + 6:o + 10] == b'\x00\x20\x00\xa0'
@@ -169,11 +172,11 @@ def main():
               'and completed six transitions with a valid BRAM CRC')
     else:
         assert any(e['player'][2:] == [0, 1] for e in logs), 'lethal damage/game-over state'
-        assert respawn, 'automatic respawn restores three HP'
+        assert respawn, 'automatic respawn restores 24 HP'
         died_at = next(e['frame'] for e in logs if e['player'][3])
-        assert any(e['player'] == [32, 160, 3, 0] and e['frame'] > died_at
+        assert any(e['player'] == [32, 160, 24, 0] and e['frame'] > died_at
                    for e in logs), 'respawn restores stage spawn'
-        print('PASS: enemy contact causes lethal damage and automatic respawn restores three HP')
+        print('PASS: enemy contact causes lethal damage and automatic respawn restores 24 HP')
 
 
 if __name__ == '__main__':

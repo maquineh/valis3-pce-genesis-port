@@ -57,7 +57,7 @@ The city keeps the PCE prologue and the voiced boss conversation on CD-DA
 tracks 22/23 and the rescue on track 24 as before.  STAGE2C now hands off to
 `STG2BOSS.MMD`, which plays the PCE encounter conversation track 23 and then
 repeats the PCE boss track 27 while the fight runs.  The same scene is also
-selectable from the title.  The boss pair, its fireballs and the corridor are
-extracted from the STG2C save-state capture; the player uses the captured
+selectable from the title. The blue-robed boss and its flame come from
+`states/.mc3`, and the corridor comes from the root `.mc3`; the player uses the captured
 STG2A frames.  Boss timing, 16 hit points, projectile pattern and collision
 are port gameplay.

@@ -1,114 +1,67 @@
 #!/usr/bin/env python3
-"""Extract the STG2C blue knight and fireball as Mega Drive sprite tiles.
-
-The source is the same PC Engine gameplay capture used by STAGE2C.  The boss
-keeps its captured 32x32 silhouette; its PCE sprite-palette colours are mapped
-to the nearest entries of the player's existing line-3 palette so the arena
-needs no extra CRAM line.  The output is ready for the 2x2-cell hardware sprite
-at the module's boss tile base.
-"""
-import os
-import sys
+"""Pack the complete STG2C boss pose and flame from the supplied .mc3 state."""
+import argparse
+import struct
 from pathlib import Path
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-import render_pce_state as rps
-from pce_gfx import sprite16_pixels2, vce_word_to_rgb
+from extract_state import find_var, load
+from pack_stage_state import OUT, ROOT, STEM, component_pixels, pack_sprite
+from pce2md import pce_color_to_md
+from pce_gfx import vce_word_to_rgb
 
-VRAM = ROOT / 'build/gfx/stage2c_runtime_neutral.vram.bin'
-SAT = ROOT / 'build/gfx/stage2c_runtime_neutral.sat.bin'
-CRAM = ROOT / 'build/gfx/stage2c_runtime_neutral.cram.bin'
-TARGET_PAL = ROOT / 'game/res/gfx/stage2_state_pal.bin'
-OUT_BOSS = ROOT / 'game/res/gfx/stage2_boss_tiles.bin'
-OUT_FIRE = ROOT / 'game/res/gfx/stage2_boss_fire_tiles.bin'
+STATE = ROOT / 'states' / (STEM + '.mc3')
 PREVIEW = ROOT / 'build/gfx/stage2_boss_preview.png'
 
-# SAT entries: #1 is the blue armoured knight, #5 is the fireball.
-BOSS_ENTRY = 1
-FIRE_ENTRY = 5
 
-
-def gen_color(value):
-    return (((value >> 1) & 7) * 255 // 7,
-            ((value >> 5) & 7) * 255 // 7,
-            ((value >> 9) & 7) * 255 // 7)
-
-
-def nearest(rgb, palette):
-    return min(range(1, 16), key=lambda i: sum((a - b) ** 2 for a, b in zip(rgb, palette[i])))
-
-
-def md_tile(rows):
-    out = bytearray()
-    for row in rows:
-        for x in range(0, 8, 2):
-            out.append((row[x] << 4) | row[x + 1])
-    return out
-
-
-def pack_sprite(pixels, palette):
-    """16/32/64-pixel sprite -> contiguous 8x8 MD tiles in sprite order."""
-    height = len(pixels)
-    width = len(pixels[0])
-    out = bytearray()
-    for cell_y in range(0, height, 8):
-        for cell_x in range(0, width, 8):
-            rows = [pixels[cell_y + y][cell_x:cell_x + 8] for y in range(8)]
-            out += md_tile(rows)
-    return out
+def captured_actor(vram, sat, colors, slots, width, height):
+    entries = [struct.unpack_from('<4H', sat, slot * 8) for slot in slots]
+    left = min(x for y, x, pattern, attr in entries)
+    top = min(y for y, x, pattern, attr in entries)
+    parts = [(x - left, y - top, pattern, attr) for y, x, pattern, attr in entries]
+    bank, = {attr & 15 for y, x, pattern, attr in entries}
+    start = 256 + 16 * bank
+    return component_pixels(vram, parts, width, height), colors[start:start + 16]
 
 
 def main():
-    vram = VRAM.read_bytes()
-    sat = SAT.read_bytes()
-    cram = CRAM.read_bytes()
-    target = [gen_color(v) for v in __import__('struct').unpack('>64H', TARGET_PAL.read_bytes())[48:64]]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=OUT)
+    parser.add_argument('--preview', type=Path, default=PREVIEW)
+    args = parser.parse_args()
 
-    def entry(index):
-        return [int.from_bytes(sat[index * 8 + i:index * 8 + i + 2], 'little') for i in (0, 2, 4, 6)]
+    state = load(STATE)
+    vram, sat = find_var(state, b'VRAM'), find_var(state, b'SAT')
+    colors = struct.unpack('<512H', find_var(state, b'color_table'))
+    boss, boss_colors = captured_actor(vram, sat, colors, (2, 3, 4, 5), 48, 64)
+    fire, fire_colors = captured_actor(vram, sat, colors, (6,), 16, 16)
 
-    def mapped(index):
-        _, _, pattern, attr = entry(index)
-        pixels = rps.decode_sprite(vram, pattern, attr)
-        source = attr & 15
-        source_colors = [vce_word_to_rgb(int.from_bytes(cram[2 * (256 + source * 16 + i):
-                                                              2 * (256 + source * 16 + i) + 2], 'little'))
-                         for i in range(16)]
-        out = []
-        for row in pixels:
-            line = []
-            for value in row:
-                line.append(0 if not value else nearest(source_colors[value], target))
-            out.append(line)
-        return out
+    # Only transparent corridor pixels use lines 1 and 3. The flame's five
+    # opaque indices (11..15) are already unused on corridor line 2.
+    palette = list(struct.unpack('>64H', (OUT / 'stage2c_b_state_pal.bin').read_bytes()))
+    palette[17:32] = map(pce_color_to_md, boss_colors[1:])
+    if any(0 < index < 11 for row in fire for index in row):
+        raise ValueError('fire uses indices reserved for the corridor')
+    palette[43:48] = map(pce_color_to_md, fire_colors[11:])
+    player_palette = (OUT / 'stage2_state_pal.bin').read_bytes()
+    palette[48:64] = struct.unpack_from('>16H', player_palette, 3 * 32)
 
-    boss = mapped(BOSS_ENTRY)
-    fire = mapped(FIRE_ENTRY)
-    OUT_BOSS.write_bytes(pack_sprite(boss, target))
-    OUT_FIRE.write_bytes(pack_sprite(fire, target))
-    print('boss %dx%d -> %d bytes; fire %dx%d -> %d bytes' %
-          (len(boss[0]), len(boss), OUT_BOSS.stat().st_size,
-           len(fire[0]), len(fire), OUT_FIRE.stat().st_size))
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / 'stage2_boss_tiles.bin').write_bytes(pack_sprite(boss))
+    (args.output / 'stage2_boss_fire_tiles.bin').write_bytes(pack_sprite(fire))
+    (args.output / 'stage2_boss_pal.bin').write_bytes(struct.pack('>64H', *palette))
 
-    # A simple preview against the target line.
-    scale = 6
-    preview = Image.new('RGB', ((len(boss[0]) + len(fire[0]) + 8) * scale,
-                                max(len(boss), len(fire)) * scale), (20, 20, 24))
-    px = preview.load()
-    for n, (sprite, ox) in enumerate(((boss, 0), (fire, len(boss[0]) + 8))):
-        for y, row in enumerate(sprite):
-            for x, value in enumerate(row):
-                if value:
-                    rgb = target[value]
-                    for dy in range(scale):
-                        for dx in range(scale):
-                            px[(ox + x) * scale + dx, y * scale + dy] = rgb
-    PREVIEW.parent.mkdir(parents=True, exist_ok=True)
-    preview.save(PREVIEW)
-    print('preview', PREVIEW)
+    preview = Image.new('RGB', (48 + 8 + 16, 64), (20, 20, 24))
+    for pixels, line, left in ((boss, boss_colors, 0), (fire, fire_colors, 56)):
+        for y, row in enumerate(pixels):
+            for x, index in enumerate(row):
+                if index:
+                    preview.putpixel((left + x, y), vce_word_to_rgb(line[index]))
+    args.preview.parent.mkdir(parents=True, exist_ok=True)
+    size = (preview.width * 6, preview.height * 6)
+    preview.resize(size, Image.Resampling.NEAREST).save(args.preview)
+    print('Packed STG2C boss 48x64 (48 tiles), flame 16x16 (4 tiles) and arena palette.')
 
 
 if __name__ == '__main__':

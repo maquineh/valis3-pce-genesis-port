@@ -46,6 +46,10 @@ def main():
                         help='run the System Card VSync/IRQ code instead of the BIOS shim')
     parser.add_argument('--vblank-cycles', type=int, default=NTSC_FRAME_CYCLES,
                         help='approximate high-speed CPU cycles per NTSC frame')
+    parser.add_argument('--joy-low', type=lambda value: int(value, 0),
+                        help='hold an active-low PCE I/II/Select/Run nibble')
+    parser.add_argument('--joy-high', type=lambda value: int(value, 0),
+                        help='hold an active-low PCE Up/Right/Down/Left nibble')
     parser.add_argument('--atlas', help='also write a labeled SAT atlas')
     args = parser.parse_args()
 
@@ -91,15 +95,43 @@ def main():
     cpu.fN, cpu.fV, cpu.fD = (p >> 7) & 1, (p >> 6) & 1, (p >> 3) & 1
     cpu.fI, cpu.fZ, cpu.fC = (p >> 2) & 1, (p >> 1) & 1, p & 1
     cpu.mpr = list(get('MPR'))
+    input_buffer_writes = deque(maxlen=128)
+    original_zp_write = cpu.zp_write
+
+    def trace_zp_write(addr, value):
+        if (addr & 0xFF) in (0x22, 0x23):
+            input_buffer_writes.append({
+                'pc': '%04X' % cpu.pc,
+                'address': '%02X' % (addr & 0xFF),
+                'value': value & 0xFF,
+            })
+        original_zp_write(addr, value)
+
+    cpu.zp_write = trace_zp_write
     emu._bios_enabled = not args.real_bios_vsync
     frame_clock = PCEFrameClock(args.vblank_cycles) if args.real_bios_vsync else None
     joy_reads = Counter()
+    joy_read_sites = Counter()
+    joy_read_samples = []
     original_io_read = emu.io_read
 
     def trace_io_read(addr):
         value = original_io_read(addr)
         if addr == 0x1000:
             joy_reads[(emu.joy_select, value)] += 1
+            joy_read_sites[(cpu.pc, emu.joy_select, value)] += 1
+            physical_pc = cpu.phys(cpu.pc)
+            if value != 0x0F and len(joy_read_samples) < 64:
+                joy_read_samples.append({
+                    'pc': '%04X' % cpu.pc,
+                    'mpr': ['%02X' % value for value in cpu.mpr],
+                    'select': emu.joy_select,
+                    'value': '%X' % value,
+                    'physical_pc': '%06X' % physical_pc,
+                    'code_window': bytes(
+                        emu.mem[physical_pc - 4:physical_pc + 8]
+                    ).hex(' '),
+                })
         return value
 
     emu.io_read = trace_io_read
@@ -128,10 +160,24 @@ def main():
     lowram_entries = deque(maxlen=32)
     stack_slot_writes = deque(maxlen=64)
     workram_entries = []
+    input_frame_samples = deque(maxlen=64)
+    pad_buffer_writes = deque(maxlen=1024)
 
     original_cpu_write = cpu.write
 
     def trace_cpu_write(addr, value):
+        if 0x2228 <= addr < 0x2237:
+            physical = cpu.phys(addr)
+            pad_buffer_writes.append({
+                'pc': '%04X' % cpu.pc,
+                'address': '%04X' % addr,
+                'before': '%02X' % emu.mem[physical],
+                'after': '%02X' % (value & 0xFF),
+                'a': '%02X' % cpu.a,
+                'x': '%02X' % cpu.x,
+                'y': '%02X' % cpu.y,
+                'mpr': ['%02X' % item for item in cpu.mpr],
+            })
         if addr in (0x1F9, 0x1FA):
             stack_slot_writes.append({
                 'pc': '%04X' % cpu.pc,
@@ -166,6 +212,21 @@ def main():
                 return step
             if frame_clock and frame_clock.after_instruction(emu, pc0, opc):
                 vblank_irqs += 1
+                input_frame_samples.append({
+                    'irq': vblank_irqs,
+                    'pc': '%04X' % cpu.pc,
+                    'pad_current_2228_222c': bytes(
+                        emu.mem[0x1F0228:0x1F022D]
+                    ).hex(' '),
+                    'pad_new_222d_2231': bytes(
+                        emu.mem[0x1F022D:0x1F0232]
+                    ).hex(' '),
+                    'player_room': emu.mem[0x1F0000 + 0x2379 - 0x2000],
+                    'player_mode': emu.mem[0x1F0000 + 0x2378 - 0x2000],
+                    'player_hp': emu.mem[0x1F0000 + 0x238D - 0x2000],
+                    'zero_page_22': cpu.zp_read(0x22),
+                    'zero_page_23': cpu.zp_read(0x23),
+                })
             if cpu.mpr[0] != old_mpr0:
                 mpr0_changes.append({
                     'pc': '%04X' % pc0, 'opcode': '%02X' % opc,
@@ -201,7 +262,14 @@ def main():
 
     steps_done = run(args.settle_steps)
     if stop_error is None:
-        emu.joy_high = 0x0D  # PCE active-low RIGHT; SEL=1 direction nibble
+        if args.joy_low is None and args.joy_high is None:
+            emu.joy_low = 0x0F
+            emu.joy_high = 0x0D  # default: PCE active-low RIGHT
+        else:
+            emu.joy_low = (0x0F if args.joy_low is None else
+                           args.joy_low & 0x0F)
+            emu.joy_high = (0x0F if args.joy_high is None else
+                            args.joy_high & 0x0F)
         steps_done += run(args.right_steps)
     if stop_error is None:
         emu.joy_high = 0x0F
@@ -258,9 +326,23 @@ def main():
             'read_counts_by_select_and_value': {
                 '%d:%X' % key: count for key, count in sorted(joy_reads.items())
             },
+            'read_sites_pc_select_value_count': [
+                {'pc': '%04X' % pc, 'select': select,
+                 'value': '%X' % value, 'count': count}
+                for (pc, select, value), count in
+                sorted(joy_read_sites.items())
+            ],
+            'read_samples_pc_mpr_code': list(joy_read_samples),
+            'input_frame_samples': list(input_frame_samples),
             'workram_2220_223f': bytes(
                 emu.mem[0x1F0000 + i] for i in range(0x220, 0x240)
             ).hex(' '),
+            'pad_buffer_writes': list(pad_buffer_writes),
+        },
+        'zero_page_input_buffers': {
+            '$22': cpu.zp_read(0x22),
+            '$23': cpu.zp_read(0x23),
+            'writes': list(input_buffer_writes),
         },
         'steps': steps_done,
         'scroll': [scroll_x, scroll_y],

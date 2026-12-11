@@ -1,0 +1,3039 @@
+# Checkpoint do port — 1 de dezembro de 2026
+
+## Versão para jogar
+
+`main` no commit `a2b4dd8` contém o chefe da STG2C validado no Genesis Plus GX.
+No disco local `dist/valis3_mcd.cue`, uma esquerda a partir de CITY seleciona
+o confronto. A imagem `dist/valis3_mcd.iso` tem SHA-256
+`13b542840753dc35813f1cbc7c63226140ad215324df16c74726cbc7d8657744`.
+
+- [Chefe e chama](../build/craft-stage2-frames/boss-final.log): 1.319/1.319 e
+  203/203 pixels opacos da referência, respectivamente, com tolerância de 20
+  por canal RGB. O medidor começou cheio e os 16 pontos de dano abriram STAGE3A.
+- [Rota completa](../build/craft-stage2-frames/route-default.log): seis
+  transições pelo controle; o save passou na verificação de CRC.
+- [Verificação do disco](../build/craft-stage2-frames/verify-final.log):
+  140 verificações, zero falhas. [Relatório e IDs da comparação](../build/craft-stage2-boss.cany/report.md).
+
+## Frames das outras fases — trabalho em andamento
+
+Branch: `checkpoint/2026-12-01-frames`. O [painel das 15 capturas distintas](../build/craft-stage-frames/estado-das-capturas.png)
+e as [poses por personagem](../build/craft-stage-frames/player-research/poses-por-personagem.png)
+distinguem saves do mesmo cenário que têm personagens ou quadros diferentes.
+
+| Cena | O que foi observado no PC Engine | O que está no protótipo Mega CD |
+|---|---|---|
+| Santuário, STG1A | A prévia do save está preta. Na reprodução, cenário e HUD aparecem no quadro 3 e a personagem de uniforme rosa no 4 (contagem a partir de zero). As duas execuções coincidiram nos primeiros 215 quadros. [Fade](../build/craft-stage-frames/original-run/shrine-fade.png) · [salto e deslocamento](../build/craft-stage-frames/original-run/shrine-input.png) | Em `STAGE1A.MMD`, repouso e duas passadas no lugar do marcador. Os três desenhos coincidem com os descritores locais `$AF18/$AF33/$AF3E`. O save não sustenta atribuir uma espada a essa personagem. |
+| Castelo de gelo, STG3A | Os dois inimigos verdes exibem o quadro `$31` da animação `$1C`, com seis poses de `$2F` a `$34`. `$FF` mantém a última. [Folha indexada](../build/craft-stage-frames/ice-research/stg3a-green-1c.png) · [movimento original](../build/craft-stage-frames/original-run/ice-motion.png) | Em `STAGE3A.MMD`, repouso, duas passadas, espada e patrulhas montadas com a arte do save. O reinício da animação na patrulha é uma adaptação. Nos dois mapas, **98.304/98.304 pixels** da nova paleta conferem com a BAT do PCE; antes, 3.280 pixels azuis saíam transparentes. |
+| Cemitério, STG4A | O `.mc9` contém arte própria de repouso e caminhada; há também [quadros do clarão no cenário](../build/craft-stage-frames/original-run/graveyard-flash.png). | `STAGE4AX.MMD` (exploração em duas telas) usa as três poses do save. `STAGE4A.MMD` é a outra versão do cemitério, com combate, e não foi alterada nesta etapa. |
+
+O [empacotador](../tools/pack_stage_actor_frames.py) gerou os recursos e a
+compilação nativa criou `build/valis3.iso` (SHA-256
+`11b462504832337ce17d56632ebfbe7b59e180f3b6491b6d9b04bfcd46933f54`).
+Essa é a **ISO experimental**. Ela não substituiu o disco em `dist/`.
+
+## De onde retomar
+
+1. Preparar um CUE separado com `tools/mcd_make_disc.py` para essa ISO e usar
+   o mesmo Genesis Plus GX e BIOS US do disco validado. O [primeiro ensaio](../build/craft-stage-frames/probe/STG1A.log)
+   usou um CUE temporário de caminhos absolutos: o core reportou **49,701 fps**,
+   e a RAM no quadro 2550 indicou **cena 0**, em vez da **11** do santuário.
+   O teste parou nessa asserção, antes de comparar sprites. O disco validado
+   reportava 59,923 fps. A causa da diferença ainda não está estabelecida.
+2. Executar `tools/test_stage_actor_frames.py` contra o CUE novo e observar a
+   caminhada nas duas direções, a espada do castelo e as seis poses da patrulha.
+   A implementação ainda usa a espada abaixada durante o deslize; a [pesquisa de poses](../build/craft-stage-frames/player-research/agachar-e-deslizar.png)
+   identifica a sequência original `$8787 → $878D → $8793` para o personagem
+   desse save do castelo.
+3. Alinhar o teste de reprodução da paleta e `docs/palette-sharing.md` à receita
+   usada nesta compilação, repetir o teste da rota e `tools/verify_all.py`.
+   A receita do castelo é:
+
+   ```text
+   py -3 tools/pack_state_window.py states/stg3a_additional.mc4 stage3a_state 32 32 --columns 0,32 --palette-order 0,1,2,2 --reserve-line3 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --pack-all-palettes
+   py -3 tools/pack_stage_actor_frames.py
+   ```
+
+## Retomada concluída — 2 de dezembro de 2026
+
+A montagem de CUE por `tools/mcd_make_disc.py` foi usada para repetir a captura
+com Genesis Plus GX e a BIOS US. O core reportou **59,923 fps**; STG1A carregou
+a cena esperada e o teste de quadros passou. O resultado anterior de 49,701 fps
+com um CUE temporário de caminhos absolutos não se repetiu com o CUE montado
+pelo script oficial.
+
+- `tools/test_stage_actor_frames.py`: **PASS** em STG1A, STG3A e STG4A; as seis
+  poses de patrulha da STG3A também passaram. Capturas e logs estão em
+  `build/resume-stage-frames-20261202/actor-frames-test/`.
+- `tools/test_stage_palette.py`: **5 testes aprovados**; `tools/test_stage2c_palette.py`:
+  **1 teste aprovado**. O teste de reprodução e `docs/palette-sharing.md` agora
+  usam a ordem `0,1,2,2` e reservam os índices `1..15` da linha 3 para STG3A.
+- `tools/test_stage_combat_integration.py --mode progress`: **PASS** em 10.000
+  quadros, com a sequência `[3, 7, 4, 6, 20, 5, 3]`, seis transições e CRC válido
+  no BRAM. A sequência e os eventos estão em
+  `build/resume-stage-frames-20261202/route-progress/`.
+- `tools/verify_all.py`: **140 PASS, 0 FAIL** após atualizar a distribuição.
+
+A ISO testada foi promovida para `dist/valis3_mcd.iso`; o SHA-256 de
+`build/valis3.iso` e `dist/valis3_mcd.iso` é
+`11b462504832337ce17d56632ebfbe7b59e180f3b6491b6d9b04bfcd46933f54`.
+Os 54 WAVs da trilha sonora foram reutilizados porque os hashes conferiam.
+
+O próximo chat deve começar verificando a branch `checkpoint/2026-12-01-frames`
+e o working tree, depois consultar `docs/stage-status.md` para escolher a próxima
+frente ainda incompleta. Não é necessário repetir as verificações acima se os
+recursos correspondentes não mudarem.
+
+## Retomada — 3 de dezembro de 2026
+
+A branch solicitada, `checkpoint/2026-12-01-frames`, já era a branch ativa; o
+working tree existente foi preservado. A revisão de `docs/stage-status.md`
+separou o CITY de `STAGE1.MMD` (derivado do Genesis) da primeira fase do PCE,
+`STG1A`, e registrou o alvo solicitado de 320×240 PAL/50 Hz.
+
+- `docs/hardware-limits.md` agora registra H40/V30 PAL, 64 entradas CRAM em
+  quatro linhas compartilhadas, limites do VDP e a divisão de trabalho entre
+  os dois 68000. O jogo ainda está configurado para US/NTSC H32; o modo 320×240
+  ainda não foi integrado.
+- `tools/pack_state_window.py` ganhou `--width`, `--height` e `--out-dir`, com
+  os padrões antigos preservados. O recorte BAT `STG1A` 40×30 tem 1.200 células
+  e 188 variantes de tile/paleta; a prévia está em
+  `build/stg1a-review-20261203/packed-320x240/`.
+- O save tem arte útil no BAT, mas seu viewport salvo em `(0,244)` é preto.
+  O replay shim não leu controles nem setores; o replay pelo BIOS real alterou
+  a BAT inteira e terminou em listras azuis após nove VBlank IRQs. Nenhum dos
+  replays serve como captura de gameplay.
+- A pasta `H:\mednafen-1.32.1-win64\mcs` não contém save STG1A: seus quatro
+  slots são STG2A (dois), STG2C e STG4A; `mcs+` não tem arquivos de estado.
+  Quatro poses do PCE foram
+  comparadas aos quadros do Mega CD (2550, 2605, 2612 e 2665); nenhuma amostra
+  excedeu 20 níveis RGB de erro e o máximo observado foi 17. Isso valida os
+  recortes dos atores, não a sequência completa nem os diálogos, HUD e salto.
+- A comparação lado a lado de frame 45 do PCE com frame 2550 do Mega CD está em
+  `build/stg1a-review-20261203/frame45-pce_vs_2550-megacd.png`. Ela não é uma
+  reprodução temporal sincronizada. Para comparar todo o jogo com os mesmos
+  comandos, falta o CUE/ISO PCE ou um filme Mednafen; as capturas existentes
+  são contact sheets.
+
+Retomar recuperando o loader/câmera e as quatro áreas de `STG1A`; validar
+colisões, inimigos, ataques, saídas e temporização PAL contra o PCE japonês de
+60 Hz. Só então integrar o módulo completo e avançar pelos outros blocos PCE.
+
+## Comparação amostra por amostra — build H32 anterior — 3 de dezembro de 2026
+
+Como a pasta Mednafen não tinha um save adicional de `STG1A`, usei os 20 quadros
+selecionados do contact sheet PCE (frames 40–480) e comparei cada pose visível
+com capturas novas do módulo Mega CD. O resultado e as imagens estão em
+[`frame-by-frame/README.md`](../build/stg1a-review-20261203/frame-by-frame/README.md).
+
+- A varredura localizou três poses distintas: repouso `$8636/$AF18`, passada
+  `$8667/$AF49` e salto `$AF6F`. Os samples mostram a personagem em x=16, salto
+  no frame 125, caminhada para a direita no 225 e repouso em x=46 a partir do
+  frame 250.
+- `tools/pack_stage_actor_frames.py` agora usa esses descritores na `STG1A`.
+  O módulo carrega duas janelas BAT 32×28 (linhas 0 e 8), com 189 tiles, nasce
+  em `(24,183)` e usa scroll vertical de 9 pixels. O salto fixo usa impulso
+  `-56` em unidades de 1/16 de pixel; é aproximação visual, não a física original.
+- Comparei PCE frames 100, 125, 225 e 250 com Mega CD frames 2550, 2412, 2603 e
+  2710, com os atores na mesma coordenada da tela. Os quatro recortes têm 100%
+  dos pixels opacos dentro de 20 níveis RGB; erro máximo 14. Nos três samples
+  sem diálogo, 94,6% dos pixels de fundo comparados ficam dentro de 20 níveis,
+  com erro médio de canal perto de 5,3.
+- `tools/build_megacd.ps1` compilou a ISO experimental US/NTSC H32. O teste
+  Genesis Plus GX em `build/stg1a-review-20261203/actor-frames-test-9/` passou
+  para `STG1A`, `STG3A` e `STG4A`, incluindo os seis quadros da patrulha de
+  `STG3A`.
+
+Ainda são snapshots selecionados, não reprodução sincronizada quadro a quadro:
+falta o CUE/ISO PCE ou filme de entrada do Mednafen. A `STG1A` continua sem o
+HUD e os diálogos do PCE, rota completa, colisões, inimigos, ataques e saídas.
+Naquele ponto, o modo PAL 320×240 também estava fora da build ativa.
+
+## Continuação PAL e roadmap PCE — 3 de dezembro de 2026
+
+Estado retomado na branch `checkpoint/2026-12-01-frames`, commit
+`a2b4dd8` (`Restore and verify the complete STG2C boss and flame`). O working
+tree já estava bastante modificado; nenhuma alteração preexistente foi limpa
+ou descartada. A revisão deste turno atualiza `docs/stage-status.md` e
+`docs/hardware-limits.md`; os arquivos de assets e protótipos continuam no
+working tree.
+
+- `game/src/stage1a_state.c` agora carrega um plano BAT 40×32, com 188 tiles;
+  as 30 linhas visíveis em PAL H40/V30 são 320×240, e as duas linhas extras
+  permitem aplicar VSRAM +9. Os fundos ocupam as linhas CRAM 0–2 e a paleta do
+  ator usa a linha 3.
+- `game/makefile` aceita `VIDEO=PAL`; `tools/build_megacd.ps1` aceita região,
+  vídeo e nome de saída. A build oficial `EU/PAL` terminou com sucesso em
+  `build/valis3-stage1-pal-40x32.iso`; o CUE de teste está em
+  `build/stg1a-review-20261203/pal-runtime-40x32/`.
+- O diretório do Genesis Plus GX configurado localmente só tem
+  `bios_CD_U.bin`. A ISO EU/PAL para no aviso de incompatibilidade regional
+  com essa BIOS, então não foi possível certificar os 50 Hz nem a paleta H40
+  do ator. Uma build experimental `US/PAL`, criada apenas para boot local,
+  gerou frames 320×240 a 59,923 Hz: o fundo do BAT passou a comparação em
+  100% dos pixels fora do ator (incluindo a faixa extra à direita e as linhas
+  inferiores), mas a comparação do ator H40 falhou. Esse resultado misto não
+  é aprovação do alvo PAL. Os testes de pose e patrulha de `STG3A` em H32
+  passaram nessa build de diagnóstico. A tentativa de escrever a CRAM
+  diretamente foi removida porque não corrigiu a divergência.
+- A pasta `H:\mednafen-1.32.1-win64\mcs` contém quatro slots: `STG2A` (dois),
+  `STG2C` e `STG4A`; `mcs+` não contém estados. O arquivo `states/` do workspace
+  tem oito saves arquivados: `STG1A` (um estado estático), `STG2A` (dois),
+  `STG2C` (dois), `STG3A` (dois) e `STG4A` (um). Nenhum fornece gameplay
+  ativo de STG1A. Os 20 snapshots do contact sheet permitem comparar poses, mas
+  não sincronizar a reprodução das quatro áreas. O CUE/ISO PCE ou um filme
+  Mednafen também não está no workspace.
+- A extração corrigida de MODE1 gera 1.792 tiles por bloco no payload lógico
+  +0x6000; os primeiros 1.024 batem com os índices PCE $100-$4FF nos saves
+  STG1A e STG2A. O candidato STG1A $29F0 resolve 167/768 células, mas nenhuma
+  janela BAT exata. Portanto, ele não confirma mapa e não recupera as três
+  áreas ausentes.
+- `docs/stage-status.md` agora lista a ordem PCE pelos dez setores do track 2:
+  `STG1A`, `STG2A`, `STG2B`, `STG2C`, `STG3A`, `STG3B`, `STG4A`, `STG4B`,
+  `STG4C`, `STG5A`. A rota de seleção atual permanece uma demonstração até a
+  fase anterior estar jogável e ligada pelas saídas reais.
+
+Os próximos passos desse registro foram parcialmente resolvidos na atualização
+H40 abaixo. O bloqueio de 50 Hz e a falta das três áreas ainda permanecem.
+
+## Atualização H40, HUD e comparações diretas — 3 de dezembro de 2026
+
+O `STG1A` agora usa o conjunto combinado extraído do save: 188 variantes de
+tile/paleta do playfield e 34 do HUD, com uma variante compartilhada (221 no
+total). As cores do playfield e HUD ocupam as linhas CRAM 0–2; o ator usa a
+linha 3. O VDP desenha o playfield 40×32 em H40/V30, mostra 40×30 células
+(320×240), mantém VSRAM +9 no Plane A e põe o HUD fixo 16 pixels abaixo do
+topo no Plane B. As 61 entradas de cor usadas cabem nas quatro linhas (64
+posições CRAM).
+
+- `tools/pack_stage1a_overlay.py` reproduz tiles, mapas, paleta e manifesto;
+  `tools/pack_stage_actor_frames.py` gera os quatro quadros do jogador.
+- `tools/test_stage_actor_frames.py --stage STG1A` compara os recortes PCE dos
+  frames 100, 125, 225 e 250 com Mega CD 2550, 2412, 2603 e 2710. As diferenças
+  de recorte vertical do contact sheet são 0, 0, 12 e 24 pixels. Os 2.337
+  pixels opacos do ator passam em todos os quadros, com erro máximo 17. O fundo
+  fora de HUD, ator e diálogo também passa nos pixels comparados. O HUD está
+  alinhado, mas as barras e o relógio extraídos do save são estáticos; cerca de
+  70% dos pixels de HUD correspondem às screenshots PCE.
+- A build oficial `EU/PAL` compilou em
+  `build/valis3-stage1-pal-40x32-hud.iso`. Para a captura local foi necessária
+  uma build diagnóstica híbrida (`US` security + modo VDP `PAL`); ela mostra
+  320×240 H40/V30 a 59,923 Hz. Sem
+  BIOS EU compatível, a execução real a 50 Hz ainda não foi verificada.
+- O atlas SAT do save estático não contém sprite desenhável. A extração
+  corrigida contém 1.792 tiles e 20.480 bytes de dados variáveis/objetos ainda
+  não decodificados. O save não mostra inimigos nem comportamento. O candidato
+  de mapa $29F0 continua sem correspondência BAT exata. Faltam as outras três
+  áreas, câmera, colisões, inimigos, ataques e saídas reais.
+
+- A comparação foi ampliada aos 20 snapshots PCE do contact sheet. Todos os
+  20 X de tela batem com a captura Mega CD correspondente; os pixels visíveis
+  do ator passam a tolerância de 20 RGB, com erro máximo direto de 14. As
+  quatro últimas capturas PCE cortam parte inferior do ator. O relatório e o
+  montage estão no diretório de revisão H40.
+
+As imagens completas e números estão em
+[`direct-frame-check-3`](../build/stg1a-review-20261203/pal-runtime-40x32/direct-frame-check-3/);
+veja também o [status atualizado das fases](stage-status.md). O próximo avanço
+continua no `STG1A`: obter uma captura jogável de cada área ou decodificar os
+dados de objetos/loader do bloco antes de criar inimigos e transições. Só
+depois de ligar e validar as quatro áreas deve começar `STG2A`, seguindo os dez
+blocos PCE em ordem de setor.
+
+## Extração dos objetos do STG1A — 3 de dezembro de 2026
+
+Retomada a partir do checkpoint anterior. A compilação corrente está em
+`build/valis3-stage1a-rooms-pal.iso` (EU/PAL, H40/V30, 320×240), sem teste de
+boot: a máquina local ainda não tem BIOS EU compatível. O alvo continua 50 Hz;
+o único diagnóstico local híbrido US/PAL reportou 59,923 Hz, não os 50 Hz do
+alvo EU/PAL.
+
+- Os quatro mapas runtime continuam reconstruídos pelo inicializador `$42A3`.
+  `tools/compare_stg1a_room_pack.py` compara cada recorte 40×32 e o HUD 40×4
+  com BAT/VRAM/CRAM do PCE: 81.920 pixels de cenário e 10.240 pixels de HUD
+  por área, **zero diferenças de cor** depois da conversão. O atlas usa 608
+  tiles de cenário/HUD, 192 do ator e um tile vazio, total 801/2.048 slots.
+- Os handlers `$6E46/$6E5C` instanciam os tipos 17, 22, 19 e 20. Os registros
+  têm classe/estado/animação/paleta `50/00/2C/02`, `54/08/33/00`,
+  `50/00/1E/05` e `50/00/1F/05`. O script
+  `tools/extract_stg1a_event_objects.py` exporta 12 quadros a partir de
+  `$A7E4`, usando a paleta de sprites residente em CDRAM `$A464`.
+- `tools/probe_stg1a_event_animations.py` executa os passos originais `$67F7`
+  e `$67DD`, sem ler disco. Os tipos 17/22 ficam nos quadros `$65/$7D`; o tipo
+  19 alterna `$32/$33` a cada duas atualizações; o tipo 20 percorre `$34–$3B`
+  também a cada duas. Isso valida somente a escolha e o ritmo dos quadros,
+  não IA, movimento, dano ou colisão.
+- `tools/pack_stg1a_event_objects_md.py` prepara os recursos por área sem
+  alterar as paletas de cenário/HUD/Valis. Usa 24 tiles de sprite na área 2
+  (825 totais) e 218 na área 3 (1.019 totais). Os tipos 19/20 preservam 100%
+  das cores na linha 3; tipo 17 preserva 36,9% na linha 3; tipo 22 preserva
+  10,5% na linha 2. Esses dois últimos requerem ajuste visual. O [relatório
+  pixel a pixel](../build/stg1a-review-20261203/event-objects/md-adaptation/report.json)
+  e o [atlas de comparação PCE/MD](../build/stg1a-review-20261203/event-objects/md-adaptation/room2_frame_comparison.png)
+  estavam em `build/`; naquele checkpoint, as sprites ainda não eram desenhadas
+  por `STAGE1A.MMD` (a integração está registrada na seção seguinte).
+- Os handlers passam X em `$D6` e Y em `$D7`; `$5729` guarda coordenadas 12.4
+  em `$2569/$2582` (X) e `$2537/$2550` (Y). Câmera X é 2048 px na área 2 e
+  2560 px na área 3; Y=0. `tools/probe_stg1a_event_objects.py` executa o
+  inicializador, o handler real e `$584D`: tipo 17 fica em `(2168,208)`; tipo
+  22 em `(2632,32)`; tipo 19 move Y de 32 para 44 px; tipo 20 move Y de 288
+  para 294 px em 16 atualizações da PCE.
+- `tools/probe_stg1a_event_render.py` chama `$5B96` e verifica as entradas SAT
+  emitidas por `$7952/$796C/$D4BE`. Os quatro layouts de componente batem com
+  os descritores. As âncoras de tela são `(120,200)` para tipo 17 na área 2;
+  `(72,24)`, `(168,24)` e `(168,280)` para tipos 22, 19 e 20 na área 3. O
+  bit alto do evento 17 confirma o flip horizontal. As [cenas PCE/MD](../build/stg1a-review-20261203/event-objects/runtime-scenes/)
+  mostram os sprites do renderizador PCE sobre os mapas comparados com a
+  renderização de assets Mega Drive 320×240; os fundos não têm diferenças de
+  cor. A cena Mega Drive é render de assets, não captura do emulador.
+- A pasta local `H:\mednafen-1.32.1-win64\mcs` não contém save de gameplay
+  `STG1A`, e não há CUE/ISO PCE nem filme de entrada no workspace. Os 20
+  recortes do contact sheet continuam sendo amostras selecionadas; por isso
+  não há comparação sincronizada de gameplay nem nomes/IA confirmados para os
+  IDs. O renderizador, posições SAT, quadros e paletas agora têm comparação
+  por área baseada no código PCE.
+
+Naquele checkpoint, a próxima ação era integrar quadros e âncoras ao SAT,
+portar animação e movimento Y para o PAL, ajustar as cores dos tipos 17/22 e
+validar a build com BIOS compatível. A integração foi concluída no trecho
+seguinte; ainda faltam física, colisão, ataques, HUD animado e saída da área 4.
+Só após
+`STG1A` estar jogável e as quatro áreas ligadas, iniciar `STG2A` e seguir os
+demais blocos do track 2 em ordem.
+
+## Continuação — integração dos objetos no Mega Drive
+
+`tools/pack_stg1a_event_objects_md.py --emit-game-assets` agora gera
+`game/src/stage1a_event_assets.h` e os dois bancos de tiles de evento. O módulo
+`STAGE1A.MMD` carrega os bancos a partir do tile VDP 801 e liga os sprites dos
+quatro eventos observados ao SAT do ator. As posições e o flip seguem o probe
+PCE `$5B96`; os tipos 19/20 usam as animações e velocidades verticais medidas
+em 12.4. No build PAL, o acumulador 6:5 mantém 60 atualizações por segundo
+para esses objetos em 50 quadros de tela; a simulação provisória do jogador
+ainda não usa esse relógio de origem.
+
+A build `EU/PAL` concluiu e produziu `build/valis3-stage1a-pal.iso`
+(3.123.200 bytes). Isso confirma compilação e link, mas ainda não boot: falta
+uma BIOS EU disponível no Mednafen local. A comparação visual usa o
+renderizador e as tabelas SAT do PCE contra a cena 320×240 montada com os assets
+do Mega Drive; ainda não existe replay de gameplay sincronizado.
+
+O módulo segue como protótipo navegável entre quatro previews. Para terminar
+STG1A, ainda faltam física real do jogador, câmera, colisão, ataques/dano,
+classificação e IA dos eventos, HUD animado e saída/transição da quarta área.
+Os tipos 17/22 também precisam de revisão de paleta em captura de gameplay.
+Não iniciar STG2A até essas áreas formarem uma fase jogável; depois seguir os
+demais blocos PCE na ordem do track 2.
+
+## Continuação — mapas longos e física PCE para STG1A — 3 de dezembro de 2026
+
+Retomada a partir do status acima. O usuário indicou
+`H:\mednafen-1.32.1-win64\mcs` e `mcs+`; a primeira tem slots STG2A (dois),
+STG2C e STG4A, e a segunda não tem arquivos de estado. Nenhum é gameplay
+STG1A. Continuei por
+probes das rotinas PCE e comparação quadro a quadro; não há CUE/ISO PCE nem
+filme de entrada no workspace.
+
+- A varredura da primeira área executa o laço completo de rotinas PCE e move a
+  câmera em passos de 16 px até X=512. Como o PCE recicla índices de tile
+  durante o streaming, cada célula usa o padrão da última VRAM em que apareceu
+  dentro do viewport PCE 256×224. O mapa convertido tem 104×30 células,
+  armazenadas por coluna, e o módulo o percorre com um ring de 64 colunas do
+  Plane A. `tools/compare_stg1a_stream_map.py --room 0` compara 33 posições:
+  1.892.352 pixels sobrepostos, zero diferenças de cor. Colunas 96–103 vêm do
+  BAT lookahead e não aparecem no viewport PCE.
+- A terceira área (ID PCE 2) tem um mapa longo de 200×30 células. A nova
+  captura percorre a câmera de X=2560 a X=3840 em 80 atualizações e salva
+  snapshots de VRAM. O asset convertido é
+  `game/res/gfx/stage1a_room2_stream_map.bin` (12.000 bytes). A comparação de
+  81 posições encontra 4.644.864 pixels exatos, sem diferenças. Colunas
+  192–199 são lookahead fora do viewport PCE. O asset está empacotado, mas a
+  câmera dessa área ainda não está ligada ao módulo porque os controles PCE
+  isolados não movem o jogador.
+- A atlas tem 644 variantes de tile de fundo/HUD, mais 192 tiles do ator e um
+  tile vazio: 837 slots; as sprites de evento levam o maior uso a 1.055 de
+  2.048 tiles. As quatro comparações dos mapas/HUD estáticos continuam exatas.
+  Fundo/HUD usam as linhas CRAM 0–2 e Valis a linha 3; o módulo PAL usa H40/V30
+  a 320×240 com o HUD fixo no Plane B.
+- `$4CD9` e `$62AD` foram executados no PCE com entrada sintética. A aceleração
+  horizontal é ±4 até velocidade 20; o deslocamento máximo é 1,5 px por
+  atualização e o atrito neutro reduz a velocidade em 1. O salto começa em
+  velocidade vertical −5, mantém a subida por até 19 atualizações e a gravidade
+  sobe até 10. Na área 1, o chão é y=208, a câmera segue perto de X=143 e a
+  saída é x=752. Na área 2, o chão é y=208 até x=128, há um vão em x=136–248 e
+  o chão volta em x=256; durante a queda, a colisão prende X em 155 abaixo de
+  y=248, e a saída dispara ao chegar em y=368. Esses limites e a física agora
+  são usados nas duas primeiras áreas do 68000. O PAL mantém 60 passos de fonte
+  por segundo com acumulador 6:5 em 50 quadros.
+- Checkpoints STG1A agora guardam área e posição em bandas de 2 KiB com uma
+  marca explícita; o leitor continua aceitando o formato anterior de posição
+  curta. O build EU/PAL foi recompilado em
+  `build/valis3-stage1a-stream-physics-pal.iso` (3.131.392 bytes). Build e link
+  passaram. A ISO não iniciou porque o emulador local não tem BIOS EU; H40 a
+  320×240 e 50 Hz ainda não foram verificados no emulador.
+
+Próxima ação: decodificar a entrada e a câmera da terceira área durante a
+transição real em `$78E8/$E3C4`, ligar o mapa de 200 colunas, depois mapear a
+quarta área e o handoff `$CE9E`. Fechar ataques, dano, comportamento dos
+eventos e a conclusão jogável de STG1A antes de seguir a ordem PCE `STG2A`,
+`STG2B`, `STG2C`, `STG3A`, `STG3B`, `STG4A`, `STG4B`, `STG4C` e `STG5A`.
+
+## Continuação — integração da área 4 e varreduras PCE/MD — 3 de dezembro de 2026
+
+- A comparação quadro a quadro agora inclui a área 4 (ID PCE 3). O mapa
+  `game/res/gfx/stage1a_room3_stream_map.bin` tem 53×30 células e é ligado ao
+  módulo. `stage1a_state.c` carrega as 53 colunas no Plane A H40, usa scroll
+  vertical zero para alinhar o viewport e subtrai a câmera da posição do ator.
+  Ao retomar um checkpoint nessa área, o movimento medido aplica aceleração,
+  salto, gravidade, piso em y=208, parede em x=248 e câmera de x=0 a 105.
+- A varredura horizontal da fonte PCE entre X=0 e 105 compara oito viewports
+  de 256×224 com o mapa Mega Drive: 458.752 pixels sobrepostos, zero diferenças
+  de cor. Somadas às áreas 1 e 3 (ID PCE 2), as três comparações cobrem
+  6.995.968 pixels sem diferenças. As bordas além do viewport PCE continuam
+  sendo dados de lookahead e não são validadas por screenshot de origem.
+- A área 4 sustenta a personagem no Y global PCE 720 em 32 pontos entre X=0 e
+  248. No trace com direita, ela para em X=248/câmera 105; após 88 atualizações
+  adicionais a fonte entra em `$C23C` e transfere para `$E3C4`. O destino do
+  handoff ainda não está identificado, então o port não conclui automaticamente
+  o estágio nessa parede.
+- A área 3 ainda é o bloqueio da progressão. Com direita e com direita+salto
+  por 120 atualizações, os probes da fonte mantêm a personagem em `(160,64)` e
+  a câmera em X=2560. A varredura de 41 quedas também não estabiliza no piso,
+  indicando que o save estático não ativou a física normal nessa área. O mapa
+  200×30 permanece extraído e comparado, mas não ligado ao controle em jogo.
+  Seguindo a saída da área 2 pela rotina `$78E8`, a fonte muda o índice para 2
+  na atualização 108 e para em `$E3C4`. Reexecutar o inicializador/handler da
+  área 3 a partir daí mantém o mesmo bloqueio; ainda falta seguir a transferência
+  de CD para recuperar o estado completo que ativa o controle.
+- Corrigi `tools/probe_stg1a_floor.py`: a chamada do handler de eventos usava um
+  nome inexistente; agora usa `call_source`. A varredura da área 3 terminou,
+  mas não obteve leituras de piso utilizáveis.
+- A build EU/PAL recompilou e linkou em
+  `build/valis3-stage1a-stream-physics-pal.iso` (3.135.488 bytes). A BIOS EU
+  continua ausente no Mednafen local, portanto não há boot real em 50 Hz.
+
+Próximo: ativar/recuperar o estado de controle real da área 3 e medir sua
+câmera/colisões; seguir `$CE9E` e o handoff `$C23C/$E3C4` até confirmar a
+próxima cena; integrar saída de STG1A, ataques/dano, inimigos e HUD. Só iniciar
+`STG2A` quando as quatro áreas de `STG1A` formarem um percurso completo, depois
+seguir os demais blocos na ordem do track 2.
+
+## Continuação — evidência do dispatcher completo PCE — 3 de dezembro de 2026
+
+- Os probes anteriores chamavam 28 rotinas de frame diretamente e omitiam a
+  preparação de quadro feita por `$42D8` (`$6DAE/$53F1`). Essa sequência não
+  representa o loop completo e produziu falsos pontos de parada. O probe agora
+  chama `$42D8` uma vez por atualização, limpa a SAT de software como faz o
+  chamador do jogo e não executa um handler de eventos adicional.
+- Em 400 atualizações neutras completas na área 3, o tipo 19 chega a Y=332, o
+  tipo 20 a Y=438 e o tipo 22 a Y=232; os três continuam se movendo. A regra
+  Mega CD que congelava em Y=320/anchor 312 foi removida; sprites agora são
+  limitados pelo viewport 320×240. O tipo 22 também foi ajustado no port para
+  avançar 8 unidades 12.4 (0,5 px) por atualização PCE. Trace corrigido:
+  `build/stg1a-review-20261203/event-objects/outer-loop-room2-400.json`.
+- No mesmo replay, a SAT de origem está vazia a partir do update 10 até o 400.
+  As posições posteriores confirmam atualizações internas dos objetos, não
+  comportamento visual em gameplay. O montage PCE dos updates 1/100/200/400
+  está em `build/stg1a-review-20261203/event-objects/pce-room2-neutral-samples-1-100-200-400.png`.
+- O loop completo da área 3 também encontrou o bloqueio de controle: `$21` bit
+  2 está ativo e `$4CD9` retorna antes da física. Remover o bit apenas para
+  diagnóstico permite mover e cair, mas não demonstra que o save está em um
+  estado jogável. A câmera interna avança enquanto o BYR do VDC permanece 56;
+  a câmera final da área precisa do estado real de gameplay e da transferência
+  de CD. O handoff `$04`→`$E3C4` continua sem confirmação como saída de área.
+- A build EU/PAL foi refeita após as correções e gerou
+  `build/valis3-stage1a-stream-physics-pal.iso` (3.135.488 bytes). A BIOS EU
+  local continua ausente, então o runtime real a 50 Hz segue sem verificação.
+- A entrada `$22` (pressionado) / `$23` (mantido) foi rastreada no código PCE;
+  o mapeamento desses bits para botões físicos ainda não foi confirmado. No
+  estado estático disponível, room ID 3 está em modo `$2378=0`. Uma pressão
+  sintética de `$22=$02` no room ID 3 (quarto room indexado) passa
+  por `$4FC4`, escolhe o estado `$243C=$06` e ajusta `$239A=10`; o SAT muda de
+  quatro para cinco entradas no primeiro update. `$243C` segue em 6 até o
+  update 23 e volta a 0 no 24, mas o SAT de ação deixa de desenhar no update 13.
+  O SAT neutro deixa de desenhar no update 17, então o loop sintético não mede a
+  duração completa da animação. O significado visual e qualquer efeito de
+  espada, colisão, dano ou reação de inimigo continuam sem confirmação. O
+  [comparativo PCE/MD](../build/stg1a-review-20261203/action-input/pce-action-vs-megadrive-current.png)
+  mostra o primeiro update; o painel MD usa mapa e ator idle renderizados por
+  software, não é captura de emulador. O [montage dos 12 updates visíveis](../build/stg1a-review-20261203/action-input/pce-action-first-12-updates.png)
+  e os traces PCE ficam em `build/stg1a-review-20261203/outer-loop/` e
+  `build/stg1a-review-20261203/action-input/`.
+  Uma chamada separada de `$CE9E` retorna após 246.473 instruções da CPU, sem
+  leituras de disco.
+- Na área 3 (room ID 2), `$21` bit 2 impede a física no dispatcher completo.
+  Com o bit presente, o jogador não se move; removê-lo só é um override de
+  diagnóstico. `$22=$04` sai por `$CCF0` até o sentinela `$E3C4` tanto nos
+  room IDs 1 e 2, com o estado da CD ainda fora do probe. Não é possível
+  classificá-lo como saída da área. Relatórios em
+  `build/stg1a-review-20261203/button-scan-room2/` e
+  `build/stg1a-review-20261203/bit04-checks/`.
+
+Próximo: recuperar um estado realmente jogável da área 3; classificar a
+composição iniciada por `$22=$02` e os testes de colisão/dano no PCE; classificar
+o despacho `$CE9E` e seguir `$C23C/$E3C4` até a próxima cena; ligar as quatro
+áreas de STG1A com HUD e saídas confirmadas. A pasta local `mcs` ainda não tem
+save STG1A de gameplay. Depois, seguir a ordem do track 2: `STG2A`, `STG2B`,
+`STG2C`, `STG3A`, `STG3B`, `STG4A`, `STG4B`, `STG4C` e `STG5A`.
+
+## Continuação — sprites da área 3 e comparação quadro a quadro — 3 de dezembro de 2026
+
+- A partir do save estático STG1A, o dispatcher PCE `$42D8` rodou 1.027
+  updates neutros no room ID 2. O BYR do VDC ficou em `(0,56)`; o índice mudou
+  para a área 4 (ID 3) no fim e o probe parou no endereço residente de espera
+  `$E3C4`; isso não identifica um módulo ou saída de disco. O gate `$21` bit 2
+  continuou ativo, então a sequência é automática e não comprova gameplay.
+- O extrator gerou 23 estados BAT 40×32, 111 tiles de fundo (1055–1165) e dez
+  patches de sprite 32×32 / 160 tiles (1166–1325). A paleta temporária usa 13
+  cores na linha CRAM 3 até o update 9; no update 608 entra a paleta do script.
+- `tools/compare_stg1a_room2_script.py` compara os 1.027 quadros PCE com o
+  render de software do Mega Drive no recorte comum 256×224: **58.892.288
+  pixels, zero diferenças**. O viewport Mega Drive é 320×240; essa comparação
+  não é uma captura do emulador, e as 64 colunas/16 linhas excedentes não têm
+  pixels PCE correspondentes.
+- `tools/build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stage1a-room2-script-pal.iso`
+  compilou `build/valis3-stage1a-room2-script-pal.iso` (3.203.072 bytes). A
+  BIOS EU ainda não está no emulador local, então a execução 50 Hz não foi
+  verificada.
+- No diagnóstico de área 4 com o gate de controle removido, direita leva o
+  player a `(240,720)` com câmera X=97. O loop para no mesmo endereço de espera
+  em `$E3C4`, ainda com room ID 3; o handoff final continua sem classificação.
+  Trace: `build/stg1a-review-20261203/full-frames/room3-right-300.json`.
+
+O status detalhado e os links dos traces/assets estão em
+`docs/stage-status.md`, seção “Area 3 full-loop script and frame comparison”.
+Próximo: validar o uso desses sprites no VDP, concluir a saída da área 4 e ligar
+o destino STG2A. O trace observado da área 3 é um auto-script com o controle
+bloqueado durante as 1.027 atualizações. Depois seguir a ordem PCE do track 2.
+
+## Continuação — saída da área 4 e handoff para STG2A — 3 de dezembro de 2026
+
+- Revisei o dispatcher completo e descobri que `$E3C4` é somente o loop de
+  espera por VSync. Uma chamada direta de `$CE9E` também não inicia a próxima
+  cena: alterou 8.377 bytes de VRAM sem mudar a imagem visível nem ler CD.
+- Como os saves de `mcs` não incluem STG1A e o caminho `mcs+` não existe, usei
+  o save estático, input sintético para a direita, o dispatcher PCE `$42D8` e a imagem CUE/BIN
+  original. O probe libera VSync manualmente; portanto os quadros são evidência
+  de rotina fonte, não um replay nativo do Mednafen.
+- Na área 4, o jogador chega a X=242 no update de origem 143; o modo muda e o
+  script avança. A parede segura X=248 até o update 150. No update 238, 95
+  updates após o gatilho, o room ID reinicia e a CD pede os setores 3440–3441;
+  o quadro mostra `Ver. 3.00 / JUST A MOMENT...`. Um trace neutro de 300 updates
+  não pede setores. Esses setores mostram o início do loader, mas não identificam
+  por si só o módulo carregado como STG2A.
+- `game/src/stage1a_state.c` agora reproduz o atraso de 95 updates de origem ao
+  alcançar X=242 e chama `engine_transition_scene(FILE_STAGE2_MMD, ..., 32, 160)`.
+  O destino segue a ordem da campanha documentada no disco; a execução no Mega
+  CD ainda precisa de captura para confirmar o handoff.
+- A build EU/PAL com essa transição compilou em
+  `build/valis3-stage1a-exit-pal.iso` (3.203.072 bytes). Não foi possível abrir
+  o runtime local: a janela do Mednafen retornou `failed to activate captured
+  window`, e a configuração local não tem BIOS EU. A build, portanto, não foi
+  verificada em emulador/hardware.
+- Traces PCE, snapshots de WRAM e quadros capturados: `build/stg1a-review-20261203/area4-cd-backed/`.
+  A situação atual e os pendentes estão em `docs/stage-status.md`, seção
+  “Area 4 exit and STG2A handoff”.
+
+Próximo: obter uma captura de execução Mega CD ou BIOS EU para confirmar a troca
+de módulo; terminar o caminho interativo da área 3, ataques/dano e IA dos eventos.
+Com STG1A fechado, seguir a ordem dos blocos PCE: STG2A, STG2B, STG2C, STG3A,
+STG3B, STG4A, STG4B, STG4C e STG5A.
+
+## Continuação — quadros visuais da ação de STG1A — 3 de dezembro de 2026
+
+- Como os diretórios informados não continham um save de gameplay de STG1A,
+  capturei uma sequência de 12 updates da rotina PCE a partir do save estático,
+  usando `$22=$02` sintético. Isso fornece os quadros visuais, mas não confirma
+  qual botão físico gera a ação nem hitbox, dano ou reação dos inimigos.
+- `tools/pack_stg1a_action.py` gera `game/res/gfx/stage1a_action_sprites.bin` e
+  `game/src/stage1a_action_assets.h`. O pacote ocupa 92 tiles MD a partir do
+  índice 1055 (termina em 1146). A linha CRAM 3 contém as cores de ação; a
+  paleta PCE 5 é exata e a 6 é quantizada. Na primeira passagem, o objeto
+  `pattern962` foi atribuído à linha CRAM 2 usando o VCE salvo, cuja paleta 8
+  está zerada. A auditoria posterior abaixo substitui esse mapeamento por uma
+  adaptação candidata da tabela PCE em CDRAM, ainda sem validação de runtime.
+- Integrei a animação visual de 12 updates em `stage1a_state.c`. A/C no Mega
+  Drive acionam essa sequência por escolha de implementação; B continua sendo
+  salto. Isso ainda não implementa ataque com dano.
+- Um trace PCE completo combinado (`$22=$02`, `$23=$20`) mantém X=32 durante
+  os 12 updates de ação; no trace só com direita, o movimento começa no update
+  4. O bloqueio de movimento da animação no port segue esse comportamento. Os
+  traces estão em `build/stg1a-review-20261203/action-input/`.
+- A comparação por software cobre 12 quadros de 256×224 (688.128 pixels):
+  2.334 pixels divergentes no total, máximo de 258 por quadro, erro médio de
+  canal máximo 0,2909, e igualdade exata no último quadro. O comparador usa a
+  captura PCE e uma renderização por software dos assets MD, não uma captura do
+  emulador. Relatório, atlas e imagem estão em
+  `build/stg1a-review-20261203/action-port/`.
+- A build EU/PAL `build/valis3-stage1a-action-pal.iso` compilou com 3.207.168
+  bytes. Ainda falta executá-la no Mega CD; o setup local continua sem BIOS EU
+  e a janela nativa do Mednafen não pôde ser ativada.
+
+Próxima sequência: confirmar no runtime a transição área 4 → STG2A e capturar
+gameplay com controles verificados para integrar colisões/dano e resposta dos
+inimigos. A captura PCE da área 3 é auto-scriptada por 1.027 updates; não há
+fase interativa nesse trace. Depois de fechar STG1A, seguir STG2A,
+STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
+
+## Correção — inventário dos saves Mednafen — 3 de dezembro de 2026
+
+A extração dos slots completos encontrou sete saves, não quatro como registrado
+nas verificações anteriores. Os slots `.mc4`, `.mc5` e `.mc9` tinham ficado fora
+da listagem anterior. Os metadados CDRAM identificam:
+
+| Slots | Bloco PCE | Extração |
+|---|---|---|
+| `.mc0`, `.mc1` | STG2A | `build/mednafen-mcs/slot0`, `slot1` |
+| `.mc2` | STG2C | `build/mednafen-mcs/slot2` |
+| `.mc3`, `.mc9` | STG4A | `build/mednafen-mcs/slot3`, `slot9` |
+| `.mc4`, `.mc5` | STG3A | `build/mednafen-mcs/slot4`, `slot5` |
+
+Nenhum é STG1A; portanto a análise dessa fase continua baseada no save estático
+e nas rotinas PCE quadro a quadro. O caminho informado `mcs+` não existe no
+disco. Os saves extraídos ficam disponíveis para uso quando a campanha chegar
+aos respectivos blocos na ordem PCE.
+
+Também confirmei que o trace PCE da área 3 mantém `$21` bit 2 setado por todas
+as 1.027 atualizações antes de avançar para a área 4. O port reproduz esse
+intervalo como auto-script; não há uma fase de controle do jogador nessa
+captura. O caminho interativo da área 3 deixa de ser tratado como lacuna; o
+hand-off no Mega CD, dano/resposta de inimigos e IA completa ainda precisam de
+confirmação ou comportamento fonte equivalente.
+
+## Continuação — polling do controle PCE — 3 de dezembro de 2026
+
+- Ampliei `tools/capture_runtime_state.py` para aceitar `--joy-low` e
+  `--joy-high` e registrar writes aos buffers de input da zero-page.
+- Com VSync real do System Card, PCE I (`joy_low=0x0E`) aparece como `$01` no
+  campo de input atual `$2228`; PCE II (`joy_low=0x0D`) aparece como `$02`. O
+  nibble de direções ficou neutro.
+- O array de novos presses em `$222D` mostra `$08 01 01 01 01` para I e
+  `$08 02 02 02 02` para II no IRQ 5, e depois zera. A zero-page `$22/$23`
+  ficou zerada nesses estados estáticos. Portanto a
+  igualdade numérica entre PCE II e o trace sintético `$22=$02` não confirma que
+  II gera o ataque; A/C no Mega Drive seguem como escolha de implementação.
+  Relatórios: `build/stg1a-review-20261203/action-input/physical-i-vsync.json`
+  e `physical-ii-vsync.json`.
+
+## Continuação — ação limitada à área 4 — 3 de dezembro de 2026
+
+- Comparei 12 quadros por área com o mesmo trace PCE sintético `$22=$02`,
+  contra o estado neutro. Nas áreas 1 e 2 houve zero pixels diferentes em
+  todos os quadros; repetir com `$23=$02` também não alterou pixels nem estado
+  do jogador. Na área 4, o golpe mudou 12.770 pixels somados nos 12 quadros.
+- A comparação é da rotina PCE `$42D8` iniciada no save estático, não é filme de
+  gameplay e não confirma o botão físico, acerto ou dano. As imagens por quadro,
+  traces, contagens e diferença visual estão em
+  `build/stg1a-review-20261203/action-areas/`.
+- Em `game/src/stage1a_state.c`, restrinjo o carregamento e o desenho desses
+  92 tiles de ação à área 4 (`room == 3`). As áreas 1 e 2 mantêm física e
+  movimento medidos; a troca evita uma DMA de 2.944 bytes ao carregar essas
+  salas.
+- A compilação EU/PAL terminou sem erros usando
+  `.\tools\build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stage1a-action-area4-pal.iso`.
+  O ISO de diagnóstico tem 3.207.168 bytes em
+  `build/valis3-stage1a-action-area4-pal.iso`. `git diff --check` não encontrou
+  whitespace inválido nos arquivos editados; apenas sinalizou a conversão LF/CRLF
+  já esperada pelo workspace Windows.
+- Não executei o ISO: a configuração disponível só tem BIOS US, incompatível
+  com o binário EU. A transição para STG2A, 50 Hz real, controle físico, dano e
+  resposta/IA dos inimigos seguem sem validação.
+
+Próxima ação concreta: usar um save Mednafen ou filme de gameplay que esteja
+realmente em STG1A e uma BIOS EU para o handoff PAL. Os sete slots encontrados
+em `H:\mednafen-1.32.1-win64\mcs` são STG2A, STG2C, STG3A e STG4A; nenhum
+fornece gameplay de STG1A. Depois de fechar STG1A, seguir STG2A, STG2B, STG2C,
+STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
+
+## Continuação — paletas iniciais de evento STG1A — 3 de dezembro de 2026
+
+Este registro descreve o pacote Type 17 inicial, antes da sequência temporizada
+45. Os números atuais do pacote completo estão na retomada mais recente ao fim
+deste arquivo.
+
+- Atualizei `tools/pack_stg1a_event_objects_md.py` para buscar cores exatas em
+  slots CRAM que o BAT/HUD da área 2 e o jogador não referenciam. O evento tipo
+  17 fica dividido em quatro camadas, uma para cada linha de paleta, mantendo o
+  limite de 64 cores.
+- Os sete slots reutilizáveis são: linha 0, índices 14 e 15; linhas 1 e 2,
+  índice 15; linha 3, índices 11–13. O inventário confirma que os valores de
+  paleta usados pelo cenário e pelo jogador não mudaram.
+- A comparação dos 567 pixels opacos do evento agora dá 555 pixels RGB exatos
+  (97,88%; erro RGB absoluto médio 0,388), contra 61,90% antes das quatro
+  linhas. O sprite ocupa 96 tiles/3.072 bytes a partir do tile VDP 837 e usa no
+  máximo oito chunks SAT; o jogador usa quatro. Relatório, imagem e análise de
+  paleta ficam em `build/stg1a-review-20261203/palette-line-layers/`.
+- A build EU/PAL `build/valis3-stage1a-palette-layers-pal.iso` concluiu com
+  3.209.216 bytes. O código foi compilado, mas o ISO ainda não foi executado:
+  continua faltando BIOS EU e save/filme de gameplay realmente situado em
+  STG1A.
+- `git diff --check` permanece sem erros de whitespace; o py_compile do
+  empacotador terminou sem erro.
+
+## Anotação anterior, corrigida abaixo — recursos da área 3 — 3 de dezembro de 2026
+
+A hipótese registrada nesta anotação foi substituída pela auditoria de
+dependências abaixo; os números e a justificativa seguintes descrevem o estado
+anterior, não o empacotamento atual.
+
+- O roteiro automático de 1.027 updates desenha os sprites da captura de roteiro
+  via `stage1a_draw_room2_script_sprites`; o ramo não chama
+  `stage1a_draw_event_sprites`. Removi os 218 tiles de eventos tipo 22/19/20 do
+  bloco de recursos do módulo e da DMA da área 3. Os arquivos continuam em
+  `game/res/gfx/` e no relatório de extração para futura lógica interativa.
+- A build EU/PAL resultante está em
+  `build/valis3-stage1a-palette-layers-script-dma-pal.iso` e mede 3.203.072
+  bytes, 6.144 bytes a menos no ISO que a build imediatamente anterior. É apenas
+  compilação; ainda requer BIOS EU para checar no Mega CD.
+- Também comparei um update sintético com `$22=$01` no dispatcher da área 4:
+  houve quatro entradas SAT e `$2390` mudou. O trace `$22=$02` produz cinco
+  entradas e a composição visual de ação. Isso diferencia os dois bits
+  injetados, mas não confirma o mapeamento do controle físico nem dano. Frames e
+  relatório ficam em `build/stg1a-review-20261203/action-input/room3-bit01*`.
+
+Próxima ação: obter a BIOS EU e um save/filme ativo de STG1A para verificar as
+camadas na tela, a transição para STG2A e os controles/dano. A sequência dos
+blocos PCE após fechar STG1A é STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+STG4C e STG5A.
+
+## Continuação — atlas e comparação de quadros corrigidos — 3 de dezembro de 2026
+
+- A auditoria de dependências encontrou que 17 mapas tardios do roteiro
+  referenciavam um padrão que antes era deduplicado contra a extração de sprites
+  de eventos. O empacotador agora grava esse padrão também no atlas próprio do
+  roteiro. Assim, o módulo não carrega o blob separado de eventos e os mapas
+  continuam com todos os padrões válidos.
+- O atlas de mapas do roteiro tem 112 tiles nos IDs 837–948; os dez patches de
+  sprite somam 160 tiles nos IDs 949–1108. Os 23 mapas e os patches foram
+  comparados nos 1.027 updates capturados: 58.892.288 pixels na área comum
+  de 256×224, sem diferenças no renderizador de software. Isso não é uma
+  captura do Mega CD em execução.
+- A extração offline dos eventos da área 3 tem 398 tiles. Type 22 mapeia
+  2.919/2.919 pixels opacos para RGB exato; Types 19 e 20 também permanecem
+  exatos. O evento Type 17 da área 2 mapeia 555/567 pixels (97,88%) e usa 96
+  tiles. Esses pacotes de análise não significam que os comportamentos dos
+  inimigos estejam completos ou verificados.
+- A build EU/PAL atual é
+  `build/valis3-stage1a-palette-layers-vram-atlas-pal.iso` (3.203.072 bytes),
+  compilada após o reempacotamento. Ainda falta executar em BIOS EU; o teste
+  H40/PAL disponível usou segurança US e indicou 59,923 Hz, não 50 Hz.
+- O probe sintético `$22=$01` na área 4 produziu quatro entradas SAT e alterou
+  `$2390`; `$22=$02` produz cinco entradas e a sequência visual de ação. Isso
+  distingue os bits injetados, mas não prova qual botão PCE os gera nem
+  hitbox, dano ou resposta do inimigo. Os quadros e o relatório ficam em
+  `build/stg1a-review-20261203/action-input/room3-bit01*`.
+- O probe de controle com VSync real registra o bit mantido de I como `$01` e
+  o de II como `$02` em `$2228`. A rotina PCE `$46E4` copia `$2228` para `$23`,
+  mas copia `$222D` para `$22`; o novo-pressionamento tem cinco bytes e o replay
+  estático deixa `$22/$23` em zero. Portanto `$22=$02` continua hipótese para
+  a ação, não confirmação do botão físico nem de hit/dano.
+- No loop completo `$42D8`, injetei por 30 updates o candidato lido do probe:
+  `$22=$08` (primeiro byte de novo-pressionamento para II) e `$23=$02` (II
+  mantido). Coordenadas, câmera, SAT e estado do jogador ficaram iguais ao
+  neutro em 30/30 updates; `$22=$02` gerou a sequência visual de ação. Isso
+  afasta a equivalência direta II→`$22=$02`, mas não identifica qual índice do
+  array o caminho do jogador consome. Relatório:
+  `build/stg1a-review-20261203/action-input/room3-pce-pad-II-candidate.json`;
+  comparação: `build/stg1a-review-20261203/action-input/room3-pce-pad-II-candidate-comparison.json`;
+  [comparação dos 12 quadros](../build/stg1a-review-20261203/action-input/ii-buffer-vs-action-12-frames.png).
+
+Próxima ação: validar o handoff para STG2A e os controles/dano com um estado
+ou filme que esteja em gameplay de STG1A e executar a build em BIOS EU. O
+inventário de `H:\mednafen-1.32.1-win64\mcs` tem sete estados de blocos
+posteriores, sem um estado ativo de STG1A. Depois de concluir STG1A, seguir a
+ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C,
+STG5A.
+
+## Continuação — Type 16 da área 2, pacote CRAM/VRAM e build PAL — 3 de dezembro de 2026
+
+O total e a métrica Type 17 abaixo eram os do pacote antes da inclusão dos
+frames da sequência 45, agora atualizados na retomada ao fim do checkpoint.
+
+- Para não inferir nomes ou IA pela aparência, tratei o Type 16 apenas pelo
+  tipo/estado/animação observados no loop PCE. A telemetria no `$42D8` registra
+  slot 22, estado `$03`, animação `$2E`, classe `$D0`, posição `(2296,144)` e
+  spawn no update 2. A sequência observada nos 108 updates RIGHT muda em
+  2/11/21/31/41/51/61/71/81/91/101; cada passo da tabela dura 10 updates.
+  Evidência: `build/stg1a-review-20261203/room1-interaction/right-to-transition/room1-right-108-event-telemetry.json`.
+- Ampliei a extração e o empacotamento do objeto. A tela de trabalho do decoder
+  agora cresce conforme os offsets dos descritores; os nove quadros únicos
+  deixam de ser cortados. A comparação direta da rotina `$5B96` confirmou quatro
+  SATs por quadro e âncora `(246,138)`; usei essa âncora no alvo em lugar da
+  estimativa pelos arrays de coordenadas. O painel e o relatório ficam em
+  `build/stg1a-review-20261203/event-objects/runtime-scenes-type16/`.
+- O perfil Mega Drive continua em 320×240 e 64 cores. Reservei três entradas
+  CRAM da linha 3, não usadas pelo plano de fundo/jogador da área 2, para as
+  três tonalidades mais frequentes do Type 16. Cada bloco de até 32×32 escolhe
+  uma linha CRAM; assim, os nove quadros ocupam 432 tiles em vez de replicar a
+  imagem inteira por linha. Naquela versão, somados aos 96 tiles do Type 17, o
+  bloco usava 528 padrões, IDs 837–1364, abaixo do limite 2048. O Type 16 fica em 68,03% de
+  pixels RGB exatos (MAE 8,382/255); o Type 17 fica em 79,89% (MAE 2,571/255).
+  O painel da área 2 preserva zero divergências no fundo e os layouts SAT das
+  duas salas relatadas são exatos. Esses painéis são renderizações de software,
+  não capturas do Mega CD.
+- `game/src/stage1a_state.c` inclui o Type 16 com spawn após dois updates,
+  temporização observada da animação, âncora SAT e espelhamento do conjunto de
+  chunks. A build EU/PAL compilou em
+  `build/valis3-stage1a-type16-pal.iso` (3.217.408 bytes). O runtime com BIOS
+  EU ainda não foi executado.
+
+Próxima ação: rastrear as transições de estado, colisão e resposta a dano do
+slot 22 e identificar o botão de ação a partir de gameplay PCE; validar o
+handoff STG1A→STG2A e executar a imagem em BIOS EU quando disponível. A análise
+de cenário/objetos ainda parte do save estático de STG1A com input sintético,
+pois os sete saves locais são de estágios posteriores. Depois de completar
+STG1A, seguir a ordem PCE já registrada: STG2A, STG2B, STG2C, STG3A, STG3B,
+STG4A, STG4B, STG4C e STG5A. Não limpar nem substituir a árvore de trabalho já
+modificada.
+
+## Continuação — comparação quadro a quadro da queda na área 2 — 3 de dezembro de 2026
+
+- Como não há save ativo de STG1A, executei 108 updates completos de `$42D8`
+  a partir do estado estático, com RIGHT sintético (`$23=$20`). O renderizador
+  agora pode salvar só o Plane A, sem SAT, e o comparador pode desativar o HUD
+  do alvo para medir o fundo isoladamente.
+- Os 108 quadros PCE de 256×224 foram comparados à sala 1 do Mega Drive,
+  desenhada por software no alvo 320×240. A área comum soma 6.193.152 pixels,
+  com zero divergências RGB. Isso verifica os dados do mapa no percurso da
+  queda; não é captura do emulador Mega CD. Relatório e montagem:
+  `build/stg1a-review-20261203/room1-interaction/frame-comparison/mega-drive-software/`.
+- A fonte muda o índice de sala de 1 para 2 no update 108, quando Y do jogador
+  chega a 368 pixels. O limite já implementado em `STAGE1A_ROOM1_EXIT_Y` bate
+  com esse percurso PCE. O quadro 108 do trace é a entrada em área 3.
+- A disassembly da rotina de ação mostra `$46E4` copiando `$222D` para `$22` e
+  `$487C` testando o bit 1 de `$22`. A captura do System Card ainda não revela
+  qual entrada/botão físico produz esse bit em gameplay; não alterei o mapa de
+  controles por essa inferência.
+- Atualizei `tools/probe_stg1a_action_loop.py`,
+  `tools/probe_stg1a_outer_loop.py` e `tools/compare_stg1a_outer_loop.py` para
+  capturas de fundo e seleção explícita do HUD. Usei as ferramentas para a
+  comparação acima; não executei a build no Mega CD.
+
+Próxima ação: rastrear no loop completo a visibilidade SAT e a animação do
+objeto Type 17 da área 2, quadro a quadro, e comparar seus componentes com o
+renderizador atual antes de ajustar a lógica. Em seguida, continuar a leitura
+das rotinas de ação/colisão e validar o handoff PAL quando houver runtime
+compatível. O estado Git segue na branch `checkpoint/2026-12-01-frames`, com
+árvore de trabalho já modificada; preservar os arquivos existentes. Depois de
+fechar STG1A, seguir STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e
+STG5A.
+
+## Retomada — Type 17 da área 2 — 3 de dezembro de 2026
+
+Revisei `docs/stage-status.md` e continuei a análise com o wrapper completo do
+frame PCE `$42D8`. Os traces neutro e RIGHT, com 108 updates cada, trocam o
+Type 17 do slot 23 para a animação 45/frame 102 no update 87 e copiam as
+coordenadas do Type 16 no slot 22. O frame chega a 110 no update 108. O probe
+isolado da tabela de animação `$B25C` confere os 12 frames e os 10 updates por
+frame. Os arquivos estão em
+`../build/stg1a-review-20261203/event-objects/type17-sat-trace/` e
+`../build/stg1a-review-20261203/event-objects/animation-runtime-transition.json`.
+
+Atualizei extração/empacotamento e `game/src/stage1a_state.c` para incluir os
+frames únicos dessa animação e aplicar a troca no update 87. A área 2 agora
+ocupa 960 tiles de eventos (IDs 837–1796): 528 Type 17 e 432 Type 16, somados
+ao atlas base de 837 padrões. O total de 1.797 fica abaixo dos 2.048 padrões
+de VRAM. A adaptação usa 320×240, quatro linhas CRAM de 16 entradas e chunks
+no tamanho aceito pelo VDP. Type 17 fica em 75,35% de pixels RGB exatos (MAE
+3,44/255); Type 16, 68,03% (MAE 8,383/255). Relatório e comparação:
+`../build/stg1a-review-20261203/event-objects/md-adaptation-type17-transition/`
+e `../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-transition/`.
+
+O primeiro trace SAT zerava o ponteiro, mas não executava `$D4B0`, a rotina PCE
+que zera o cursor, seleciona a página `$3E` e inicializa `$309A=64`; `$D4BE`
+consome esse orçamento de 64 sprites. A lista ficava vazia depois do update 8
+por causa do harness. `call_source_frame` agora chama o `$D4B0` original antes
+de cada `$42D8`. Nos updates 2 e 87, o wrapper emite nove entradas e os quatro
+componentes de Type 16 e dois de Type 17 coincidem com os desenhos manuais em
+padrão e posição. Os relatórios
+corrigidos ficam em
+`../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update2/report.json`
+e `../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update87/report.json`.
+O fundo mantém zero divergências nos 81.920 pixels comparados.
+
+O trace de 120 updates mede a trajetória visual de Type 16 apesar de suas
+coordenadas brutas permanecerem paradas: o SAT vai de `(246,138)` no update 2
+a `(119,200)` no update 87. `$24BA` fornece velocidade horizontal Q4 `-24` e
+`$24A1` começa em `31` para a velocidade vertical; esta cai uma unidade a cada
+dois updates. No update 87 os valores trocam para X `40` e Y `-24`; a velocidade
+horizontal diminui uma unidade a cada dois updates. Type 17 recebe a posição
+pré-movimento de Type 16 `(120,200)` nesse update e passa a segui-lo com atraso
+de um update. No update 120, as âncoras observadas são Type 16 `(184,150)` e
+Type 17 `(183,152)`.
+
+`game/src/stage1a_state.c` agora integra as velocidades Q4 e a fração de pixel,
+faz a curva no update 87 e acompanha Type 17 um update atrás. A comparação
+[`PCE ↔ Mega Drive`](../build/stg1a-review-20261203/event-objects/runtime-scenes-type17-sat-audit/budget-restored-update87/room1_pce_vs_md_scene.png)
+usa a saída corrigida do wrapper, mas segue sendo offline, não uma captura de
+Mega CD.
+
+A build EU/PAL compilou em
+[`build/valis3-stage1a-event-motion-20261203.iso`](../build/valis3-stage1a-event-motion-20261203.iso)
+(3.235.840 bytes). Compilou após integrar o movimento Q4; não foi executada:
+falta BIOS EU. Os sete saves em
+`H:\mednafen-1.32.1-win64\mcs` pertencem a STG2A, STG2C, STG3A e STG4A; nenhum
+está em STG1A. A árvore continua modificada; não limpar nem substituir os
+artefatos preexistentes nem a ISO de `dist/`.
+
+A opção de diagnóstico `--clear-zp21-bit2` limpa a máscara `$04`, usada para
+investigar o gate da área 3. Neste estado de área 2, `$21=$08`, portanto essa
+opção não muda o trace; não usar aquelas imagens como evidência de controle
+liberado.
+
+Próxima ação: validar em runtime compatível a trajetória atualizada e continuar
+a análise do botão de ação, colisão/dano e handoff área 4→STG2A. Falta BIOS EU e os saves
+disponíveis continuam sem STG1A para validar gameplay ativo em runtime.
+Só então seguir a ordem PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+STG4C e STG5A.
+
+## Comparação do formato de sprites — 3 de dezembro de 2026
+
+Na branch `checkpoint/2026-12-01-frames`, commit `a2b4dd8`, examinei o
+cabeçalho e o checksum da ROM local e comparei as tabelas SAT de 2.000 estados
+Genesis e oito saves PCE. As métricas de tamanho, paleta e ocupação por linha
+estão em [build/sprite-format-audit-20261203](../build/sprite-format-audit-20261203/).
+O [relatório](sprite-format-comparison.md) registra o que é conhecido sobre
+inimigos, itens, power-ups e efeitos e descreve o formato de poses da cidade.
+A análise ficou no nível de metadados e código. A identificação de coletáveis
+equivalentes entre as duas versões segue em aberto.
+
+O empacotador `tools/pack_indexed_metasprites.py` gerou duas poses sintéticas
+com 32 tiles compartilhados e 56 bytes de descritores. A decodificação
+independente recompôs os pixels e o teste conferiu os limites de VRAM e as
+diferenças H32/H40. Os resultados dessa etapa ficam no relatório, no novo
+empacotador e no subdiretório de diagnóstico. O teste foi de software. A árvore
+já continha muitas alterações, inclusive em `game/`, `tools/`, `docs/` e `build/`.
+
+Próxima ação para um banco de arte própria no Sega CD: conferir o intervalo de
+VRAM da sala e testar a tabela de poses com os demais atores e efeitos ativos
+no mesmo quadro. O diagnóstico do Type 17 da entrada anterior segue pendente.
+
+## Correspondência de itens e teste combinado no Sega CD — 3 de dezembro de 2026
+
+Cruzei os manuais japoneses do Mega Drive e PC Engine por efeito. A tabela de
+[correspondência](item-power-up-comparison.md) inclui cura, dois tamanhos de
+cristal, potência, recarga, 1UP, magias elementais e caixas. O manual japonês
+do MD troca os valores que o do PCE associa a S e B Magic. O relatório usa
+2 MP e 8 MP como chave. O vínculo entre IDs e ocorrências no cartucho segue
+em aberto. Os quatro tipos de item da cidade permanecem como protótipo.
+
+O disco de diagnóstico em `build/megacd-sprite-mix-20261203/` iniciou com
+BIOS US no Genesis Plus GX 1.7.6 em H40/NTSC, 320×224. O teste comparou o
+banco na Word RAM 2M, os 53 tiles na VRAM e 13 entradas SAT encadeadas
+com dois inimigos, três itens e duas instâncias de efeito sintéticos. O pico
+foi de nove peças e 192 pixels por linha. Os quadros 1300 e 1325 passaram na
+comparação integral de pixels em `verified/`. A configuração 2M no `sp_init`
+resolveu o travamento no boot do primeiro ensaio.
+
+Próxima ação para integração de arte própria: reproduzir a composição com o
+mapa e HUD da cena de destino para testar a disputa por CRAM e VRAM.
+O diagnóstico do Type 17 continua pendente.
+
+## Coleta integrada na cidade do Sega CD — 3 de dezembro de 2026
+
+Implementei cura de 4 e 16 HP, cristais de 2 e 8 MP, Power Up até o nível 3,
+Energy Speed separado, 1UP até seis vidas, três elementos equipáveis e
+caixas quebráveis com drops temporários. Uma caixa de potência rende 2 MP
+no nível máximo. Os ícones e as posições foram feitos para os telhados da
+cidade. As magias usam efeitos adaptados ao combate local. O checkpoint
+de posição manteve seu formato.
+
+O teste de coleta mostrou que a janela do HUD sobrescrevia os tiles dos
+itens no antigo endereço `$A000`. O banco original desta integração foi
+movido para os tiles 672–684, entre o atlas da sala e o das legendas. Mantive
+o alcance básico da onda quando a barra do nível 1 está cheia. Isso resolveu
+a regressão que travava o roteiro em frente ao inimigo do segundo telhado.
+
+No disco de teste final, passaram 28 casos dirigidos e a travessia de 45.000
+quadros por controles normais até STG2A. Em 5605, a SAT confirmou inimigo,
+onda da espada e brilho enquanto o item saiu da tela e a vida foi de 10 para
+14 HP. O teste também confirmou todos os 416 bytes do banco na VRAM. Os
+artefatos estão em `build/city-pickups-20261203/`, com CUE `city-pickups-ready.cue`
+e logs `pickup-replay.log` e `city-full-replay.log`. O ensaio foi no Genesis
+Plus GX com BIOS US. A build de distribuição permanece no checkpoint anterior.
+
+Para a próxima retomada do port, continua pendente o diagnóstico do Type 17
+de STG1A descrito na entrada anterior à comparação de formatos.
+
+## Correção — mapeamento físico da ação em STG1A — 3 de dezembro de 2026
+
+- Ampliei `tools/capture_runtime_state.py` para registrar as escritas reais do
+  System Card em `$2228–$2236`, incluindo PC e índice Y. O snapshot da IRQ 5
+  usado antes misturava valores dos cinco slots e levou a uma hipótese errada.
+- A rotina de polling do System Card em `$E49A` grava `$01` em `$222D,Y=0` ao
+  pressionar PCE I e `$02` ao pressionar PCE II. No jogo, `$46E4` copia
+  `$222D` para `$22`; o ramo de ação da área 4 em `$487C` testa o bit 1 de `$22`.
+  Portanto PCE II aciona a sequência visual observada. A/C do Mega Drive seguem
+  mapeados para essa ação.
+- Reexecutei 30 updates completos do dispatcher `$42D8` com a borda `$22=$02`
+  no primeiro update e `$23=$02` mantido. A sequência começa com cinco entradas
+  SAT. O relatório e os quadros ficam em
+  `build/stg1a-review-20261203/action-input/physical-ii-source-dispatcher.json`
+  e `physical-ii-source-render/`.
+- Isso fecha o mapeamento do botão em nível de código e poll; a origem continua
+  sendo o save estático e não um filme de gameplay. Acerto, dano, reação de
+  inimigo, execução em BIOS EU e handoff real para STG2A continuam pendentes.
+  A fila após STG1A permanece STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+  STG4C e STG5A.
+
+## Correção — duração da ação de STG1A área 4 — 3 de dezembro de 2026
+
+- Branch atual: `checkpoint/2026-12-01-frames`, base `a2b4dd8`. Mantive todas
+  as alterações e artefatos já existentes na árvore de trabalho; a ISO nova
+  foi gravada apenas em `build/`.
+- Reexecutei 30 updates do dispatcher PCE `$42D8` com uma borda PCE II de um
+  update (`$22=$02`) e sem botão mantido. A rotina de polling já rastreada
+  confirma PCE II→`$02`. A pose da ação permanece ativa nos updates 1–23 e
+  volta no update 24. Uma segunda execução mantendo II produziu os mesmos SATs
+  e estados, então a animação continua após soltar o botão. Os traces partem do
+  save estático STG1A; `mcs` tem sete saves de blocos posteriores e não contém
+  gameplay ativo de STG1A; `mcs+` não existe.
+- `tools/pack_stg1a_action.py` agora aceita o intervalo de updates e a pasta de
+  quadros. A primeira geração foi bloqueada por uma validação antiga que exigia
+  linha 3 de CRAM idêntica em todas as áreas; a linha 3 da área 2 é usada por
+  eventos. Corrigi a validação para empacotar a paleta da área 4, onde a ação é
+  carregada. O resultado usa 12 padrões de sprite e 92 tiles, IDs 1055–1146,
+  sem aumento de VRAM.
+- `game/src/stage1a_action_assets.h` agora contém 23 composições; o módulo toca
+  os 23 updates completos e mantém `pattern962` visível durante a sequência,
+  como no SAT PCE. A comparação offline PCE↔Mega Drive cobre os 23 quadros
+  (256×224 por quadro): 3.159 pixels divergentes de 1.318.912, ou 99,76% de
+  igualdade exata. Os primeiros sete quadros têm 225 diferenças cada; os
+  quadros 8–23 têm 99 cada, após o remapeamento candidato da paleta 8. Relatório
+  e imagem em `build/stg1a-review-20261203/action-frame-audit/md/`.
+- A primeira imagem comparativa ainda tinha uma grade fixa para 12 quadros.
+  Ampliei o mosaico para seis linhas e confirmei que os 23 quadros visuais
+  correspondem aos 23 contadores do JSON, sem divergência entre a imagem e o
+  relatório numérico.
+- Build EU/PAL concluído:
+  `build/valis3-stage1a-action-cadence-20261203.iso`, 3.235.840 bytes.
+  Compilação concluída; não foi executada porque não há BIOS Mega CD EU
+  configurada. Não alterei `dist/`.
+
+Próximo passo: localizar um inimigo STG1A ativo no runtime ou no estado de
+eventos PCE, colocar a rotina `$2398`/dano ao lado da hitbox identificada e
+comparar o resultado de colisão; depois verificar a saída área 4→STG2A em uma
+execução Mega CD EU/PAL. Só então seguir para STG2A e os blocos seguintes na
+ordem do disco.
+
+## Continuação — sequência RUN+baixo da STG1A — 3 de dezembro de 2026
+
+- Corrigi a leitura anterior de `$2390`: o contador avança em jogo neutro e
+  chega a 43 nos updates 43–44; ele não é iniciado pela ação PCE II. Uma borda
+  RUN com DOWN mantido no update 45 ativa `$2398=32`, acelera a personagem em
+  2 pixels por update até o 76 e volta à movimentação normal no 77. O trace
+  sem PCE II prévio e o trace pareado com PCE II tiveram o mesmo resultado.
+  O port segue a direção atual; traces PCE agora confirmam +2 pixels/update à
+  direita e −2 à esquerda até a parede. A sequência esquerda e o comparativo
+  quadro a quadro estão documentados adiante.
+- O trace de 1.027 updates do script da área 3 mantém `$2390=0` até entrar na
+  área 4. Portanto o cooldown reinicia nessa transição, como implementado.
+  Evidência: `build/stg1a-review-20261203/outer-loop/room2-script-1027-with-frames.json`.
+- O módulo Mega Drive agora mapeia A/C à animação de PCE II (23 updates) e
+  Start+Down ao dash independente (32 updates após o cooldown de 43). Start
+  sozinho continua salvando/saindo. O comparativo quadro a quadro abrange 55
+  quadros: 3.159 divergências em 1.318.912 pixels para PCE II (99,76% exatos)
+  e 3.168 em 1.835.008 para RUN+DOWN (99,83%); total de 99,80% em 3.153.920
+  pixels contra as imagens PCE geradas pelo probe. As paletas de sprite PCE 5
+  e 6 coincidem com o VCE salvo. Para `pattern962`, o port usa a tabela de
+  sprite em CDRAM `$A564` e a linha CRAM MD 0: 34,87% dos pixels opacos têm cor
+  RGB exata com a paleta de sala existente. O VCE PCE 8 ficou zerado nos 30
+  updates do probe, portanto essa origem de cor é candidata e ainda não foi
+  confirmada em gameplay.
+  Imagem e JSON estão em
+  `build/stg1a-review-20261203/action-frame-audit/md-combined/`.
+- O pack combinado tem 16 padrões, 131 entradas de quadro e 140 tiles, IDs
+  1055–1194. A alocação é exclusiva da área 4, usa a CRAM do quarto de jogo e
+  fica abaixo dos 2.048 padrões do VDP.
+- Build EU/PAL compilado: `build/valis3-stage1a-rundown-20261203.iso`,
+  3.237.888 bytes. Não foi executado porque não há BIOS Mega CD EU disponível;
+  `dist/` não foi alterado.
+
+Continuam pendentes um inimigo STG1A ativo com hitbox verificada, confirmar
+overlap/HP/dano e testar a transição área 4→STG2A em runtime PAL. Depois de
+fechar STG1A, seguir a ordem do disco: STG2A, STG2B, STG2C, STG3A, STG3B,
+STG4A, STG4B, STG4C e STG5A.
+
+## Continuação — aproximação do Type 17 na área 2 — 3 de dezembro de 2026
+
+- Sem um save de gameplay ativo de STG1A, rodei o wrapper PCE `$42D8` completo
+  a partir do save estático, segurando direita. No update 63, jogador e objeto
+  Type 17 estavam em `(2168, 208)` no espaço do mundo.
+- Repeti a aproximação com bordas sintéticas de PCE I (`$22=$01`) e PCE II
+  (`$22=$02`) no update 63; também capturei PCE II no update 58. O buffer de
+  entrada registrou as bordas, mas HP `$238D` permaneceu 24 e não houve mudança
+  em `$243C`, estado/animação/quadro do Type 17 (0/44/101) nem SAT em relação
+  ao trace sem ataque.
+- Isso não confirma a identidade, a hitbox ou o comportamento de colisão do
+  objeto; o probe parte de um save estático e usa entradas sintéticas. Os traces
+  estão em `build/stg1a-review-20261203/area2-type17-contact/`. Ainda é preciso
+  obter captura de gameplay ou isolar a rotina de colisão antes de portar dano
+  e resposta de inimigo.
+- Como controle, mantive direita até o update 62, soltei antes do 63 e comparei
+  sem ataque, com PCE I e com PCE II. Os três traces repetem X=2168, 2169 e
+  2170; HP 24; `$243C=153`; e Type 17 em estado/animação/quadro 0/44/101 nos
+  updates 62–64. Arquivos `right-release-baseline.json`,
+  `right-release-i-at-63.json` e `right-release-ii-at-63.json` no mesmo
+  diretório. Isso continua sem validar a hitbox.
+- Ajustei o sinal da velocidade horizontal retida do dash pela direção atual;
+  a fricção após o dash acompanha esse sentido. Build EU/PAL concluído:
+  `build/valis3-stage1a-contact-audit-pal.iso` (3.237.888 bytes). A execução em
+  BIOS EU continua pendente.
+
+## Inventário entre fases — 3 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. O núcleo IPX mantém o
+  inventário em RAM entre carregamentos. HP, MP, potência, recarga, magia,
+  vidas e itens já coletados acompanham a sessão. O checkpoint em BRAM continua
+  registrando a posição.
+- A cidade compartilha as regras de coleta com os 11 outros módulos jogáveis.
+  No fluxo da cidade para STG2A, chegaram 8 HP, 20 MP, potência 2, trovão e
+  cinco vidas. Na volta de STG3A para STG2A após seis trocas, chegaram 24 HP,
+  8 MP, potência 3, recarga rápida, trovão e cinco vidas.
+- O teste com controles normais chegou ao chefe, completou as seis trocas e
+  manteve válido o CRC do checkpoint. O ensaio de morte por contato confirmou
+  o renascimento com 24 HP. Disco NTSC em
+  `build/campaign-pickups-20261203/campaign-verified.cue`.
+- STG3B, STG4B, STG4C e STG5A ainda aguardam módulos jogáveis. A validação de
+  colisão do inimigo de STG1A e o teste em BIOS PAL seguem pendentes.
+  [Detalhes do inventário e dos testes](item-power-up-comparison.md#itens-nas-demais-fases-do-sega-cd)
+
+## Continuação — paleta do `pattern962` — 3 de dezembro de 2026
+
+- Capturei VCE e VRAM nos updates 1, 7, 23, 24 e 30 do wrapper completo `$42D8`
+  da área 4 com uma borda PCE II no update 1. A paleta VCE 8 continuou zerada;
+  as paletas 5 e 6 permaneceram estáveis e coincidem palavra por palavra com a
+  tabela de sprites PCE.
+- O bloco de sprites PCE em CDRAM contém a paleta 8 não zerada em `$A564`. O
+  packer agora a usa como candidata de cor para `pattern962`, que passa à linha
+  CRAM 0 do Mega Drive. Essa linha mantém os 16 valores já usados pela sala;
+  não foi preciso exceder as 64 cores nem alterar cores do mapa.
+- O comparativo offline passou de 8.142 para 6.327 pixels divergentes em
+  3.153.920 (99,80% exatos). O retângulo de `pattern962` cai de 132 para 99
+  divergências por quadro; 34,87% de seus pixels opacos têm RGB exato contra a
+  paleta MD atual. Imagem, JSON, traces e snapshots estão em
+  `build/stg1a-review-20261203/action-frame-audit/`; a cor em gameplay PCE
+  continua pendente porque a paleta VCE 8 não carregou durante esse probe.
+- Build EU/PAL com os assets atualizados concluído:
+  [valis3-stage1a-palette8-pal.iso](../build/valis3-stage1a-palette8-pal.iso)
+  (3.272.704 bytes). Execução em BIOS EU continua pendente.
+
+## Continuação — dash para a esquerda da STG1A — 3 de dezembro de 2026
+
+- O trace PCE virou o jogador para a esquerda antes de RUN+DOWN no update 45.
+  `$2398` durou 32 updates; X passou de 53 para 51 e recuou 2 pixels por
+  update até a parede em X=16. A rotina retomou movimento normal no 77. Trace:
+  `build/stg1a-review-20261203/action-frame-audit/left-run-down/left-facing-run-down.json`.
+- O SAT PCE usa os mesmos padrões de ação do dash à direita (688, 664, 840 e
+  836), com H-flip ativo. O comparativo por software cobre os 32 quadros: 99
+  diferenças por quadro, todas restantes no `pattern962` provisório. Imagens e
+  JSON em `build/stg1a-review-20261203/action-frame-audit/left-run-down/`.
+
+## Continuação — filtros de colisão e varredura da sala 0 — 3 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, HEAD `a2b4dd8`. Preserve o working tree:
+antes destes probes havia 817 entradas modificadas ou não rastreadas, incluindo
+assets e artefatos de builds anteriores. Esta continuação acrescenta os probes
+`tools/probe_stg1a_event_collision.py` e `tools/probe_stg1a_actor_pool.py`, o
+trace `build/stg1a-review-20261203/collision/event-actor-contact.json`, a
+captura `build/stg1a-review-20261203/actor-pool/room0-right-to-exit.json` e as
+notas em `docs/stage-status.md`.
+
+- A rotina original `$C23C` foi chamada contra Types 16, 17, 19, 20 e 22, com
+  10 sobreposições sintéticas alinhadas aos centros PCE, entre contato parado e
+  dash. Foi removido somente o gate global `$21 & $0C`; os flags dos atores
+  foram preservados. `$23F2` vale `$D0`, `$D0`, `$50`, `$50`, `$54`; em todos,
+  `$C2A7` filtra o bit `$40`, e `$C795` filtra a máscara `$41` antes do dano de
+  dash. Nenhum dos 10 casos alterou HP do jogador/ator, timers ou flags ativos.
+- O probe retorna 10 casos e zero alterações. O contato da área 2 testado antes
+  não chegava à varredura porque `$21=$08` retorna logo no início de `$C23C`.
+  O novo probe limpa esse gate para analisar os atores em isolamento; não
+  identifica o inimigo real da fase.
+- A varredura com RIGHT executou o `$42D8` completo por 483 updates na sala 0,
+  até o índice avançar para 1 em `(752,208)`. Nenhum dos 24 slots de ator ficou
+  ativo, HP permaneceu 24 e não houve leitura de CD. Trace por update em
+  `build/stg1a-review-20261203/actor-pool/room0-right-to-exit.json`.
+
+Próximo trabalho: rastrear de onde vêm os inimigos interativos de STG1A (seu
+slot, tipo, classe e parâmetros de `$C23C/$C795`), aproveitando o inventário
+posterior de saves e a comparação PCE↔MD por quadro. Em seguida confirmar a
+transição da área 4 para STG2A em runtime Mega CD PAL. STG1A segue incompleta;
+depois dela a ordem do disco é STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+STG4C e STG5A. Não foi feito build nesta continuação; nenhuma alteração foi
+feita em `dist/`.
+
+## Inventário na BRAM — 3 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. O save v3 inclui a
+  fase, posição e os 48 bytes de inventário no bloco de 64 bytes. O Sub CPU
+  alterna os slots existentes e valida o CRC e a leitura depois da escrita.
+  O título carrega o inventário ao selecionar CONTINUE. A migração de v1/v2
+  usa os valores iniciais para os campos que esses formatos não gravavam.
+- O primeiro ensaio emulado gravou o bloco mas travou na leitura de volta.
+  A verificação passou após mover os registros temporários para a RAM do
+  Sub CPU, fora da pilha do BIOS.
+- O Genesis Plus GX iniciou em processo novo com BIOS US e a BRAM produzida
+  pela rota de seis transições. CONTINUE recuperou STG2A em `(76,160)`, com
+  potência 3, recarga rápida, trovão, 8 MP, 24 HP, cinco vidas e 13 itens já
+  coletados. Alterar um byte no slot mais recente fez o jogo recuperar o
+  checkpoint automático anterior em `(32,160)` com o inventário intacto.
+- Menu, migração do disco v2 anterior, progressão, posição e testes do
+  formato passaram. O disco de diagnóstico é
+  `build/campaign-save-20261203/campaign-reboot.cue`. A BRAM e os resultados
+  estão em `build/campaign-save-20261203/verified-reboot/`.
+- Continua pendente o próximo trabalho de STG1A do checkpoint anterior,
+  começando pelo rastreio de um inimigo interativo e pela validação de sua
+  colisão. O save v3 foi validado em emulação NTSC.
+
+## Validação do save em Mega CD europeu — 3 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. A árvore local tem
+  alterações anteriores de fases, recursos e save. Nesta rodada foram
+  ajustados o verificador de reinício e o harness de emulação para exigir
+  PAL e ler a BRAM europeia.
+- Build nativa com `REGION=EU VIDEO=PAL` em
+  `build/campaign-save-pal-20261203/campaign-save-eu-pal.cue`. O Genesis Plus
+  GX usou a BIOS Model 1 europeia local e reportou 49,701 fps nos três boots.
+- Após a rota de seis transições, um novo processo começou com o inventário
+  inicial e, ao selecionar CONTINUE, leu `scd_E.brm` e recuperou STG2A em
+  `(76,160)`, potência 3, recarga rápida, trovão, cinco vidas, 24 HP, 8 MP e
+  13 itens coletados. Corromper um byte fez o jogo recuperar o checkpoint
+  automático anterior em `(32,160)` com o inventário completo. Evidência em
+  `build/campaign-save-pal-20261203/verified-reboot/reboot.json`.
+- A transição STG1A área 4 → STG2A ficou fora deste ensaio. O próximo passo
+  de STG1A continua sendo rastrear um inimigo interativo e validar a colisão.
+
+## Saída da área 4 de STG1A e Continue em PAL — 3 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. O ensaio reutilizou
+  o disco `build/campaign-save-pal-20261203/campaign-save-eu-pal.cue` e a
+  BIOS europeia Model 1. Os seis boots reportaram 49,701 fps no Genesis
+  Plus GX. O código do jogo corresponde ao disco testado.
+- Pela rota inteira com controle, a caixa de potência e o cristal grande
+  foram coletados na primeira área, e o fogo foi coletado na quarta. A
+  saída carregou STG2A em `(32,160)` e gravou o checkpoint v3 na BRAM EU.
+  Um processo novo restaurou os mesmos 24 HP, 8 MP, potência 2, fogo,
+  três vidas e três itens de STG1A.
+- Um segundo ensaio usou uma cópia do save PAL com cinco vidas e recarga
+  rápida, ajustando apenas a posição inicial para a área 4. O fogo foi
+  recolhido pelo jogo. A chegada, o registro na BRAM e CONTINUE após um boot
+  novo coincidiram em `(32,160)`, potência 3, recarga rápida, fogo, cinco
+  vidas, 24 HP, 8 MP e 14 itens registrados. Em STG2A, caminhar até `(76,160)`
+  e salvar com START permitiu restaurar também essa posição após outro boot.
+- Evidência em `build/stage1a-pal-handoff-20261203/verified-handoff/handoff.json`
+  e roteiro em `tools/test_stage1a_pal_handoff.py`. A saída em PAL está
+  validada sob emulação. O próximo trabalho de STG1A é identificar o inimigo
+  interativo e validar sua colisão.
+
+## Combate do Type 2 em STG1A PAL — 4 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. A área 4 do PCE
+  cria o Type 2 no slot 9 em X=239. Os traces confirmam 2 HP no inimigo,
+  contato de 2 HP com 90 updates de invulnerabilidade e dash de 3 pontos.
+  O quadro de ativação com DOWN usa a hitbox agachada. Afastar-se da saída
+  antes da transição mantém a área disponível para o encontro.
+- `stage1a_combat.h` integra a colisão medida e aproxima o deslocamento do
+  ator. O port usa um marcador visual original para o encontro. O teste PAL
+  confirmou 24→22 HP por contato, 2→0 HP no Type 2 natural via START+DOWN e
+  20→17 em um ensaio isolado para medir o dano sem saturar em zero. A rota e
+  o reinício da área 4 para STG2A continuam passando.
+- Disco `build/stg1a-pal-combat-20261203/stg1a-combat-verified-eu-pal.cue`.
+  Evidência em `build/stg1a-pal-combat-20261203/final-damage/combat.json` e
+  ensaio em `tools/test_stage1a_pal_combat.py`. O próximo ponto de combate
+  em STG1A é verificar o efeito da ação PCE II e o restante da IA dos eventos.
+
+## Continuação — arte e voo do Type 2 — 4 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`; as alterações
+  preexistentes e arquivos sujos foram preservados. Para cobrir a falta de um
+  filme ativo de STG1A, executei 1.300 updates completos de `$42D8` sobre o
+  save estático, com RIGHT até 141, LEFT até 180 e neutro depois. O trace é
+  determinístico, mas não é um filme de Mednafen.
+- O Type 2 aparece no update 141, slot 9. Extraí os frames PCE 75–79:
+  quatro de 32×24 e um de 32×32. O empacotador converteu os quadros em 164
+  tiles para IDs 1280–1443, com dois ou três sprites transparentes sobrepostos
+  por quadro. O sprite usa as linhas CRAM existentes 0–2; nenhum slot de cor
+  da área 4 foi substituído. A comparação do software dá 25,32% de pixels RGB
+  exatos, mas a paleta VCE 0 ao vivo no save fornecido é toda zero. As cores
+  reconstruídas da tabela CDRAM seguem candidatas.
+- O voo entre updates 717–927 se repetiu exatamente em 928–1138 por 211
+  updates. O jogo armazena o primeiro caminho e repete esse segmento, incluindo
+  o frame vazio do slot. As coordenadas X/Y Q4 são locais à câmera PCE de 512px;
+  o port também reproduz os frames e a flag de contato ativo. Como a rota é
+  sintética, esse playback ainda não reage dinamicamente às mudanças arbitrárias
+  de posição do jogador.
+- `stage1a_state.c` agora carrega e desenha as camadas dos sprites, executa o
+  caminho de voo e sincroniza o HP do combate com os itens de recuperação.
+  `stage1a_state_res.s` inclui o binário de tiles e a paleta da área. A versão
+  EU/PAL compilou como disco completo em
+  `build/valis3-stg1a-type2-20261204b.iso` (3.287.040 bytes). Essa build ainda
+  não foi executada em emulador para conferir o novo visual e playback.
+- Artefatos: atlas `build/stg1a-review-20261203/type2-assets/atlas.png`,
+  relatório `build/stg1a-review-20261203/type2-assets/report.json` e trace
+  `build/stg1a-review-20261203/actor-pool/type2-natural-encounter-1300.json`.
+  Próximo passo: comparar em runtime PAL o sprite, a posição de câmera, os
+  mergulhos repetidos, contato e dash. Depois verificar os efeitos PCE II, a
+  IA dos demais eventos e se é possível tornar a área 3 interativa; fechar
+  STG1A antes de avançar para STG2A e seguir a ordem do disco.
+
+## Ação PCE II contra Type 2 — 4 de dezembro de 2026
+
+- Continuei o caminho natural do PCE até o update 316, com Valis em
+  `(173,720)` e o Type 2 em `(189,687.5)`. Comparei o edge PCE II (`$22=$02`)
+  no update 317 com um controle neutro, por 25 updates, mantendo a mesma posição
+  inicial de jogador e inimigo.
+- Em ambos os casos, o inimigo ficou com 2 HP e timer de hit 0. Valis perdeu
+  2 HP por contato do Type 2 (24→22) com e sem PCE II. Portanto, nesse encontro
+  natural de curta distância não houve dano ou reação adicional do inimigo; isso
+  não caracteriza a resposta de outros inimigos a PCE II. A flag de contato do
+  Type 2 desliga no update 339 em ambas as rotas.
+- Evidência em
+  `build/stg1a-review-20261203/collision/type2-pce-ii-action.json` e sonda em
+  `tools/probe_stg1a_type2_action.py`. Próximo passo: conferir em runtime PAL
+  os tiles/camadas, posição pela câmera e ciclo do Type 2 na nova ISO. Depois,
+  avaliar PCE II contra outros atores, terminar os eventos e avaliar se a área
+  3 pode ter controle antes de seguir para STG2A.
+
+## Onda do botão II contra Type 2 no PCE e em PAL — 4 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. O ensaio anterior
+  mantinha Valis voltada à esquerda com Type 2 à direita. Virar antes de
+  apertar II revelou o acerto no mesmo ponto da rota. `$C41C/$C446` verificam
+  a onda e `$C4F3` chama `$C795`. O timer do dash ficou em zero. O Type 2 com
+  HP ajustado para 20 caiu para 17 carregado e para 18 sem carga.
+- O port usa a posição da onda para desenhar e colidir, com movimento de 2 px
+  por update, 7 updates no disparo rápido e 23 no carregado. O golpe usa o
+  limiar de 43 updates medido no PCE. A/C preservam o papel do botão II.
+- Em Genesis Plus GX com BIOS EU a 49,701 fps, passaram o disparo rápido e o
+  carregado contra o inimigo normal e com HP ajustado, o disparo para o lado
+  oposto, contato, dash e magia de fogo com cima+C. A passagem para STG2A e
+  o Continue após reiniciar também passaram no disco da rodada.
+- Disco `build/stg1a-pce-ii-pal-20261204/stg1a-pce-ii-eu-pal.cue`. Dados de
+  origem em `build/stg1a-pce-ii-pal-20261204/pce-shot-geometry.json` e do
+  PAL em `charged-measure/action.json` e `quick-measure/action.json` sob a
+  mesma pasta. Roteiro `tools/test_stage1a_pal_pce_ii.py`. A próxima frente
+  em STG1A é verificar a resposta dos demais atores e a IA de eventos.
+
+## Captura do build atual e handoff — 4 de dezembro de 2026
+
+- Branch `checkpoint/2026-12-01-frames`, base `a2b4dd8`. A árvore já estava
+  modificada em muitas fases e havia diretórios de captura em `build/`; não
+  limpar nem resetar. Os dados temporários de BIOS, core, CUE e emulação ficam
+  em `build/stg1a-pal-runtime-20261204/`, fora do commit do jogo.
+- O save indicado pelo usuário, em `H:\mednafen-1.32.1-win64\mcs`, contém
+  STG2A (`.mc0/.mc1`), STG2C (`.mc2`), STG4A (`.mc3/.mc9`) e STG3A
+  (`.mc4/.mc5`), sem STG1A. A pasta `mcs+` não existe. O save estático de
+  STG1A segue como fonte dos traces; ele não é uma gravação de gameplay.
+- O Mednafen local fornece os saves PCE, mas sua documentação da emulação MD
+  declara Sega CD não funcional. Para o teste PAL usei o Genesis Plus GX
+  nightly oficial e a BIOS europeia já disponível em
+  `build/campaign-save-pal-20261203/system/bios_CD_E.bin`, MD5
+  `E66FA1DC5820D254611FDCDBA0662372`.
+- Copiei o `game/` atual para `build/stg1a-pal-runtime-20261204/game-current`
+  e compilei com `make all REGION=EU VIDEO=PAL` na imagem Docker `megacd-build`.
+  A ISO resultante tem 3.287.040 bytes e SHA-256
+  `F94FA44EC300B24FDBD8AD6DE03C32E8A9CE10EE1A2D088D907C7F62C6C10413`,
+  diferente da ISO `valis3-stg1a-type2-20261204b.iso` anterior. A build atual
+  é a referência para o próximo teste.
+- O core reportou 49,701 fps e capturou 320×240. O frame 2748 tem as linhas
+  224–239 pretas. O ensaio `tools/test_stage1a_pal_combat.py` falhou na asserção
+  do frame 2596: a estrutura Type 2, símbolo `$FFC000` / offset RAM `$C000`,
+  permaneceu zero até o frame 2748. Repetir o teste na ISO PAL anterior com o
+  mesmo core também falhou. O `verified-combat/combat.json` antigo registra o
+  resultado aprovado anterior; a diferença entre core/configuração, BRAM e
+  execução atual ainda não está isolada. Não declarar a nova arte ou o modo de
+  240 linhas validados.
+- Imagens e RAM estão em
+  `build/stg1a-pal-runtime-20261204/combat-current-2/`; a ISO, os símbolos e o
+  código-fonte copiado estão em `build/stg1a-pal-runtime-20261204/game-current/`.
+
+Próxima ação: comparar os RAMs `verified-combat` e `combat-current-2` com o
+mesmo BRAM original; verificar a região/room realmente restaurada, o ciclo de
+input no novo core e o mapeamento de `$FFC000`; então identificar se a faixa
+preta corresponde a mapa vazio ou a 224 linhas ativas. Só depois comparar o
+Type 2 e a câmera quadro a quadro contra o trace PCE. Em seguida concluir
+respostas dos outros atores, IA de eventos e o status de controle da área 3.
+STG1A continua incompleta; preservar a ordem de campanha PCE antes de avançar.
+
+## Publicação do progresso — 4 de dezembro de 2026
+
+- O commit `82314348168566e080c0555a846a98dc1b09428a` reúne o código, os
+  recursos de fases e os documentos de continuidade. Foi enviado com sucesso
+  para `origin/checkpoint/2026-12-01-frames`; a branch local acompanha esse
+  remoto.
+- Esse commit é o snapshot atual do código-fonte e dos dados de port. O
+  workspace ainda contém `dist/valis3_mcd.json` modificado e capturas/arquivos
+  temporários não rastreados; esses arquivos foram preservados no diretório de
+  trabalho e ficaram fora da publicação.
+- Retomar na branch e commit acima pelo diagnóstico da captura PAL atual:
+  `build/stg1a-pal-runtime-20261204/combat-current-2/`. A comparação de
+  Type 2 ainda não passou; seguir o roteiro na seção “Captura do build atual e
+  handoff”.
+
+## Diagnóstico PAL após a retomada — 4 de dezembro de 2026
+
+- O Genesis Plus GX atual e a BIOS EU reproduziram a aprovação do teste de
+  combate na ISO anterior usando a BRAM de `verified-combat/standing-save/`.
+  A leitura de `$FFC000` com essa mesma BRAM confirmou o ator da ISO atual
+  ativo no quadro 2598, com X392 e 2 HP. O contato baixou o HP do jogador de
+  24 para 22 no quadro 2748. Na ISO anterior esses eventos ocorreram nos
+  quadros 2596 e 2744. O ensaio antigo espera o quadro 2596 e interpreta a
+  estrutura anterior. A estrutura atual armazena X em Q4 e HP no offset `+9`.
+- Os ensaios que mantiveram `$FFC000` zerado usaram outro histórico de BRAM,
+  com inventário melhorado. O roteiro troca para esquerda no quadro 2597.
+  Ao manter direita por 149 quadros, em vez de 117, o mesmo save ativou o
+  ator no quadro 2599 da ISO atual.
+- O VDP registrou `R1=$7C` e `R12=$81` nas duas ISOs, a 49,701 Hz, com
+  overscan desabilitado. As linhas 224–239 pretas do quadro 2748 estão dentro
+  das 240 linhas ativas. A captura aprovada anterior também tem essa faixa.
+- Relatórios locais em `build/stg1a-pal-runtime-20261204/pal-probe-*/probe.json`
+  e `scroll-probe-*/scroll.json`. O replay completo da ISO anterior está em
+  `same-fixture-verified-iso/combat.json` na mesma pasta. SHA-256 do core:
+  `3A4E4D1E342015911BDF4B3B6F724F45C687C004047320BAA6DBCD0CA01A1724`.
+- A ISO atual ficou validada para o modo de vídeo e o contato do Type 2 no
+  caso medido. O dash nessa ISO e a comparação visual do ator e da câmera
+  quadro a quadro seguem em aberto.
+
+## Validação PAL da fonte atual — 4 de dezembro de 2026
+
+Esta seção substitui as pendências do diagnóstico preliminar acima. A ISO
+oficial `build/valis3-stg1a-checkpoint-20261204.iso` tem 3.287.040 bytes e
+SHA-256 `383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`.
+O Genesis Plus GX com BIOS EU executou a 49,701 fps e capturou 320×240. Nos
+registradores do VDP, `R1=$7C` confirma PAL/240 linhas e `R12=$81` confirma
+H40/320 pixels. As linhas pretas 224–239 são conteúdo renderizado da área 4,
+não corte do emulador.
+
+- `tools/test_stage1a_pal_combat.py` foi corrigido para a estrutura Q4 atual e
+  usa a rota que ativa Type 2 também com a BRAM aprimorada. O teste passou com
+  BRAM normal e aprimorada: contato 24→22 HP, dash mata o inimigo de 2 HP, e
+  o dash mede 3 pontos de dano ao elevar HP do alvo para 20. As saídas estão
+  em `build/stg1a-checkout-pal-20261204/combat-current-root-{normal,upgraded}/`.
+- Os seis casos `tools/test_stage1a_pal_pce_ii.py` passaram na mesma ISO:
+  onda rápida/carregada (2/3 dano), ataque de costas, controle sem ataque,
+  dash sem disparo e magia UP+C com custo de 4 MP. Evidências em
+  `build/stg1a-checkout-pal-20261204/pceii-current-*/`.
+- `tools/test_stage1a_pal_handoff.py` passou na rota nova e na campanha
+  aprimorada. Ambas chegam a STG2A; Continue a frio recupera inventário e uma
+  posição salva fora do spawn. Relatório em
+  `build/stg1a-checkout-pal-20261204/handoff-current-20261204/handoff.json`.
+- O teste visual mostra Type 2 no frame PCE 79 no runtime PAL. A imagem de
+  recortes e ativos PCE/MD está em
+  `build/stg1a-checkout-pal-20261204/type2-visual/type2-runtime-crops.png`.
+  O bloco de paleta retail confirma todas as cores não transparentes de
+  Type 2 palette 0 e toda a palette 8 usada por `pattern962`; o VCE salvo no
+  estado estático permanece zero, então a transferência ao vivo ainda não foi
+  capturada. A comparação entre o bloco retail e o CDRAM está em
+  `build/stg1a-checkout-pal-20261204/type2-visual/palette-source-verification.json`.
+  A adaptação do inimigo mantém o limite de 64 cores CRAM e compara
+  25,32% dos pixels opacos exatamente à tabela de origem.
+- O mapa/HUD dos quatro cômodos tem zero diferenças no comparador de tiles.
+  Fundo/jogador/espaço usam 837 de 2.048 padrões do VDP. A captura final e
+  relatório de combate ficam em `build/stg1a-checkout-pal-20261204/`; não
+  publicar seus binários de build no lugar de `dist/`.
+
+STG1A continua aberta. A pasta Mednafen indicada não contém save de gameplay
+STG1A; os traces PCE usam a save estática com entradas sintéticas. O roster
+observado contém zero atores ativos na área 1, Types 16/17 na área 2,
+Types 19/20/22 no script da área 3 e o inimigo Type 2 na área 4. Só Type 2
+participa do combate genérico observado. A transferência VCE ao vivo ainda
+precisa de captura. O caminho observado da área 3 mantém o gate de física
+ativo por 1.027 updates; preservar o auto-script até aparecer evidência PCE
+de controle. Também não é possível excluir spawns alternativos sem uma save
+de gameplay. Depois dessas verificações, seguir para STG2A e os demais blocos
+na ordem dos setores PCE.
+
+## HUD de STG1A: quadros PCE e estado atual — 4 de dezembro de 2026
+
+- A pasta `H:\mednafen-1.32.1-win64\mcs` continua contendo saves de STG2A,
+  STG2C, STG3A e STG4A, sem estado de gameplay STG1A. `mcs+` não existe.
+- Reexecutei o inicializador PCE `$42A3` e o loop `$42D8` para os rooms 0, 1
+  e 3 a partir do save estático, com entrada neutra por 30 updates e zero
+  leituras de CD. Os quadros 1, 2, 10 e 30 não mostram a faixa da HUD. A
+  folha de comparação está em
+  `build/stg1a-checkout-pal-20261204/pce-hud-frames-contact.png`; os traces e
+  imagens individuais estão em `pce-room0-hud-neutral/`,
+  `pce-room1-hud-neutral/` e `pce-room4-hud-neutral/` dentro da mesma pasta.
+- No room 2 (área 3), os quadros PCE 384 e 512 mostram HP/MP e relógio; o
+  quadro 1027 volta sem essa faixa. O comparador reproduz todos os 1.027
+  quadros contra os mapas e sprites convertidos, com zero diferenças nos
+  58.892.288 pixels sobrepostos. É uma comparação de renderizadores em
+  software; o relatório está em
+  `build/stg1a-review-20261203/full-frames/room2/script-comparison/report.json`.
+- A captura PAL da rota completa no frame 3930 termina o script e entra no
+  room 3 sem HUD, de acordo com os quadros PCE amostrados para a entrada da
+  área 4. A captura PAL do frame 3333 agora confirma a HUD no update 384.
+  Portanto, a região BAT
+  50–53 está extraída exatamente, mas a comparação estática desse recorte não
+  deve ser tratada como prova de HUD permanente.
+
+## STG1A room-2 actor replay — 4 Dec 2026
+
+The Stage 1A area-3 script draws Types 19, 20 and 22 from the PCE SAT trace's
+1,028 rows (initial row plus source updates 1–1027). Rows are packed into six
+bytes and decoded on the 68000, saving 3,084 ROM bytes versus the original
+uncompressed table. The trace preserves observed positions, frame IDs, frame
+origins and visibility intervals. The PCE save folder supplied by the user
+still has no STG1A gameplay state; the trace starts from the static state and
+uses synthetic input through the original `$42D8` loop.
+
+The late event pack contains 1,548 ROM tiles and fits the four 16-color CRAM
+lines. Its weighted exact-RGB match is 74.48% over the late actor pixels. Type
+22 uses VDP tiles 1109–1360, Type 19 uses 1361–1488 and Type 20 uses 1489–1520.
+The frequently alternating Type 19 frames 50/51 and Type 20 frame 52 are
+preloaded into map-free pattern intervals at 226–353, 630–757 and 490–521;
+the generator verifies those ranges against all room-2 maps and its HUD. The
+rest of the late frames stream through their active banks. Before the palette
+switch, the current Type 20 frame is copied from the base event atlas into the
+map-free bank 437–444, avoiding its original atlas offsets above Plane A's
+tile-1536 boundary.
+
+The current EU/PAL ISO is `build/stg1a-room2-early-type20-final-pal.iso`
+(3,364,864 bytes; SHA-256
+`8559DE6DFEADE6261DFEE99CC4AA84CF82E994A0340A8A6335EA1426D5470F0C`). Genesis
+Plus GX ran at 49.701 fps and captured 320×240. PCE and Mega CD frames were
+compared at updates 384, 512, 608–611, 696, 796 and 1020. The new bank makes
+early Type 20 visible at 384/512 without corrupting Plane A; its colors still
+differ from the PCE palette. Update 384 includes the HUD and update 1027 does
+not. Captures after the switch are stable from update 609; update 608 still
+shows one mixed-color frame. The synthetic route reaches area 4 and then STG2A
+at frame 4150. Current captures are in
+`build/stg1a-room2-replay-20261204/pal-early-type20-full-route-capture/`; PCE
+source frames are in `pce-edge-updates/` and `pce-late-updates/`.
+
+STG1A remains open for the transition frame, actor-aware pixel comparison, a
+live PCE VCE capture, alternate spawns and evidence that area 3 ever accepts
+player control. Keep the auto-script source-faithful until a PCE gameplay
+capture shows a control interval; then continue through the remaining stages
+in PCE disc order.
+
+## Retomada — dash e câmera do Type 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `50c7556 Document STG1A H40 source bounds`.
+O ISO EU/PAL oficial atual é `build/valis3-stg1a-checkpoint-20261204.iso`,
+SHA-256 `383DFDFB95F66312177BADE0145BADB222786EA49C0D03CCC9503F9B6BF7710E`.
+Reexecutei o teste de combate nessa ISO com BRAM normal e aprimorada: contato
+reduz HP 24→22, o dash derrota o Type 2 natural de 2 HP e causa 3 de dano no
+alvo diagnóstico de 20 HP. Relatórios em
+`build/stg1a-checkout-pal-20261204/combat-exact-iso-rerun-normal/` e
+`combat-exact-iso-rerun-upgraded/`.
+
+Criei `tools/compare_stage1a_type2_pal.py` para amostrar a cada quadro PAL a
+rota equivalente ao trace PCE. Foram comparados 482 quadros PAL (frames
+2597–3078; updates PCE 141–716). X/Y mundial e pose do Type 2 coincidem em
+482/482; o sprite fica visível em 481. A posição SAT do Type 2 permite inferir
+a câmera efetivamente aplicada aos sprites: PCE 61–105 px, Mega Drive 38–97 px;
+0/481 quadros têm câmera igual, com divergência máxima de 62 px. Exemplos:
+frame PAL 2598/update PCE 142, 95 contra 96 px; frame 2629/update 180, 52
+contra 68 px; frame 3007/update 631, 43 contra 105 px. A Valis fica em X=143
+no alvo, enquanto o PCE percorre X=112–143; diferença máxima de tela 31 px.
+
+O VDP mantém R1=$7C, R12=$81 e base HScroll `$BC00` em R13=$2F, mas a palavra
+HScroll serializada permanece `0000` em todos os quadros. O fundo também fica
+idêntico entre os frames PAL 2597 e 3007 embora a câmera PCE mude. Investigar
+e corrigir a zona morta/reversão da câmera e a atualização da tabela de scroll
+do VDP é a próxima ação; depois repetir a comparação na ISO candidata. Os
+artefatos estão em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-iso383df-final-20261204/`
+(relatório JSON, CSV quadro a quadro e PNGs). STG1A não está fechada; manter
+esta pendência antes de avançar para STG2A. O checkout ainda tem a edição
+local do usuário em `dist/valis3_mcd.json`; mantê-la fora dos próximos commits.
+
+## STG1A room-2 palette and VDP transition audit — 4 Dec 2026
+
+The experiment that wrote PCE palette 3 into
+`stage1a_room2_script_intro_pal.bin` was reverted. That resource is generated
+from 13 captured colors for the ten intro sprite patches, active only at
+updates 1–8. Type 19 and Type 20 use PCE source palette 5. Room-2 base palette
+line 3 matches converted palette 5; the event-object report records 100% exact
+source-color mapping for both actors (6,535 Type 19 pixels and 490 Type 20
+pixels). The intro palette does not control the actors at updates 384/512.
+
+The 1,027-frame, zero-mismatch software report checks maps, HUD and intro
+patches; it excludes the later Type 19/20/22 replay. Its PCE image at update 384
+omits the event actors, while the separate
+`pce-room3-vce/frame_0384.png` includes them. That trace contains no per-frame
+VCE words, and raw PCE/Genesis Plus GX RGB captures use different output
+curves. Compare actor colors through their indexed palette values or normalize
+the output curves before interpreting raw screenshot differences.
+
+Before the page-flip follow-up below, the update-608 transition replaced all
+1,280 Plane A cells and changed the palette in place. The PAL route showed one
+mixed frame at host frame 3519 and a stable map/palette at frame 3520. Removing
+display toggles and IRQ-locked BIOS map loading did not remove it. Row-DMA and
+padded-map DMA experiments also failed; padding exceeded `MODULE_ROM`, while
+the buffer-DMA capture had wrong map colors. Those experiments were discarded
+at that point; the next section records the subsequent implementation. The
+local `dist/valis3_mcd.json` edit is user-owned and stays outside checkpoint
+commits.
+
+At that checkpoint, the next task was to inspect the BIOS map/DMA path and VDP
+destination changes. That investigation and the page-flip implementation are
+recorded below.
+
+## Checkpoint de retomada — STG1A VDP — 4 de dezembro de 2026
+
+Branch atual: `checkpoint/2026-12-01-frames`. O checkpoint de código inclui
+agora a troca de BAT do room 2 em buffer: o 68000 transfere o próximo mapa para
+a tabela VRAM inativa, deixa Plane A/Plane B apontarem para a mesma tabela no
+VBlank e combina essa troca com a paleta atrasada em um update. A build
+EU/PAL está em `build/stg1a-room2-doublebuffer-pal.iso`; SHA-256
+`678A1ECE35E9445ED282234158544F6ACF924BD01A32232837AE48D014140D3F`.
+
+A rota completa de 4.200 quadros foi capturada a 49,701 fps; o frame 4150 já
+mostra a STG2A após o encerramento da área 4. Para a transição do script, o
+quadro PAL 3518 está no update PCE 607/mapa 5 e o quadro 3519 no update 608/
+mapa 6. A comparação PCE→Genesis Plus GX foi normalizada por cor para lidar
+com as curvas de saída e mascarou HUD/SAT: 39.298 de 39.936 pixels de fundo
+coincidem (98,402%). A ferramenta reproduzível é
+`tools/compare_stg1a_runtime_capture.py`; ela usa o RGB Mega Drive mais comum
+na mesma coordenada para cada cor RGB PCE, mascara as 45 linhas superiores e
+os retângulos SAT da origem, e não lê CRAM/VRAM indexados do core.
+
+O mapa 6, os tiles e a paleta empacotados foram renderizados separadamente e
+coincidem pixel a pixel com o fundo PCE nos updates 608–611: 39.936/39.936
+pixels elegíveis após a mesma máscara HUD/SAT. Isso valida a conversão dos
+assets do mapa. Na captura real, PCE 610 contra o frame PAL 3520 (tick 610/mapa
+6) dá 38.848/39.936 (97,276%); PCE 611 contra o frame 3521 (tick 611/mapa 6)
+dá 39.315/39.936 (98,445%). Os 638 pixels da troca no frame 3519 e a variação
+entre capturas ainda precisam ser atribuídos a sprites, estado da paleta ou
+timing antes de classificar como erro da arte de fundo. Relatórios e imagens
+estão em `build/stg1a-room2-replay-20261204/comparisons/`.
+
+Para a extensão H40, snapshots da VRAM PCE nos 23 updates de mapa mostram que
+as colunas 32–39 usam somente o tile `$720`, sem pixels acesos. A faixa
+adicional de 64 pixels é preta na origem e no port, então não deve receber
+arte inventada. Os snapshots estão em
+`build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/`.
+
+O estado Mednafen passado pelo usuário está em
+`H:\mednafen-1.32.1-win64\mcs`. Ele contém outros setores, sem um save de
+gameplay STG1A. O save estático de STG1A oferece mapa/HUD com paleta extraída
+do CDRAM, mas sem sprites ativos. `tools/render_pce_state.py` aceita
+`--palette-source valis-cdram` e overrides de scroll para esse diagnóstico.
+
+Próximo trabalho: identificar as diferenças apenas da captura emulada usando
+estado dos atores e da paleta; depois fechar controle, spawns alternativos e
+paleta PCE ao vivo do STG1A. Só então avançar pelas fases restantes na ordem
+do disco PCE. Preserve
+`dist/valis3_mcd.json`, que tem uma edição local do usuário, e não inclua
+artefatos não rastreados de `build/` no próximo commit.
+
+## Retomada — câmera depois do hit Type 2 — 4 de dezembro de 2026
+
+O ISO oficial `valis3-stg1a-checkpoint-20261204.iso` permanece intacto e já
+passou no dash com BRAM normal/aprimorada. Em `game/src/stage1a_state.c`, a
+candidata PAL separada agora usa a zona morta PCE X=112–143, inverte a
+velocidade horizontal no primeiro update de entrada oposta e grava HScroll
+direto no VDP. A ISO é
+`build/valis3-stg1a-camera-deadzone-reversal-pal-20261204.iso`, SHA-256
+`6036B8A3B041B7E25491A9A9A5726A29F502473C14768AD6E590D807A823CDAD`.
+
+O dash foi revalidado nessa candidata: contato reduz HP 24→22; o inimigo de
+2 HP é derrotado; o alvo diagnóstico perde 3 HP. Ambos os fixtures passaram
+(normal no quadro 2751; aprimorado no 2752). A comparação PCE↔PAL continua com
+482/482 X/Y e poses do Type 2 exatos. O scroll VDP agora varia e o fundo
+desloca; a câmera fica a 1 px do PCE no update 180 e coincide no update 181.
+Depois do contato, falta reproduzir o deslocamento pós-hit do PCE: no update
+631, o PCE chega a câmera105/Valis screen143; o alvo fica em câmera60/screen112,
+com Type 2 deslocado 45 px. O intervalo após o hit também mantém o HScroll do
+alvo perto de59. Consulte o relatório/CSV em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-camera-deadzone-reversal-r2-20261204/`.
+
+Próxima ação: rastrear no PCE `$C23C` o deslocamento horizontal e a recuperação
+após contato com Type 2; implementar esse resultado no alvo e repetir a
+comparação e o teste do dash. Só fechar STG1A depois de resolver esse caminho,
+capturar a paleta VCE ao vivo e documentar os limites de spawns/controle da
+área 3. Preserve `dist/valis3_mcd.json` e mantenha builds e capturas em `build/`.
+
+## Retomada — isolamento do knockback Type 2 — 4 de dezembro de 2026
+
+O rastreio PCE de `$C728`/`$4E43` confirma que o contato normal tira 2 HP,
+inicia invulnerabilidade por 90 updates e aplica velocidade horizontal Q4
+`+16` ou `-16` conforme o bit de direção. O impulso fica travado por 31
+updates e depois decai. No trace observado, o primeiro hit ocorre no update
+317 com Valis em X=173; ela chega a X=207 no update 400, deslocamento total de
+34 px. Outros hits começam nos updates 407 e 625.
+
+A implementação experimental do impulso causa uma regressão antes do primeiro
+hit: a rota PAL para de avançar o Type 2 no update PCE 142, embora o campo de
+knockback permaneça zero nas capturas pós-quadro. A versão com rotina inline
+foi comparada por 603 quadros PAL (2597–3199), mas só alcançou updates 141–142;
+relatório em
+`build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-camera-current-symbols-20261204/`.
+Versões `noinline` com o cálculo Q4, countdown de 34 px e escrita de estado
+também pararam no mesmo ponto. O candidato de 34 px tem o ISO
+`build/stg1a-knockback-stackread-pal.iso`; ele não é uma build válida para
+continuar o port.
+
+O isolamento que não chama o passo de knockback avançou de update 141 a 204 em
+53 quadros PAL, com X/Y e pose do Type 2 exatos em 53/53. HScroll variou; a
+divergência máxima da câmera foi 4 px e da posição de tela de Valis, 3 px. O
+ISO é `build/stg1a-knockback-isolated-pal.iso`, SHA-256
+`F59E1631C3C60C24661B587D0A0C11B9AC8F385F916AE37E4E31E964CC4BDD9E`; relatório
+em `build/stg1a-checkout-pal-20261204/frame-by-frame-pal-knockback-isolated-20261204/`.
+Uma leitura sem escrita e um ajuste condicional de X sem alterar o estado do
+knockback também avançaram. Nenhuma versão funcional do deslocamento pós-hit
+foi mantida no código rastreado; os arquivos fonte foram restaurados ao
+checkpoint `f2fbd67`.
+
+Uma comparação A/B adicional usa um snapshot isolado de 34 px. A ISO completa
+com a leitura/chamada por update no loop da sala 3
+(`C1510140DCCB82290CDCAD9166D1AAACA0474D30E8557E549D4EFE061E5167EC`) congela
+no update PCE 142. A variante que mantém a leitura sob `if (remaining)` também
+congela no mesmo update, mesmo com o byte em zero
+(`5A3BA4A42ADEC8CAB948394383977B3BB0ACBCD6D9311AE6BBEEE860C085AEF0`). Remover
+apenas esse par de linhas em uma cópia de build retoma 482 quadros PAL e passa
+contato/dash (`5DDA372BEF149A6E5491510D578A8EE25BD70165064D3CAE02C2A3EB53BEF624`);
+as coordenadas/pose do Type 2 continuam exatas, mas a câmera ainda diverge até
+45 px após o hit. A ISO de câmera `6036B8A3...CDAD` passa o dash com BRAM normal
+e aprimorada. Relatórios e CSVs estão registrados em `docs/stage-status.md` e
+sob `build/`; nenhuma experiência foi aplicada à fonte rastreada.
+
+Retomada supersedida pela seção `STG1A Type 2 knockback candidate integrated`
+em `docs/stage-status.md`: o disassembly está disponível no container de build,
+e a causa prática foi contornada pelo perfil de impulso cronometrado e pela
+remoção da dependência do bit `contact_active` para contato corporal. A fonte
+integrada foi comparada por 482 amostras PAL com o trace PCE e passou o fixture
+de contato/dash. O relatório ainda marca até 3 px de erro de HScroll/tela, até
+5 px em X de mundo e diferença de até 3 updates na terceira colisão.
+
+Próxima ação: capturar a paleta VCE ao vivo e resolver os limites de controle
+e spawn da área 3 com evidência PCE. Depois revisar a transição pelas quatro
+áreas de STG1A e seguir a ordem das fases do disco PCE. Preserve
+`dist/valis3_mcd.json`, que contém uma edição local do usuário.
+
+## Retomada — gate da área 3 — 4 de dezembro de 2026
+
+O `$42D8` foi executado por 1.100 updates a partir do save estático STG1A,
+com input neutro, RIGHT mantido e PCE II no update 1. Os três rastros mantêm
+`$21` bit 2 e são idênticos em quadros, VRAM/CRAM, coordenadas, atores e
+contadores. O jogador não se move nessa rota observada. O update 1027 muda o
+índice de sala, mas o probe não executa o dispatcher/leitura de CD que prepara
+a próxima área.
+
+O CRAM segue byte-idêntico ao save estático, portanto a transferência VCE de
+gameplay permanece sem evidência. O replay visual de update 608 contra PAL
+frame 3519 dá 98,4024%; update 384 contra frame 3333 dá 55,6131% e ainda inclui
+diferenças de atores anteriores à convergência observada no update 609.
+Consulte `docs/stage-status.md` e `build/stg1a-review-20261204/`.
+
+O caminho `H:\\mednafen-1.32.1-win64\\mcs` não tem save STG1A de gameplay;
+aguarda-se outro arquivo/caminho para verificar spawn alternativo e cores VCE
+em gameplay real. Até lá, conservar o auto-script observado e não avançar a
+STG2A antes de fechar os itens de STG1A.
+
+## Trace instrumentado do vetor — 4 de dezembro de 2026
+
+`tools/run_full_disc.py` registrou escritas de `$F04B/$F050` em `$2208/$2209`.
+No probe `build/stg1a-callback-audit-matched-20261204/`, o vetor passa por
+`$433D`, `$6120`, `$4E67` e termina em `$4D3A` nos passos 17.254.759–
+17.254.762 com MPR2 `$80`. Essa tentativa lê áudio da track 6 (LBA 24.427) e
+setores da track 2 perto de LBA 4.770; termina em `$E3C1`, sem ACT0.
+
+## Rota ACT0 reproduzida — 4 de dezembro de 2026
+
+O caminho antigo foi reproduzido em
+`build/stg1a-callback-audit-reproduction-20261204/` com base de 5.000.000 de
+instruções e quatro pulsos RUN de 240.000 instruções nos passos pós-início
+9M, 11M, 13M e 15M. O trace registra as três leituras de ACT0 na track 20:
+LBA 52.450–52.473, 52.478–52.493 e 52.494–52.513.
+
+O jogo instala `$4D3A` em `$2208/$2209` nos passos 16.306.801–16.306.804 com
+MPR2 `$80`. Em `$7D41` (passo 18.711.722), restaura MPR2 para `$82` sem
+atualizar o vetor. Durante o VBlank, o callback `$E86A` salta por `$4D3A` no
+banco `$82`, onde `$4D41` contém `JSR $0000`; o fluxo inválido chega a `$20D8`
+e para no opcode `$0B`. Ainda não há leitura do bloco STG1A (LBA 3.744–3.783).
+O shim BIOS e a tabela de opcodes permanecem inalterados.
+
+Os ensaios temporários estão em `callback-probe/` e `callback-bank-probe/` sob
+essa pasta de reprodução. Redirecionar o callback para o `RTI` padrão evita o
+crash, e executar a rotina original com MPR2 temporariamente em `$80` mantém
+780 VBlanks sem falha; nenhum dos dois lê STG1A até 45,24M instruções. O probe
+orientado pelo evento em `act0-event-probe/` detecta LBA 52.450 e aplica
+Select+Run, I e II nos offsets de 1,5M, 3,5M e 5,5M; também termina em `$E3C1`
+sem ler LBAs 3.744–3.783.
+
+Portanto, corrigir só o callback não inicia a fase. Próximo passo: seguir o
+comando CD-DA posterior ao ACT0 e a rotina do System Card em `$E3C1` para
+encontrar a entrada que pede STG1A. Depois capturar o PCE de gameplay e
+comparar quadro a quadro com a build PAL 320×240; manter STG2A bloqueada até
+fechar STG1A.
+
+## Rechecagem do boot e dos saves — 4 de dezembro de 2026
+
+Confirmei diretamente `H:/mednafen-1.32.1-win64/mcs`: há sete estados de
+STG2A, STG2C, STG3A e STG4A; o caminho irmão `mcs+` não existe. O único estado
+STG1A continua sendo o snapshot estático do workspace.
+
+O boot completo chegou a aproximadamente 65 milhões de instruções, com 1.911
+VBlank IRQs e 139.865 escritas de VRAM, e leu setores de áudio perto dos LBAs
+24.439 e 27.367. Não houve leitura do bloco STG1A (LBA 3.744–3.783) nem de
+outro bloco STG observado. Esse probe pressionou `$04` (I+II+RUN) por apenas
+30.000 instruções e depois soltou os botões; não usou o pulso calibrado de RUN
+`$07` por 240.000 instruções de `tools/run_full_disc.py`. Portanto, a ausência
+de leitura só vale para essa sequência.
+
+Os dumps locais são `build/stg1a-live-vce-recheck-20261204_vram.bin` e
+`build/stg1a-live-vce-recheck-20261204_cram.bin`. O CRAM tem 1.024 bytes e
+SHA-256 `573B1F84A8EAD5557BE8D7A32B202DA4B01F8AED2FDBEADEA3E5B1A0891001F6`,
+mas não pode ser classificado como paleta de gameplay da STG1A porque o boot
+não carregou nenhum bloco de fase.
+
+Próximo passo: retomar o boot multi-pulso que chega ao módulo ACT0 em
+`docs/port-checkpoint-2026-11-15.md`; rastrear o callback `$2208/$2209` e MPR2 no
+VBlank que falha, avançar até a primeira leitura STG1A e só então gravar uma
+captura PCE de gameplay para comparar quadro a quadro com a build PAL 320×240.
+Manter a STG2A bloqueada até revisar as quatro áreas e encontros de STG1A.
+
+## Retomada — compactação de tiles da área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; o commit-base desta retomada era
+`57a94e9`. Preserve `dist/valis3_mcd.json`, que já estava modificado pelo
+usuário. Também preserve os 687 caminhos não rastreados atuais; não limpe nem
+reorganize `build/`, `dist/` ou `.agents/`.
+
+`tools/pack_stg1a_event_objects_md.py` agora compartilha chunks completos e
+idênticos dos eventos da área física 2 (C `room == 1`). Os 19 quadros PCE
+continuam com 116 retângulos de sprite, mas o banco caiu de 960 para 240 tiles
+(720 tiles removidos por compartilhamento, de 30.720 para 7.680 bytes). Os
+descritores gerados mantêm posição, tamanho, flip e linha de paleta; o runtime
+carrega o banco reduzido na base 837.
+
+A comparação de todos os 116 chunks contra o banco original passou: os bytes
+de tiles, a geometria, a linha de paleta e as métricas PCE→Mega Drive por
+quadro são iguais. O atlas `build/stg1a-vram-dedup-20261204/room1_frame_comparison.png`
+tem o mesmo SHA-256 do atlas prévio. É comparação offline dos assets, sem
+captura ao vivo da Mega CD. A VDP continua no modo PAL 320×240, com quatro
+linhas de 16 cores; nenhum slot CRAM foi acrescentado.
+
+A checagem de VRAM passa para base 0–836, eventos 837–1076, SAT `$B800`,
+HScroll `$BC00` e mapas `$C000/$E000`. A área física 3 (C `room == 2`) ainda
+carrega 576 tiles a partir de 1109, cruzando SAT, HScroll e Plane A; ela não
+está corrigida. Não houve alteração ao BIOS shim.
+
+Arquivos alterados para esta etapa: `tools/pack_stg1a_event_objects_md.py`,
+`game/src/stage1a_event_assets.h`,
+`game/res/gfx/stage1a_room1_event_tiles.bin`, `docs/stage-status.md` e este
+checkpoint. O artefato da comparação e `report.json` estão na pasta `build/`
+citada acima. A edição local de `dist/valis3_mcd.json` ficou fora da etapa.
+
+Próxima ação naquela retomada: mapear a VRAM da área física 3. Essa parte agora
+foi corrigida e o estado atual está registrado abaixo.
+
+## Retomada — streaming da área 3 — 4 de dezembro de 2026
+
+Branch checkpoint/2026-12-01-frames, sobre o commit de área 2 e deduplicação
+e7f0003. Preserve a edição do usuário em dist/valis3_mcd.json e todo o conteúdo
+não rastreado em build/, dist/ e .agents/. A captura e as comparações desta
+etapa ficam em build/stg1a-vram-layout-20261204/.
+
+Área 3 (C room 2): removi a transferência do atlas estático completo de 576
+tiles para VRAM. stage1a_state.c agora carrega o frame ativo de Type 22 no
+buffer 1109–1360, Type 19 em 1664–1791 e Type 20 em 1920–1951. Os frames
+anteriores à troca de paleta usam esses buffers de forma dinâmica. A rotina de
+empacotamento valida limites de 64 KiB, colisões entre buffers, SAT, HScroll e
+Plane A/B; os frames rápidos residentes continuam nas regiões sem tiles de
+mapa. O checker combinado passou.
+
+O build EU/PAL rodou a 49.701 fps em 320×240. O CUE corrigido aponta para o ISO
+na raiz de build/. As rotas nova e com save melhorado passaram: os itens da
+área 1, o replay de 1.027 updates da área 3, entrada da área 4, handoff para
+STG2A, Continue frio e restauração de save/posição. Relatório:
+build/stg1a-vram-layout-20261204/pal-handoff-corrected-cue/handoff.json.
+
+Comparação PCE→Mega CD, com crop 256×224 e máscara de HUD/SAT: update 607 para
+frame PAL 3518 = 99.32%; update 608 para 3519 = 97.37%; update 610 para 3520 =
+96.27%; update 611 para 3521 = 97.41%. A troca de mapa/paleta ainda tem um
+quadro misto em update 608. A comparação do update 1027 dentro do replay
+iniciado na área 3 não é válida para a área 4: o índice de sala muda no PCE,
+mas o probe não executa o inicializador seguinte e mantém o BAT anterior.
+Inicializando C room 3 separadamente, o primeiro quadro contra PAL 3930 dá
+85.13%. Os painéis e JSON ficam na pasta comparisons mencionada acima.
+
+Limites ainda abertos: não foi encontrado save Mednafen de gameplay STG1A em
+mcs; as capturas derivam do snapshot estático e replay sintético. Não há captura
+ao vivo de VCE/CRAM. Ainda faltam o gate de controle do jogador na área 3, os
+estados fora da rota, a transição de paleta sem quadro misto e cobertura
+completa da área 4. STG1A permanece aberto e STG2A não deve avançar para
+revisão final antes das quatro áreas, combate e saída do stage.
+
+Próximas ações:
+
+1. Comparar mais updates e sprites da área 4 contra a inicialização separada
+   do PCE; conferir câmera vertical, paleta e spawn.
+2. Encontrar a janela de controle real na área 3 e ampliar a captura para
+   estados fora da rota sintética. Não presumir que o replay automático seja
+   gameplay interativo.
+3. Eliminar ou caracterizar o quadro misto da troca no update 608 e validar
+   as 64 cores/linhas CRAM com um estado do emulador de Mega CD.
+4. Fechar as diferenças remanescentes nas quatro áreas, combate e transição de
+   fase antes de voltar às próximas fases do PCE em ordem de setor.
+
+## Auditoria do modo PAL — 4 de dezembro de 2026
+
+No ISO do commit `ee805b9`, seis quadros de STG1A saem em 320×240, com os
+registros VDP `$01=$7C`, `$0C=$81` e `$10=$01`. A CRAM tem 64 entradas e
+apresenta 38 valores distintos antes da troca, 32 na troca e 41 na área 4.
+Os estados no fim dos quadros 3519–3521 têm CRAM idêntica, com os dois planos
+em `$C000`. A diferença visível no primeiro quadro desse intervalo ainda
+precisa de uma análise do momento das escritas durante o quadro.
+
+Na chegada a STG2A, o quadro 4150 sai em 256×224, com `$01=$64` e `$0C=$00`.
+O handoff passa, mas a resolução PAL 320×240 foi confirmada somente em
+STG1A nesta amostra. O relatório do emulador está em
+`build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
+
+## Retomada — HScroll e atores da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; commit anterior `bd9343a`, sobre
+`ee805b9`; checkpoint desta etapa `10c32cf`.
+Preserve a edição preexistente em `dist/valis3_mcd.json` e todo o conteúdo não
+rastreado de `build/`, `dist/` e `.agents/`. Os artefatos novos desta etapa
+ficam em `build/stg1a-vram-layout-20261204/`.
+
+Na área 4 (PCE `room 3`), o scroll horizontal do VDC fica em zero durante os
+289 updates amostrados, embora a câmera dos sprites chegue a X=105. Alterei
+`game/src/stage1a_state.c` para deixar o HScroll em zero e continuar deslocando
+os atores pela câmera. O ISO PAL usado é
+`build/stg1a-area4-background-static-pal-20261204.iso`, com CUE homônimo; as
+capturas são 320×240 a 49,701 fps.
+
+O comparador recorta o alvo para 256×224, mascara HUD e sprites PCE, e normaliza
+RGB pela cor Mega Drive mais comum no mesmo ponto. Com o mapeamento de tempo PAL
+6:5, os pares PCE/PAL 1/2390, 175/2535, 253/2600, 265/2610, 277/2620 e 289/2630
+ficam entre 99,03% e 99,34%. Os relatórios e painéis estão em
+`build/stg1a-vram-layout-20261204/comparisons/`.
+
+No PCE source replay com o mesmo input (neutro até 108, RIGHT nos updates
+109–252, depois neutro), o Type 2 do slot 9 mede X=388 e 352 nos updates 253 e
+289; a tela coloca Y=192 e mostra o quadro 75. A RAM Mega CD nos quadros 2600 e
+2630 registra X=390 e 354, Y=192, quadro 75, HP 2 e contato ativo. Portanto,
+os dois exemplos têm erro horizontal constante de +2 px. Esse replay é
+sintético sobre o save PCE estático, não um filme Mednafen. Os dados pareados
+estão em `build/stg1a-vram-layout-20261204/area4-scrollfix-run/actor-alignment.json`;
+o trace PCE detalhado está em
+`build/stg1a-vram-layout-20261204/pce-room3-pal-aligned-actors.json`.
+
+As ferramentas PCE `probe_stg1a_outer_loop.py` e `probe_stg1a_actor_pool.py`
+aceitam `--hold-events update:mask,...` para reproduzir uma sequência de input
+e guardar sprites/atores na mesma cadência da comparação.
+
+No ISO com HScroll corrigido, `tools/test_stage1a_pal_handoff.py` passou nas
+rotas nova e com upgrades, saída da área 4 para STG2A, gravação do checkpoint e
+Continue frio. Relatório:
+`build/stg1a-area4-background-static-pal-20261204/handoff-corrected-r2/handoff.json`.
+Uma primeira chamada usou por engano um `carried-save` incompatível com o
+fixture de upgrades e parou na validação de entrada; a repetição com
+`camera-fix-combat-upgraded-20261204/standing-save/scd_E.brm` passou.
+
+Ainda não fechar STG1A. Próximo trabalho: conferir a câmera e ampliar os
+quadros/estados da área 4, confirmar scroll vertical e cores, e comparar
+visualmente a saída de fase. O teste funcional de saída/handoff está aprovado
+no ISO atual. Depois fechar o gate de controle da área 3 e o quadro misto da
+transição. Só então continuar as fases seguintes na ordem do PCE.
+
+## Retomada — calibração de atores da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, retomado do commit `f4d5edd`. Preserve a
+edição local em `dist/valis3_mcd.json` e os artefatos não rastreados em `build/`,
+`dist/` e `.agents/`.
+
+Calibrei o evento de RIGHT do Mega CD em dois quadros PAL antes da borda do
+harness, pois a leitura de input do runtime ocorre depois do callback de VBlank.
+Isso alinha o nascimento do Type 2 em `stage1a_type2` com o slot 9 do PCE. No
+replay sintético de C `room 3` (neutro até update 108, RIGHT de 109 a 252), a
+cadência PAL é 6:5 e o update PCE 1 corresponde ao quadro PAL 2390. Entre 34
+quadros ativos, a pose coincide em 34/34; X de mundo coincide em 27/34, com
+diferença Mega CD−PCE entre −1 e 0 px e média absoluta de 0,206 px. A posição
+de tela do inimigo fica 1–3 px à direita em 33 amostras (média 1,242 px),
+enquanto o X de tela do jogador coincide em 37/37. O X de mundo do jogador fica
+1–4 px atrás, média absoluta 1,455 px. Isso aponta o resíduo visual do inimigo
+na câmera, não em um erro de pose ou avanço significativo do ator.
+
+Dados detalhados: `build/stg1a-vram-layout-20261204/area4-pce-pal-input-calibrated/actor_alignment.csv`
+e `actor_alignment.json`; capturas em `.../capture/`. A diferença anterior de
++2 px em dois quadros foi causada pela borda de input não calibrada e está
+superada por esta série de 34 quadros. A comparação segue baseada no snapshot
+estático com input sintético; o teste de saída/handoff para STG2A continua
+aprovado no ISO PAL citado acima.
+
+## Retomada — comparação completa do trecho da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, sobre o commit `35dce38`. Preserve
+`dist/valis3_mcd.json` e os artefatos já existentes em `build/`, `dist/` e
+`.agents/`.
+
+O usuário informou saves Mednafen em `H:\mednafen-1.32.1-win64\mcs`. Li os slots
+`.mc0`–`.mc5` e `.mc9`: os módulos residentes são STG2A (`.mc0/.mc1`), STG2C
+(`.mc2`), STG4A (`.mc3/.mc9`) e STG3A (`.mc4/.mc5`). Nenhum contém STG1A. O
+irmão `mcs+` não existe. O snapshot STG1A local continua sendo
+`states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1`, estático;
+por isso a série abaixo usa input sintético.
+
+Renderizei os 289 updates PCE da sala 3 (neutro até 108, RIGHT 109–252 e neutro
+depois) e capturei cada quadro PAL 2390–2630 do ISO H40/PAL a 49,701 fps. O
+mapeamento temporal é PCE update `1 + floor((quadro PAL − 2390) × 6/5)`, cobrindo
+241 updates PCE distintos em 241 quadros PAL. No crop 256×224, com HUD e
+retângulos SAT PCE mascarados e normalização de RGB por posição, o acordo por
+quadro vai de 98,8058% a 99,3414%; mediana 99,2142% e média 99,1919%. O mínimo
+fica no PCE 125/PAL 2494. Isso avalia alinhamento espacial do trecho, não prova
+igualdade da paleta CRAM/VCE nem cobre a fase inteira/combate.
+
+`tools/compare_stg1a_area4_pal_frames.py` gera o replay e a comparação. As 289
+imagens PCE, as 241 capturas PAL, o CSV completo, o resumo e o painel estão em
+`build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-r1/`.
+
+Próximo trabalho: comparar câmera vertical e outros estados/spawns da área 4,
+validar as 64 entradas CRAM com uma captura de gameplay, e comparar visualmente
+a saída de fase. Depois fechar o gate de controle da área 3 e o quadro misto da
+transição de paleta. Só após STG1A completo retomar as próximas fases na ordem
+do disco PCE.
+
+## Auditoria vertical da janela da área 4 — 4 de dezembro de 2026
+
+Base publicada `2ffe3c2`. A auditoria leu as capturas e os dumps existentes.
+Nos 289 updates PCE, o VDC registra scroll Y=56 e a câmera de atores registra
+Y=512. O jogador permanece em Y=208 relativo à câmera. O Type 2 permanece em
+Y=192 relativo à câmera nos 41 updates PCE ativos e em Y=192 nas 34 amostras
+ativas da RAM do Mega CD.
+
+Para a posição visual do jogador, nas capturas PCE/PAL 2390–2630, procurei
+pixels RGB com `R >= 140`, `R >= G + 45`, `B >= G + 14` e `B >= 75`, a até
+24 px do X do jogador PCE e a partir da linha 150. Em 209 dos 241 pares
+havia pixels selecionados nas duas imagens. A primeira linha selecionada no
+Mega CD ficou 24 px abaixo da correspondente PCE nos 209 pares. A última
+ficou 23 px abaixo em 69 pares, 24 px abaixo em 137 e 25 px abaixo em 3. O
+filtro não mede a pose inteira e deixa 32 pares sem resultado. A auditoria
+não altera o jogo nem os arquivos de captura.
+
+## Retomada — origem Y e gate de controle da STG1A — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`. O ajuste do runtime está no commit
+`bff7d89`, sobre `3b0d8c8`. Preserve a edição local em `dist/valis3_mcd.json`
+e todos os arquivos existentes em `build/`, `dist/` e `.agents/`.
+
+Na área 4 (`room 3`), o trace PCE mede scroll VDC Y=56, câmera de atores Y=512
+e jogador Y=208 em relação à câmera. A comparação visual de 241 quadros
+mostrou o sprite normal 24 px abaixo no alvo, embora cenário e Type 2
+permanecessem alinhados. `game/src/stage1a_state.c` agora desenha a pose normal
+da personagem em `Y−56` só na área 4; o `Y−32` das outras áreas e as posições
+de origem de PCE II/Type 2 não mudam.
+
+Build usado:
+`tools/build_megacd.ps1 -Region EU -Video PAL -OutputName valis3-stg1a-yalign-20261204.iso`.
+A comparação está em `build/stg1a-vram-layout-20261204/area4-framebyframe-20261204-yalign-r3/pal-comparison/`;
+usou 241 quadros PAL 2390–2630 e 241 updates PCE distintos, com input
+sintético RIGHT nos updates 109–252. O acordo espacial normalizado ficou em
+99,0826%–99,9796% (mediana 99,7403%, média 99,7264%). A primeira linha rosa
+coincide em 209/209 pares com amostra; a última fica em 0 px em 137 pares, 1 px
+acima em 69 e 1 px abaixo em 3. Os 32 restantes não passam no filtro. Isso não
+confirma os valores ao vivo das 64 cores VCE/CRAM. A imagem de saída/handoff
+continua sem comparação visual, embora o teste funcional do handoff e Continue
+frio tenha passado no ISO anterior.
+
+Para essas capturas, o BIOS europeu validado é
+`build/campaign-save-pal-20261203/system/bios_CD_E.bin`. As tentativas `r1` e
+`r2` usaram por engano `system-eu-bios-probe`, cujo BIOS tem outro hash; o
+Genesis Plus GX exibiu a tela de incompatibilidade regional, portanto essas
+capturas não são evidência do jogo. `r3` usa o BIOS correto e mede o ISO novo.
+
+O gate observado da área 3 também está mais bem delimitado. Em dois replays de
+1.027 updates do `$42D8` desde o save estático, neutro e RIGHT mantêm `$21=$04`.
+RIGHT altera o byte de velocidade assinado `$24B9` (4, 8, 12, 16 e depois 20),
+mas não altera as coordenadas do jogador/câmera, SAT, estado da rota ou as seis
+imagens selecionadas. Assim, a entrada chega ao campo de velocidade e o
+deslocamento fica bloqueado nessa rota; isso não demonstra ausência de outras
+entradas/ramificações. Dados: `build/stg1a-vram-layout-20261204/area3-control-gate-20261204/comparison.json`.
+
+## Retomada — comparação PAL das ações da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; código de base no commit `0aef76b`.
+Preserve `dist/valis3_mcd.json` modificado e todos os artefatos existentes em
+`build/`, `dist/` e `.agents/`.
+
+Comparei em captura os 19 quadros PAL visíveis da ação PCE II com a sequência
+PCE de 23 updates: o Mega CD mostra a ação nos quadros 2719–2737 e retorna à
+pose normal em 2738. A cadência 6:5 prevê 19,17 quadros PAL. A esquiva RUN+DOWN
+mostra atividade nos quadros 2750–2776 e retorna à pose normal em 2777: 27
+quadros PAL para os 32 updates PCE (26,67 quadros previstos). Os painéis foram
+gerados em `build/stg1a-vram-layout-20261204/action-pceii-yalign-r1/` e
+`build/stg1a-vram-layout-20261204/action-dash-pal-yalign-r2/`.
+
+Os pares usam a cadência de saída PAL e foram inspecionados visualmente para
+ordem das poses, arco/rastros e duração. A comparação não mede VBlank interno,
+pixels idênticos, posição de mundo nem valores ao vivo da VCE/CRAM. A fonte PCE
+continua o save estático local com input sintético; os saves Mednafen informados
+não contêm STG1A.
+
+Próximo: isolar o intervalo de saída e handoff da área 4, cobrir outros estados
+do Type 2 e fazer uma captura VCE/CRAM durante gameplay. Manter abertos o quadro
+misto de paleta, starts alternativos/controle da área 3 e qualquer estado fora
+da rota medida. Fechar as quatro áreas, combate e saída da STG1A antes de revisar
+STG2A; depois seguir a ordem do disco PCE: STG2A, STG2B, STG2C, STG3A, STG3B,
+STG4A, STG4B, STG4C e STG5A.
+
+## Retomada — quadro a quadro da saída da área 4 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, retomada sobre `e47e4b5`. Preserve a
+edição local em `dist/valis3_mcd.json` e todos os artefatos existentes em
+`build/`, `dist/` e `.agents/`.
+
+O PCE alcança a condição de saída em X≥242 no update 143 e chama `$E3C4` no
+update 238, após 95 updates. Como esse último update já executa o carregador de
+CD, comparei apenas os updates renderizáveis 1–237 com PAL 2390–2587: 198 pares,
+com média normalizada de 99,5778% e mediana 99,7093%. O evento RIGHT do alvo foi
+antecipado para PAL 2388; o jogo o consome em PAL 2390.
+
+Na execução limpa, o módulo passa de STG1A para STG2A em PAL 2602, equivalente
+pela cadência 6:5 ao update PCE 255 (17 updates após `$E3C4`). O alvo ainda
+desenha a área 4 no quadro 2602; há transição até PAL 2625, preto em 2626–2641,
+imagem intermediária sem HUD/personagem em 2642–2654, personagem e HUD
+em 2655 e inimigos em 2670. A sequência PAL 2635–2699 mostra a
+personagem avançando em STG2A enquanto RIGHT está ativo. Painéis e registro:
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r2/` e
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r3/`.
+
+O handoff funcional está confirmado até gameplay em STG2A, mas a equivalência
+visual depois do ponto de transferência continua aberta porque não há render PCE
+STG1A válido após o update 238. Outros spawns/estados do Type 2, captura VCE/CRAM
+em gameplay, quadro misto de paleta e starts alternativos da área 3 também seguem
+abertos. STG2A continua fora de revisão final até fechar STG1A.
+
+## Retomada — movimento e custo do checkpoint no handoff — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, sobre `6c14f95`. Preserve a edição local
+em `dist/valis3_mcd.json` e todos os artefatos existentes em `build/`, `dist/`
+e `.agents/`.
+
+No rastreamento de 198 imagens PAL, a borda rosa do jogador fica 1–4 px antes
+da coordenada de tela PCE `world_x−camera_x` (média −2,197 px; a borda depende da
+pose). No update PCE 143 / PAL 2509, o PCE chega a X=242 e o alvo permanece na
+mesma posição de câmera. A medição visual não aponta início lento do movimento
+como origem dos 17 updates até a alteração do módulo. Resumo e pares:
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/`.
+
+A diferença temporal coincide com a gravação síncrona que precede a troca do
+módulo. `engine_transition_scene` salva a posição; `engine_write_checkpoint`
+envia seis blocos de inventário de 8 bytes por `CMD_STAGE_INVENTORY` e depois
+`CMD_WRITE_POSITION`. O Sub CPU grava e relê a BRAM para validar o checkpoint;
+só então a função atribui `next_module`. O ponto PCE equivalente ao update 238
+cai por volta de PAL 2588, e o módulo muda em PAL 2602 (equivalente ao update
+255). Os 17 updates ficam nesse trecho de save/verificação. A causa provável
+está localizada no handoff, embora o tempo de cada comando ainda não tenha sido
+instrumentado. A saída PCE após o update 238 não tem imagem STG1A válida, então
+continua sem comparação visual correspondente durante o carregador.
+
+O Genesis Plus GX informa 320×240 de PAL 2390 a 2625, 256×240 em PAL 2626 e
+256×224 desde PAL 2627, incluindo o primeiro quadro jogável de STG2A em PAL
+2655. O próximo estágio precisa mudar para H40 320×240 antes da revisão final,
+e validar seus tiles/layout nessa geometria. `video-geometry-ranges.json` e os
+painéis em geometria nativa ficam na pasta `area4-exit-followup-calibrated-r4`.
+
+Próximo: cobrir outros spawns/estados do Type 2, obter uma captura de gameplay
+com as 64 cores VCE/CRAM, resolver o quadro misto de paleta e investigar starts
+alternativos da área 3. Fechar STG1A antes de revisar STG2A; seguir depois a
+ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A.
+
+## Retomada — orçamento de cores PAL — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, sobre `0332712`. Preserve a edição local
+em `dist/valis3_mcd.json` e todos os artefatos em `build/`, `dist/` e `.agents/`.
+
+Nos PNGs PAL diretos da área 4, PAL 2390–2602 em 320×240, contei 28–32 cores
+RGB distintas por quadro. Na abertura de STG2A, PAL 2655–2699 em 256×224, contei
+45–52. O PAL 2654 ainda mostra só o cenário, com 15 cores. Todos os quadros
+medidos ficam abaixo do orçamento de 64. A auditoria VDP já existente mede 41
+palavras CRAM distintas/52 entradas não zero na área 4 (PAL 3930) e 55/59 em
+STG2A (PAL 4150). Dados em
+`build/stg1a-vram-layout-20261204/area4-exit-followup-calibrated-r4/pal-visible-color-counts.json`
+e `build/stg1a-vram-layout-20261204/vdp-register-audit/report.json`.
+
+O estado PCE STG1A disponível segue estático: 512 palavras VCE, 37 distintas e
+44 não zero; as linhas 5 e 6 estão zeradas. A tentativa de rechecagem do disco
+não leu setores de STG1A. Portanto, a captura alvo verifica o limite de cores
+renderizadas nas janelas medidas, mas falta cotejar os valores com VCE PCE
+durante gameplay e cobrir outras poses/estados.
+
+Próximo: fechar outros spawns/estados Type 2, quadro misto de paleta e entradas
+alternativas da área 3; capturar VCE PCE quando houver gameplay STG1A confiável.
+Ao iniciar a revisão de STG2A após fechar STG1A, mudar sua saída atual H32
+256×224 para H40 320×240 e validar tiles, mapas e orçamento CRAM nessa janela.
+
+## Retomada — page flip da sala 2 e resíduo visual — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `0fd31b7`. Preserve a edição
+local em `dist/valis3_mcd.json` e os materiais preexistentes não rastreados em
+`build/`, `dist/`, `.agents/` e demais pastas. O build double buffer atual e as
+capturas PCE/PAL seguem em `build/`; não os inclua nos commits de documentação.
+
+Retomei os quadros do ISO atual que troca a BAT da sala 2 por page flip. Os
+pares PCE 608–611 / PAL 3519–3522 dão, respectivamente, 39.298/39.936
+(98,4024%), 39.372/39.936 (98,5877%), 39.588/39.936 (99,1286%) e
+39.586/39.936 (99,1236%). Os pares comparam o recorte comum 256×224; a imagem
+PAL é 320×240. O comparador mascara as 45 linhas superiores do HUD e retângulos
+SAT do PCE, normaliza cada RGB PCE pelo RGB Mega Drive mais frequente na mesma
+posição e **não** mascara atores do Mega CD nem compara índices CRAM. Portanto,
+os 638 pixels divergentes no quadro de transição e cerca de 350 nos quadros
+seguintes ainda podem vir de ator, posição de quadro ou paleta; não são uma
+medida isolada do fundo.
+
+O alinhamento dos pares usa a cadência de saída 6:5. O contador PAL passa do
+tick 608 no frame 3519 ao tick 610 no frame 3520; assim, os pares sequenciais
+não têm necessariamente o mesmo número de update interno, e a fase temporal
+continua sendo uma hipótese para parte do resíduo.
+
+O render independente dos assets empacotados (mapa 6, tiles e paleta) continua
+pixel-exato nos 39.936 pixels elegíveis dos updates 608–611. A auditoria VDP de
+fim de quadro registra `$E000`/CRAM antiga no PAL 3518 e `$C000`/mesma CRAM nos
+quadros 3519–3521 (32 palavras distintas, 42 entradas não zero). Isso elimina
+o estado parcialmente trocado no fim dos quadros amostrados, mas não testa
+efeitos no meio da varredura. O dump VCE do replay PCE permanece estático e não
+comprova a paleta de gameplay. Os relatórios atuais ficam em
+`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; os quadros PAL em
+`build/stg1a-room2-doublebuffer-route/` e as fontes PCE em
+`build/stg1a-room2-replay-20261204/pce-edge-updates/`. Os resultados antigos de
+97,276% e 98,445% usaram uma rota PAL obsoleta; não os usar para avaliar este
+build. O status correspondente foi atualizado em `docs/stage-status.md`.
+
+A edição rastreada preexistente em `dist/valis3_mcd.json` e os muitos arquivos
+locais não rastreados permanecem intocados. Neste checkpoint, só os dois
+documentos de progresso devem entrar no commit.
+
+Próximo: separar o resíduo de 350 pixels nas capturas estáveis, comparando
+regiões com atores mascarados e posições/poses do SAT alvo contra a referência
+PCE; em seguida cobrir os outros spawns Type 2 e os inícios/controles
+alternativos da área 3. Continuam abertos a captura de gameplay VCE/CRAM e a
+comparação quadro a quadro da saída da área 4. Fechar STG1A antes de revisar
+STG2A; seguir a ordem PCE STG2A, STG2B, STG2C, STG3A, STG3B, STG4A, STG4B,
+STG4C e STG5A. Quando STG2A entrar em revisão, atualizar H32 256×224 para H40
+320×240 e revalidar mapas, tiles e orçamento das 64 cores.
+
+## Retomada — localizar resíduo visual da sala 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `3c4bedf`. Preserve o arquivo
+rastreado modificado `dist/valis3_mcd.json` e todos os artefatos preexistentes
+em `build/`, `dist/`, `.agents/` e demais pastas. A análise abaixo foi salva em
+`build/stg1a-vram-layout-20261204/area2-pal-transition-r1/`; não inclua esses
+arquivos gerados no commit de checkpoint.
+
+Dois replays determinísticos do ISO atual produziram PNGs, SAT, VRAM, CRAM,
+VSRAM, registradores e RAM byte idênticos nos quadros PAL 3518–3522. O PNG
+antigo PAL 3520 diverge em 2.200 pixels RGB das duas recapturas e não mostra
+dois grupos de janelas; descarte sua pontuação antiga de 98,5877%. Com a mesma
+máscara PCE, os pares 608–611 ficam em 98,4024%, 99,1161%, 99,1286% e 99,1236%.
+Com a união dos SATs PCE e Mega Drive serializado, ficam em 99,0277%, 99,0800%,
+99,0930% e 99,0878%.
+
+No update PCE 611/PAL 3522, 287 dos 350 erros restantes ficam em x=192–255,
+y=160–223, longe dos SATs. O alvo mostra mapa 6 em `$C000`; as 1.280 entradas
+do mapa coincidem com o asset, e os 112 tiles ativos (3.584 bytes) coincidem
+após decodificar a ordem de palavras VDP. Todos os sprites ligados à SAT acabam
+em x=184. Portanto, a diferença restante vem da paleta/fundo. A decodificação
+por pixel encontra 222 pares `#240048`→`#200041` e 128 `#DADADA`→preto. Esses
+128 pixels usam cor 10 de tile na CRAM 58 (linha 3, cor 10), cujo valor ativo é
+zero; a paleta late empacotada espera GPGX `0x1B6`.
+
+O dry-run conseguiu distribuir os 120 pares tile/paleta pós-flip em três linhas
+de fundo com 16 cores em cada, deixando a quarta linha para sprites. Ainda não
+foi integrado nem comparado no emulador. Próximo passo: alterar o packer e a
+paleta late para reservar a linha 3, reconstruir/reproduzir o ISO e conferir o
+fundo e os sprites nos frames 3519–3522. Não marque STG1A completo: seguem
+abertos a VCE PCE ao vivo, os outros spawns/eventos da sala 2, os controles da
+área 3 e a cobertura integral da área 4. Depois, seguir a ordem PCE STG2A,
+STG2B, STG2C, STG3A, STG3B, STG4A, STG4B, STG4C e STG5A, validando a saída H40
+320×240 e o limite de 64 cores em cada etapa.
+
+## Retomada — corrigir fundo da sala 2 da STG1A — 4 de dezembro de 2026
+
+Trabalho na branch `checkpoint/2026-12-01-frames`, após o checkpoint de
+resíduo visual. Preserve `dist/valis3_mcd.json`, os arquivos não rastreados
+preexistentes e todos os diagnósticos de `build/`. Os novos quadros e relatórios
+estão em `build/stg1a-vram-layout-20261204/area2-pal-transition-r1/three-bg-lines-r1/`.
+
+O packer agora aloca o fundo pós-flip da sala 2 em três linhas CRAM, com 16
+cores em cada, e reserva a linha 3 para sprites. Isso exige 115 tiles ativos
+(3.680 bytes), sem quantização. A build EU/PAL
+`build/stg1a-room2-three-bg-lines-pal.iso` tem SHA-256
+`DD024DD5F77314A3FBF59958872909AB06F40215843F73D01909057688B8A5CD`.
+No replay GPGX a 49,701 fps, o mapa 6 em `$C000` coincide nas 1.280 entradas e
+os 3.680 bytes de tiles coincidem depois de decodificar a ordem de palavras da
+VDP. Excluindo HUD e retângulos SAT dos dois sistemas, os pares PCE 608–611 / PAL
+3519–3522 pontuam 100% (38.368/38.368; 37.744/37.744; 37.744/37.744;
+37.712/37.712). Isso fecha o resíduo do fundo medido nesses quatro quadros.
+
+Não marque STG1A como completa. A cache de paleta capturada no PAL 3522 coincide
+com a paleta tardia apenas até CRAM 50; os índices 51–63 permanecem com valores
+anteriores, deixando incompleta a linha 3 de atores. O estado PCE ainda é
+estático e a rota usa inputs sintéticos. Próximo: rastrear por que o upload
+tardio não atualiza as 13 entradas, validar cores e atores ao vivo, capturar a
+VCE de gameplay e cobrir os demais spawns/eventos da sala 2, controles da área
+3 e área 4 completa. Depois de STG1A, seguir a ordem PCE STG2A, STG2B, STG2C,
+STG3A, STG3B, STG4A, STG4B, STG4C e STG5A. Cada fase deve ser revista em H40
+320×240 e até 64 cores simultâneas.
+
+## Retomada — marcador direto da paleta da sala 2 — 4 de dezembro de 2026
+
+O ISO de diagnóstico `stg1a-room2-palette-marker.iso` foi reproduzido pelo CUE
+correspondente, e o `STAGE1A.MMD` extraído contém a escrita direta de teste no
+índice 63 após o caminho do mapa 6. Removi a instrumentação temporária do
+`stage1a_state.c`. No PAL 3522, a RAM mostra mapa 6, tick 613, cache BIOS[63]
+`0x01B6` e flag de cópia VBlank já limpa. Um controle existente da STG2C confirma
+que o mesmo endereço aceita escritas diretas (`0x0AAA`), mas este marcador não
+separa se a condição do switch foi executada ou se outro caminho sobrescreveu o
+valor depois. A paleta dos atores segue pendente; o fundo de três linhas mantém
+a comparação de 100% nos PCE 608–611 / PAL 3519–3522.
+
+Próximo: gerar nova captura diagnóstica com mapa de símbolos do mesmo build e
+examinar RAM em torno do update 608; comparar CRAM e pixels dos atores com
+evidência de gameplay do Mednafen. Continuam abertos os demais spawns/eventos da
+sala 2, controles da área 3, cobertura integral da área 4 e VCE PCE ao vivo.
+
+## Retomada — CRAM da saída da área 4 e retorno do controle — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `d0ab832`. Resultados e scripts
+de captura em `build/stg1a-vram-layout-20261204/exit-control-audit-20261204-r1/`.
+Preservar `dist/valis3_mcd.json` e os artefatos locais existentes.
+
+Saída da área 4. Recapturei o ISO `valis3-stg1a-yalign-20261204.iso` (SHA-256
+`5d417c316a11c041b4bec3f149dc7500e9da6721526a908c595e674385411c9e`) com
+Genesis Plus GX 49,701 fps. A cópia privada da BRAM usou o registro STG1A
+anterior, sequência 2, posição `$9820,208`. RIGHT inicia no PAL 2388. Os
+198 quadros PAL 2390–2587 foram idênticos à captura usada para comparar os
+updates PCE até 237. No PCE, a transferência no 238 encerra a janela válida.
+
+Os 310 snapshots PAL 2390–2699 incluem todas as 64 entradas CRAM, decodificadas
+no formato serializado GPGX. Do PAL 2390 ao 2635, elas coincidem com o asset
+`stage1a_room3_type2_pal.bin`. São 47 valores distintos, 59 entradas não zero
+e 28–32 cores RGB visíveis enquanto o módulo ainda é STG1A. PAL 2600 troca o
+módulo com quadro misto. PAL 2623 é preto em 256×240. PAL 2624–2635 mostra o
+cenário seguinte em 256×224 com a paleta anterior. PAL 2636 muda 49 entradas
+para a nova CRAM (55 valores distintos). A personagem e o HUD aparecem em
+2637, e os inimigos em 2652. Na captura anterior, o módulo muda em 2602, a
+personagem e o HUD aparecem em 2655 e os inimigos em 2670. A causa
+da variação e a equivalência com a VCE PCE de gameplay continuam abertas.
+
+Controle da área 3. Quatro replays PCE comparam neutro e RIGHT, com e sem o
+inicializador da próxima sala após o update 1027. Só trocar o ID de sala
+nesse update deixa `$21=$04` e nenhuma posição diverge até 1050. Na rota
+diagnóstica, o inicializador chega a `$CE9E`, zera `$21` e restaura X=32.
+RIGHT altera `$24B9` já no 1028, primeiro update da próxima sala, e desloca
+um pixel no 1031, quarto update da área 4. No ISO
+`stg1a-room2-three-bg-lines-pal.iso`, o script chega a 1027 no PAL 3867.
+A personagem reaparece no PAL 3870 e o primeiro X diferente do neutro é o
+3873 (SAT X=25 contra 24). Isso localiza o retorno de movimento na entrada
+da área 4 para as rotas medidas.
+
+Continuam em aberto a VCE PCE de gameplay e as rotas alternativas da área 3.
+Para o handoff, o próximo diagnóstico é medir por que a camada de fundo da
+STG2A fica visível antes de a nova CRAM entrar e o que muda a duração do
+carregamento entre essas duas capturas.
+
+### 4 de dezembro de 2026 — botão II contra os atores de roteiro da STG1A
+
+Base `d0ab832`. A rotina PCE `$C41C` usa 16 slots por padrão e 24 com
+`$21 & $80`. O filtro `$C428` ignora `$23F2 & $40` antes da sobreposição em
+`$C446`. Os atores Type 16/17 da área 2 e Type 19/20/22 da área 3 têm essa
+classe e aparecem nos slots 21–23. Na rota de espera, Type 16 vira Type 18
+no update 216, com classe `$40`. O probe reproduz `$42D8` a partir do
+save estático e alinha uma onda carregada do botão II com os centros PCE.
+A varredura ampliada é uma segunda rodada diagnóstica, com os atores intactos.
+Os seis tipos passaram por `$C428` e foram descartados antes da sobreposição. O
+Type 2 caiu de 2 para 0 HP nas duas classes observadas. Os replays do PCE com e
+sem II coincidiram nas áreas 1–3. O dano da onda no port continua restrito ao
+Type 2, único alvo confirmado nas rotas testadas.
+
+Build de teste `build/stg1a-actor-action-pal-20261204/stg1a-actor-action-eu-pal.cue`,
+ISO SHA-256 `09c9824db5b0eded4cfb290e498de00650cf903212ceb326667489b589f54f7b`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. Com e sem A/C, bateram 9 quadros
+por área nas áreas 2 e 3, os estados dos cinco atores implementados e o HP da
+personagem. A espera na área 2 cobre a janela do Type 18 no PCE. A transformação
+visual ainda está em aberto no port. Na área 4, o Type 2 de diagnóstico
+caiu de 20 para 17 HP no PAL 2742. O handoff para STG2A passou no mesmo build,
+incluindo Continue a frio na posição `[76, 160]`.
+
+Ferramentas `tools/probe_stg1a_wave_targets.py` e
+`tools/test_stage1a_pal_event_actions.py`. Os relatórios PCE, PAL e do controle
+Type 2 ficam em `build/stg1a-actor-action-pal-20261204`. A alteração anterior
+do usuário em `dist/valis3_mcd.json` fica no checkout.
+
+## Retomada — VRAM e quadro a quadro da área 2 — 4 de dezembro de 2026
+
+A deduplicação de `e7f0003` manteve o banco de eventos da área 2 em tiles
+837–1076. Adicionei uma proteção de compilação para impedir que o banco
+invada os padrões base ou a SAT em `$B800`. Recompilei em EU/PAL a partir
+de `22f68c5`. A build com a proteção repetiu os 260 PNGs e os registros VDP
+da primeira captura sem diferenças.
+
+Em `build/stg1a-area2-pal-frames-20261204-r1/`, `comparison.csv` registra 200
+pares. São os quadros PAL 2386–2585 e os updates PCE 1–240, amostrados pela
+cadência 6:5. No recorte comum 256×224, excluído o HUD, o fundo tem 100% de
+acordo após normalização RGB, a região de sprites tem 59,96% e o recorte
+completo tem 94,41%. O alvo foi capturado em 320×240 a 49,701 fps. As 64
+entradas da CRAM conferem com a paleta empacotada. A tela usa entre 26 e 34
+cores RGB nos quadros avaliados. O replay PCE parte do save estático.
+
+O resíduo visual da área 2 está nas regiões de sprites. O trace PCE muda o
+objeto 22 de Type 16 para Type 18 no update 216. A paleta da VCE em gameplay
+continua em aberto. Os artefatos e scripts locais ficam em `build/`.
+
+## Retomada — pilha e cache de paleta da STG1A — 4 de dezembro de 2026
+
+A anotação anterior sobre o marcador direto foi superada pela causa confirmada:
+o stack do 68000 começava em `$FFFD00` e invadia a cache de paleta da BIOS em
+`$FFFB80–$FFFC00` durante o desenho dos eventos da área 2. Isso sobrescrevia
+os índices 51–63 depois de o upload da paleta terminar.
+
+`game/makefile` seleciona agora `stage1a_init.s`. Essa inicialização executa
+`BASIC_INIT`, salva o SP recebido, troca para `$FFF500` na RAM reservada ao
+módulo durante `main` e restaura o SP ao retornar. Build EU/PAL:
+`build/stg1a-room2-safe-stack-pal.iso`, SHA-256
+`DDD8CE42E89B7459A71D9DE87E75929F420EAF4CDEAA211B56C33AD74FB853A1`.
+
+O replay chegou ao PAL 4100 a 49,701 Hz. Nos quadros 3518–3522, todas as 64
+palavras em `$FFFB80` conferem com `stage1a_room2_script_pal_late.bin`. As
+capturas são 320×240, com 44–47 cores RGB por quadro. A comparação de fundo
+com o PCE, após remover HUD e regiões SAT de ambos os sistemas, ficou em
+100% para updates 608–611 contra PAL 3519–3522: 38.368/38.368, 37.744/37.744,
+37.744/37.744 e 37.712/37.712. Relatório de comparação:
+`build/stg1a-room2-safe-stack-pal-comparison-r3/`; capturas:
+`build/stg1a-room2-safe-stack-pal-replay-r2/`. O estado VDP foi serializado no
+mesmo replay em `build/stg1a-room2-safe-stack-pal-vdp-r1/vdp-snapshots.json`.
+
+O replay PCE segue baseado em estado estático; a VCE ao vivo não foi comparada.
+Permanecem a análise visual e de comportamento dos demais atores da sala 2,
+os controles da área 3 e a cobertura integral da área 4. Depois de concluir
+STG1A, continuar na ordem do PCE: STG2A, STG2B, STG2C, STG3A, STG3B, STG4A,
+STG4B, STG4C e STG5A, validando H40 320×240 e até 64 cores simultâneas.
+
+## Retomada — transformação Type 18 na área 2 da STG1A — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe`. O Type 16 vira Type 18
+no update PCE 216 da rota de espera. O Type 17 deixa a SAT no mesmo update.
+O Type 18 repete os quadros 52–59 a cada 16 updates, cai com aceleração até
+2,5 px/update e sai da SAT a partir do 283. Seu estado congela no 334.
+O port restaura o estado inicial dos dois atores ao carregar a área 2.
+O roteiro permanece fora da seleção de alvos da onda; o Type 2 recebe dano
+normalmente na área 4.
+
+O packer acrescenta 64 tiles (1077–1140) e reserva as três cores do Type 18
+que faltavam na linha 3. Elas usam os índices 59–61 depois da troca. O offset
+do recurso da paleta é em bytes para a BIOS europeia. O primeiro envio do
+banco ampliado cruzava `$220000` e corrompia o fim dos padrões. A divisão do
+DMA em dois envios produziu os 304 tiles intactos nos snapshots do VDP.
+
+Build EU/PAL `build/stg1a-type18-eu-pal-20261204/stg1a-type18-eu-pal.cue`,
+ISO SHA-256 `d4f1f55c81372f91906c52be89c3a1df78ae40bed9077bc7916ad61350637d85`.
+O teste a 49,701 Hz marcou a troca lógica no PAL 2564 e o primeiro frame
+visível no 2565. Os 64 pixels opacos desse frame conferem com os tiles e a
+CRAM após quantização RGB. O último frame visível é o PAL 2620. Nove pulsos
+de A/C na área 2 renderizaram os mesmos 38 PNGs do controle. Os 128 estados
+amostrados também bateram. O controle da área 4 confirma dano 3 no Type 2.
+Handoff STG2A e Continue a frio passaram. Os relatórios ficam nos diretórios
+`pal-event-test-final`, `vdp-check-final`, `type2-final` e `handoff-final`
+dentro da pasta do build. `dist/valis3_mcd.json` contém a edição preexistente.
+
+Para retomar a comparação visual da área 2, usar esse CUE e os estados do
+VDP e reexecutar a comparação anterior por região SAT até o update 240. O
+timing acima usa o save estático do PCE e a rota de espera, com alvo EU/PAL
+emulado.
+
+## Retomada — revisão quadro a quadro da área 2 até o update 240 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com a transformação
+Type 18 do checkpoint anterior. Em `build/stg1a-area2-compare-20261204`, a
+referência PCE renderiza os 240 updates da espera, corrigindo a ordem das
+metades de 8 px na VRAM e a composição de sprites parcialmente fora da tela.
+Alinhei o primeiro Type 17 ao update 1 e usei a cadência 6:5 para os 200 pares.
+A janela da build corrigida vai do PAL 2388 ao 2587.
+
+Ajustei a âncora visual de Valis em −8 X e −24 Y na área 2. Os 117.000 pixels
+de Valis bateram. A seleção por índice das quatro linhas de CRAM corrige os
+tons dominantes do Type 16 e melhora a fidelidade de suas cores no atlas de
+68,03% para 84,69%. A carga observada fica em até 304 px e 13 sprites por
+linha graças ao recorte das camadas e à remoção das peças vazias de Valis.
+Os 393 tiles dos eventos e os 64 valores de CRAM conferiram no replay.
+
+Coincidência 3-bit no recorte comum 256×224 de 97,03% para 99,37%. Nas regiões
+SAT normalizadas, de 82,35% para 97,73%, com fundo a 100%. Os 21 quadros PAL
+com Type 18 produziram 1.289/1.289 pixels opacos coincidentes. O Type 18
+entra na lógica no PAL 2566 e aparece no 2567. Os resíduos de cor dos Types
+16/17 estão em `verified/residual-colors.json`. A troca de slots livres que
+melhor favorecia o Type 16 piorava a representação do Type 17, por isso foi
+mantida a distribuição compartilhada já validada.
+
+`stg1a-area2-visuais-eu-pal.cue`, ISO SHA-256
+`bd53ced1c6d0652a10bf8db99fcd76688392b77ac6c8e88eaaec6137a4a6a08e`.
+Genesis Plus GX EU/PAL a 49,701 Hz. Passaram A/C durante a transformação e
+o handoff com Continue a frio, em `pal-event-test.log` e `handoff.log`.
+Na área 4, o primeiro replay de medida ficou aquém do gatilho de aparição
+do Type 2. Após realinhar os comandos em +2 quadros PAL por causa do tempo
+de carga, as 56 amostras coincidiram com a build anterior. A onda tirou 3 HP
+no PAL 2744. O teste aceita `--gameplay-frame-offset 2` para esse CUE.
+Os CSVs, JSONs e as capturas comparam os diretórios `baseline` e `verified`.
+O replay do PCE parte do save estático com os dados de paleta do programa.
+
+Na próxima revisão visual, estender a medição à rota em movimento da área 2
+e usar a tabela de resíduos para avaliar a paleta em capturas ao vivo do PCE.
+
+## Retomada — Valis em movimento e paleta dos eventos da área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com as mudanças locais
+dos checkpoints anteriores. Captura em `build/stg1a-area2-movimento-20261204`.
+PCE com alternância RIGHT/LEFT nos updates 13, 68, 128 e 195 e câmera fixa.
+A calibração da inversão em `$24B9` preserva os passos de 4 perto do repouso
+na área 2, conforme o probe PCE `pce-reversal.json`. A coordenada X de Valis
+confere nos 200 quadros PAL, de 2386 a 2585, contra os updates 1–240 do PCE.
+
+O packer calcula os índices visíveis da composição H40. Plane A cobre o HUD
+de Plane B durante a área 2 e libera a linha 1 do CRAM. O Type 16 ocupa essa
+linha. O Type 17 usa as linhas 0, 2 e 3 com mapeamento exato. Após a troca,
+o Type 18 continua na linha 3. Os recursos da área passaram de 393 para 222
+tiles. Os snapshots confirmam todos os tiles, a CRAM e o pico do SAT de 144
+pixels e seis sprites por linha no percurso capturado.
+
+Pixels opacos quantizados no PAL. Type 16 311.949/311.949, Type 17
+88.462/88.462 e Type 18 1.289/1.289. Na transformação no update 216, Valis
+estava em X=68 e continuou para a esquerda. A imagem mostra o Type 18 no
+PAL 2565. A comparação completa 256×224 passou de 98,19% a 99,36%. Os 72.909
+pixels residuais ficam todos dentro dos limites SAT de Valis.
+
+Build `stg1a-area2-movimento-eu-pal.cue`, ISO SHA-256
+`c000c970fe9bc2caa96c56f668878d21d94a1109eecd026983c0f5de3e4bac14`.
+Genesis Plus GX com BIOS EU, 49,701 Hz e 320×240. Com e sem A/C durante a
+rota em movimento, os 200 PNGs e estados de VDP são iguais. Os testes de
+eventos e do handoff STG2A com Continue a frio também passaram. A edição
+anterior em `dist/valis3_mcd.json` continua no checkout.
+
+Para a próxima revisão visual da área 2, usar os pares do CSV para confrontar
+os quadros de caminhada de Valis com a sequência PCE. Os atores de roteiro
+já passaram a comparação de cores na rota medida.
+
+## Retomada — sequência e posição dos passos de Valis na área 2 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com as alterações
+locais anteriores. O código PCE usa as poses `44, 45, 41, 42, 43, 41`,
+com durações `8, 8, 6, 8, 8, 6`. O cronômetro reinicia na pose 40 ao parar
+e continua em passos subpixel e nas inversões com velocidade não zero.
+`tools/pack_stg1a_room1_walk.py` empacota as peças dos descritores no estado
+STG1A, mantém os índices da paleta de Valis e aplica os offsets SAT de cada
+peça. O ID 41 usa 16 px a X−8, em vez do alinhamento X−16 das poses de 32 px.
+Os 128 tiles ocupam 1059–1186, após o banco dos eventos da sala.
+
+Em `build/stg1a-area2-passos-20261204`, o comparador confirmou o ciclo nos
+240 updates PCE e a SAT de Valis nos 200 pares PAL 2387–2586. Em caminhada,
+são 94.484/94.484 pixels opacos (47.598 antes). A imagem completa 256×224
+coincidiu em 11.468.800/11.468.800 após quantização RGB. No update 216 o
+Type 18 aparece no PAL 2566. Valis está em X=68, pose 41, para a esquerda.
+Quatro pulsos de A/C durante a caminhada preservaram os 200 quadros e
+snapshots de VDP. Os testes de evento e do Continue de STG2A passaram.
+
+`stg1a-area2-passos-eu-pal.cue`, ISO SHA-256
+`b65ec01ecfe645e7c522913f44c0169c9605330dc44fcec64820c70d57345530`.
+Genesis Plus GX, BIOS europeia, 49,701 Hz e 320×240. A referência PCE
+continua sendo a rota sintética iniciada com o save estático. A correção
+abrange Valis no chão da área 2. Para medir recortes que faltam da STG1A,
+reusar a captura por peça com Valis no ar e no percurso até o buraco, antes
+de comparar a entrada da área 3. O release em `dist/` permanece como estava.
+
+## Retomada — poses aéreas da área 2 e entrada da área 3 — 4 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `574ebfe` com os ajustes locais
+anteriores. Os relatórios estão em `build/stg1a-area2-ar-20261204`. O replay
+PCE combina um pulo sustentado para a direita, um toque curto para a esquerda
+e a queda pelo buraco pela direita. A pose 46 compõe três peças na subida.
+A pose 47 compõe quatro peças no sentido da queda. O pack reaproveita a peça
+656 das duas poses e mantém os offsets dos descritores `$867D` e `$AF6F`.
+O banco de Valis tem 160 tiles em 1059–1218.
+
+Na área 2, a borda esquerda dá suporte até X=132 na posição anterior ao
+avanço horizontal. A saída a pé congela a pose da caminhada até a velocidade
+de descida 16. Na descida do pulo, o corte para a pose 47 ocorre no passo
+com velocidade 2. A velocidade armazenada continua a crescer após o limite
+de cinco pixels por update. A aterrissagem é corrigida no update seguinte
+à chegada ou à passagem pelo piso, como na captura PCE.
+
+PCE solicita a área 3 no update 220, X=155/Y=368. A build EU/PAL reproduziu
+a SAT e todos os 10.436.608 pixels quantizados dos 182 quadros visíveis da
+área 2. A troca Type 16 → Type 18 aparece no PAL 2567 (update 216).
+O PAL 2570 preserva na SAT o update 219 durante o carregamento. A área 3
+é exibida no PAL 2571 e seu roteiro avança no 2572. Os testes de A/C dos
+eventos e o Continue a frio de STG2A também passaram.
+
+`stg1a-area2-ar-eu-pal.cue`, ISO SHA-256
+`be061815259203545d704bb83c7c91fd20c94fa22e550f34a665bce5753d89d3`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. A referência começa no save
+estático do PCE. Na próxima comparação da área 3, usar a troca da CRAM e
+do mapa no PAL 2571 como ponto inicial e alinhar o contador do roteiro à
+inicialização da área 3 no PCE antes de comparar seus sprites e fundos.
+
+## Retomada — alinhamento dos sprites de Valis com o PCE — 4 de dezembro de 2026
+
+Build `build/stg1a-room1-walk-eu-pal-r2.iso`, EU/PAL a 49,701 Hz,
+SHA-256 `0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68`.
+O banco da área 2 tem 222 tiles de eventos e 160 tiles de Valis.
+
+Comparei 200 quadros PAL (2388–2587) com os updates PCE 1–240, na cadência
+6:5 e no recorte comum 256×224. As entradas RIGHT/LEFT em PAL 2397, 2443,
+2493 e 2549 correspondem às mudanças PCE nos updates 13, 68, 128 e 195.
+Capturas iniciadas um quadro PAL antes ou depois deslocavam os pares e davam
+a impressão de erro de origem. Com a sincronização corrigida, a coordenada e
+o desenho coincidem em todos os 200 pares.
+
+No comparador quantizado para RGB de 3 bits, os 11.468.800 pixels da tela
+comum coincidiram (100%). Fundo: 8.376.138/8.376.138; regiões de sprites:
+788.662/788.662; Valis: 109.694/109.694. Types 16, 17 e 18 também coincidiram
+integralmente, com 311.949, 88.462 e 1.289 pixels opacos. A comparação está
+em [`comparacao-area2.png`](../build/stg1a-room1-walk-compare-r5-20261204/comparacao-area2.png)
+e os dados em [`report.json`](../build/stg1a-room1-walk-compare-r5-20261204/report.json).
+
+A referência PCE parte do save estático da STG1A e usa entradas sintéticas;
+este replay não é uma captura ao vivo de gameplay no Mednafen. Retomar pela
+comparação da entrada da área 3 e alinhar o contador do roteiro à troca de mapa
+e CRAM no PAL 2571, conforme o checkpoint anterior.
+
+## Retomada — posição dos sprites na entrada da área 3 — 4 de dezembro de 2026
+
+Base `9aa3861`, branch `checkpoint/2026-12-01-frames`. Conferi a captura
+EU/PAL da rota com queda (`build/stg1a-area2-ar-20261204/verified`) contra
+a SAT da inicialização independente do PCE
+(`build/stg1a-review-20261204/area3-entry/trace.json`, rotinas `$42A3` e
+`$42D8`). A referência PCE parte do save estático. Usei as coordenadas já
+convertidas para a origem da tela em ambos os sistemas.
+
+O snapshot PAL 2570 tem o display desativado. No 2571, a CRAM da área 3 já
+entrou, a SAT ainda guarda o tile 1003 da área anterior em (176, 11) e o PNG
+mostra a faixa superior preta, partes do cenário anterior e partes do novo.
+No 2572, o PNG já mostra o fundo da área 3 em toda a janela comum de 256×224.
+
+Para os 23 quadros PAL 2573–2595, usar o contador gravado em `pal-vdp.json`
+menos 1 como referência para a SAT do PCE. A peça superior do Type 19
+(tile MD 1680, padrões PCE 688/732) fica em X=152 e bate em X/Y nos 23
+pares. A peça esquerda do Type 22 (tile MD 1109, padrão PCE 480) fica em
+X=14. Está abaixo da janela comum na primeira amostra e nas 22 seguintes
+coincide em Y em 18 pares. Nos outros quatro, o Mega CD fica 8 px abaixo
+do PCE.
+
+| Quadro PAL | Update PCE | Y PCE | Y Mega CD |
+| --- | --- | --- | --- |
+| 2577 | 7 | 200 | 208 |
+| 2582 | 13 | 152 | 160 |
+| 2587 | 19 | 104 | 112 |
+| 2592 | 25 | 56 | 64 |
+
+O espaçamento regular sugere conferir quando a posição do Type 22 entra na
+SAT nos quadros PAL que avançam dois updates. A medição cobre a peça indicada
+e a janela de entrada, com a posição dos outros atores ainda em aberto.
+
+Os registros já existentes confirmam que RIGHT altera `$24B9`, mas preserva
+posição, câmera e SAT durante os 1027 updates da rota de controle PCE
+(`build/stg1a-vram-layout-20261204/area3-control-gate-20261204/comparison.json`).
+O `handoff.log` da build da queda registra a chegada a STG2A em (32, 160)
+nas duas rotas testadas e o Continue a frio em (76, 160). O quadro misto da
+saída da área 4 permanece documentado na auditoria de saída.
+
+## Retomada — Type 22 e transição para a área 3 — 4 de dezembro de 2026
+
+A diferença de 8 px registrada acima vinha do pareamento. A SAT capturada
+representa a posição calculada na iteração PAL anterior. Usar o contador
+anterior resolve também os quadros em que a lógica avançou dois updates.
+Subtrair 1 do contador atual, como na medição anterior, deslocava a referência
+PCE em um update nesses quadros. Exemplo: a SAT do PAL 2577 na build antiga
+mostrava o update 6, em Y=208. O Y=200 pertence ao update 7.
+
+O comparador `tools/compare_stg1a_area3_type22.py` confirmou os 23 pares
+originais e os 854 pares da build nova (PAL 2574–3427, updates PCE amostrados
+entre 2 e 1025). Em 794 pares a peça esquerda estava na janela PAL de 240
+linhas. Em 170 pares o contador avançou dois updates. Os CSVs de ambos os
+replays estão em `build/stg1a-area3-sprite-timing-20261204`.
+
+O quadro misto era visível na build anterior. O carregador agora limpa a
+SAT e aguarda o VBlank antes de habilitar o vídeo da área 3. No PAL 2571,
+durante a troca de mapa e CRAM, a saída inteira fica preta. No 2572, a área
+aparece completa, sem sprites antigos. O recorte de 256×224 coincide em
+57.344/57.344 pixels com o fundo de referência do PCE após quantizar RGB
+para três bits. O mesmo quadro era o primeiro completo na build anterior.
+O roteiro começa a avançar no PAL 2573. A comparação cobre a rota em EU/PAL
+de 49,701 Hz e usa a referência PCE em replay a partir do save estático.
+
+`build/stg1a-area3-sprite-timing-eu-pal.iso` tem SHA-256
+`0fefa7ee3deab7024b5f3d8b558e1e1cd66599f684e17d22feff30b03eb0fd33`.
+Os PNGs e a SAT estão na pasta `verified` da captura. O resumo da
+transição está em `transition.json`.
+
+## Retomada — sincronização dos sprites da área 3 — 5 de dezembro de 2026
+
+Os tiles dos atores passam a ser enviados após o VBlank que publica a SAT
+da iteração anterior. As duas transferências podem ocorrer nesse VBlank.
+O Type 22 foi movido para 1112–1363. O banco da abertura termina no tile 1111
+e os bytes dos recursos gráficos são os mesmos.
+
+No replay EU/PAL de 49,701 Hz, os 854 pares dos Types 19 e 20 conferiram em
+posição, tamanho, presença na SAT e conteúdo dos tiles. A peça esquerda do
+Type 22 conferiu nos mesmos 854 pares. Os sete quadros amostrados da abertura
+conferiram, incluindo todos os 16 tiles da peça do update 8. Nos 15 PNGs
+remedidos para o Type 19, os 1.634 pixels quantizados que distinguem as poses
+conferiram com a pose esperada. A referência é o mesmo trace PCE derivado do
+save estático.
+
+PAL 2571 permanece preto durante a troca. O PAL 2572 exibe o fundo completo
+da área 3 e coincide com os 57.344 pixels quantizados do recorte de referência.
+Passaram as regressões de A/C nas áreas 2 e 3 e as duas rotas para STG2A,
+incluindo Continue a frio. A auditoria de layout confirmou os limites dos
+bancos de tiles e das tabelas VDP.
+
+ISO `build/stg1a-area3-sprite-sync-eu-pal.iso`, SHA-256
+`f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`.
+Evidência local em `build/stg1a-area3-sprite-sync-20261205`, com
+`actor-audit/type19-type20-frames.csv`, `type22-frames.csv`,
+`visual-regression.json`, `event-actions` e `handoff`.
+
+## Retomada — verificação EU/PAL e sprites da área 3 — 4 de dezembro de 2026
+
+A recaptura longa usa EU/PAL a 49,701 Hz, 320×240, com o ISO atual 0da2bdbba94fd867e379d8ed22f9c4cc111cdbd0f5372fe14a1f7d8a54502a68. O roteiro PCE é o trace completo de build/stg1a-room2-replay-20261204/pce-script-vram-trace.json, derivado do save estático japonês; o trace antigo de 2026-12-03 perde entradas SAT depois do update 9 e não deve ser usado para comparar os atores tardios.
+
+O replay PAL cobriu 1.073 quadros, alcançou o update 1027 no PAL 3427 e já mostra a quarta área no PAL 3450. As posições x=152 foram iguais nas amostras PCE 2/PAL 2573, PCE 3/PAL 2574, PCE 5/PAL 2576, PCE 7/PAL 2577, PCE 8/PAL 2578 e PCE 99/PAL 2653. O Type 22 teve 853/854 pares iguais, com 794 quadros visíveis; o único desencontro é um quadro repetido da SAT anterior durante avanço de dois updates no PAL 3422.
+
+A pose PCE do update 1 em y=8 não aparece antes da entrada PAL. A troca exibe a imagem da área anterior no PAL 2571, preto no PAL 2572 e o primeiro quadro completo da área 3 no PAL 2573. Manter como diferença de entrada/timing para revisar; não deslocar coordenadas com base nisso. Nenhuma correção de código foi feita.
+
+Artefatos: build/stg1a-area3-entry-eu-pal-r2-full-20261204/sprite-position-compare.json e current-type22.csv. Próximo passo: comparar as peças Type 19/20 e o restante dos quadros, conferir a sequência visual da saída para a área 4, depois concluir a área 4 e a passagem a STG2A.
+
+## Retomada — comparação quadro a quadro dos Types 19 e 20 — 4 de dezembro de 2026
+
+A correção da transição entrou em `dc90597` e foi enviada para
+`origin/checkpoint/2026-12-01-frames`. A auditoria abaixo usa a ISO corrigida
+`0fefa7ee3deab7024b5f3d8b558e1e1cd66599f684e17d22feff30b03eb0fd33`.
+Comparei a SAT dos PAL 2574–3427 com a SAT do PCE pelo contador da iteração
+PAL anterior. Foram 854 pares na janela de 320×240 do Mega CD. A posição
+esperada veio dos descritores e da SAT do trace `pce-script-vram-trace.json`.
+
+| Ator | Posição, tamanho e presença na SAT | Padrões na VRAM ao fim do quadro |
+| --- | ---: | ---: |
+| Type 19 | 854/854 | 544/854 |
+| Type 20 | 806/854 | 608/854 |
+
+O Type 19 manteve a posição em todos os pares. Em 302 pares do primeiro
+banco, a VRAM capturada já continha a pose seguinte enquanto a SAT mantinha
+a geometria da pose anterior. Em 14 de 15 PNGs amostrados, os pixels que
+distinguem as poses mostram a pose seguinte. O caso restante mostra a pose
+anterior durante a varredura, apesar do snapshot já conter a nova. Há ainda
+oito divergências de hash no banco tardio. Em seis delas o hash confere com
+a pose carregada mais recentemente.
+
+O Type 20 teve dois sprites ausentes da SAT em 48 quadros, do update PCE
+610 ao 704. Em todos, a pose em RAM estava desatualizada e o Type 19 mudava
+de pose no mesmo update. O retorno antecipado de
+`stage1a_update_room2_late_actor_tiles` deixa o Type 20 sem carregar a nova
+pose nesse update. Na primeira fase há ainda 198 pares com a geometria
+certa e a VRAM do fim do quadro já na pose seguinte do Type 20. Essa contagem
+é de snapshots, com verificação de pixels feita para a amostra do Type 19.
+
+No sprite complementar do update 8, a peça em (152, 10) tem a posição
+esperada. Seu hash confere com os primeiros 13 tiles originais e três do
+Type 22. O banco complementar chega ao tile 1111 e o Type 22 começa no 1109.
+
+Relatórios locais em `build/stg1a-area3-sprite-timing-20261204/actor-audit`:
+`type19-type20-frames.csv`, `actor-report.json` e `type19-early-raster.json`.
+A captura complementar com IDs de pose em RAM está em `actor-audit-ram`.
+Os três achados ficaram registrados para a próxima revisão do agendamento
+das transferências de sprites e do limite dos bancos em VRAM.
+
+
+## Retomada — captura r3 e posições dos sprites — 5 de dezembro de 2026
+
+O alvo foi alterado pelo usuário para US/NTSC a 60 Hz. O ISO r3 abaixo continua sendo uma captura EU/PAL de 49,701 fps e serve como referência visual anterior, não como validação da cadência final. A versão NTSC deve usar H40/V28, 320×224 ativos, e um update PCE por VBlank; V30/240 linhas fica fora do perfil NTSC. O código de segurança US já é o padrão do build. O build atual usa 64 cores simultâneas.
+
+A ISO r3, `build/stg1a-room1-walk-eu-pal-r3.iso`, mede 3.344.384 bytes e tem SHA-256 `f27b2ab526df1a36891f4ddf14ce555bacad056aabd2b594fd238257cee7660d`. A captura EU/PAL está em `build/stg1a-area3-entry-eu-pal-r3-full-20261205`: 1.073 quadros entre PAL 2378 e 3450, área 3 completa a partir do PAL 2573, update 1027 a partir do PAL 3429 e entrada da área 4 no PAL 3450.
+
+A comparação quadro a quadro usa o trace PCE japonês do save estático e o SAT da iteração PAL anterior. O Type 22 conferiu posição em 854/854 pares, com a peça visível em 794; a base atual é 1112. O Type 19 conferiu o envelope em 785/854 pares. Uma ausência ocorre no update 608 durante a troca de mapa/paleta. As outras 62 diferenças são só as caixas: 35 têm 8 px de linhas transparentes na caixa SAT do PCE e 27 usam a caixa MD 32×32 para partes PCE 16×16. As amostras visuais favorecem offset (0,0), sem deslocamento consistente. O Type 20 alinhou todas as 413 poses visíveis; nos outros 441 pares estava fora da janela nos dois sistemas.
+
+O relatório CSV detalha cada par em `build/stg1a-area3-entry-eu-pal-r3-full-20261205/sprite-position-compare.csv`; o resumo está em `sprite-position-compare.json`, junto com `current-type22.csv`. Essa execução não mudou o código do renderer. Ela confirma a posição no trecho roteirizado da área 3, mas não conclui STG1A nem substitui uma gravação de gameplay PCE. Próxima etapa: abrir os saves Mednafen fornecidos, comparar a seção interativa e fechar a área 4 seguindo a ordem original das fases PCE.
+
+## Retomada — área 4 completa e passagem para STG2A — 5 de dezembro de 2026
+
+Build `build/stg1a-area4-full-eu-pal-r5.iso`, SHA-256
+`ca0942375c1f5989df7416bfdae012e05c90fbb9c155501c67d12997550e3692`.
+Genesis Plus GX com BIOS europeia, 49,701 Hz. Comparei a rota vinda da
+área 3 e a partida direta de um checkpoint da área 4. Ambas seguram RIGHT
+até a saída. A referência é a inicialização separada da área 4 do PCE a
+partir do save estático, com transferência após o update 237. O alinhamento
+6:5 foi calibrado pela posição de Valis e da câmera antes do inimigo.
+
+Na rota contínua, os dez pares finais amostrados da área 3 mantêm a
+posição do Type 22. O PAL 3429–3432 fica preto durante o carregamento.
+O 3433 mostra a área 4 com mapa, paleta e SAT prontos. O carregador restaura
+os padrões base reutilizados pela área 3 e envia a paleta depois de preparar
+a VRAM para que o VBlank não altere o endereço durante esses envios.
+
+Em cada rota, os 198 quadros PAL cobrem a área 4 do update PCE 1 ao 237.
+Foram 11.007.051/11.007.051 pixels de fundo e 111.041/111.041 pixels opacos
+de Valis no recorte comum, após quantizar RGB. Valis reaproveita as peças
+existentes e sua animação segue os updates de movimento até a parede.
+O Type 2 conferiu em posição, quadro e orientação nos 81 pares com o ator.
+Os 21.373 pixels do Type 2 conferem com o mapa de cores do port, com
+5.233 coincidências sem a remapagem. O desenho corrige os 8 px em Y e o
+espelhamento. Junto à parede, o mergulho reutiliza a trajetória relativa
+existente a partir da posição atual. A escrita da pose usa bytes separados
+para evitar o acesso desalinhado que travava o 68000 ao criar o inimigo.
+
+Na mesma rota contínua, a tela fica preta no PAL 3634, a mudança de módulo
+ocorre no PAL 3650 e o 3702 é o primeiro quadro visível de STG2A. A paleta
+de STG2A já está completa nesse quadro e os sprites já estão na SAT. O
+teste confirmou a chegada em (32, 160) e Continue a frio em (76, 160).
+O teste separado da onda carregada marcou 3 pontos de dano no PAL 2742
+com a aproximação calibrada de 122 quadros PAL de RIGHT.
+
+Artefatos em `build/stg1a-area4-full-20261205`: `area3-to-area4.csv`,
+`area3-exit-type22.csv`, `release-natural/area4-comparison.csv`,
+`release-direct/area4-comparison.csv` e `release-check/handoff/handoff.json`.
+O trace PCE encerra na transferência de disco e não mede as imagens de
+carregamento de STG2A. Outros percursos e VCE de gameplay ao vivo continuam
+fora da cobertura desta comparação.
+
+## Retomada — auditoria de STG2A e saída para STG2B — 5 de dezembro de 2026
+
+`STAGE2` agora grava o scroll horizontal no VDP enquanto mantém o HUD fixo.
+O DMA anterior deixava a tabela de scroll zerada durante a caminhada. Em
+`STAGE2A2` e `STAGE2B`, o compilador agrupava campos de um byte de
+`StageCombat` em uma escrita longa no endereço ímpar `$FFC727`. O 68000
+parava no meio da inicialização do encontro. A rotina passa a escrever cada
+campo separadamente.
+
+O primeiro quadro de cada módulo já tem mapa, HUD, SAT e as 64 palavras de
+CRAM da sala. A tela fica escura durante a transferência de módulos. Após a
+espera da BIOS, a entrada aguarda uma linha do intervalo `$E0–$E7` do V28
+para habilitar a imagem ainda no blanking vertical. Isso elimina a faixa
+preta que aparecia no topo do primeiro quadro nos testes intermediários.
+
+| Primeiro quadro completo | EU/PAL 49,701 Hz | US/NTSC 59,923 Hz |
+| --- | ---: | ---: |
+| Entrada de STG2A `(32, 160)` | 2331 | 2325 |
+| Trecho da cachoeira `(80, 172)` | 3131 | 3141 |
+| Entrada de STG2B `(32, 128)` | 3418 | 3448 |
+| Continue a frio em STG2B | 2332 | 2324 |
+
+O replay percorreu as quatro telas de `STAGE2` e as duas de `STAGE2A2`.
+O checkpoint de saída tem CRC válido e preserva posição e inventário no
+Continue a frio nos dois perfis. Na rota PAL, a câmera fica 2 px atrás
+do estado de movimento nos quadros 2433 e 2434, durante o primeiro encontro,
+e volta ao valor esperado no 2435. O teste de campanha US/NTSC mais longo
+chegou ao módulo do chefe de STG2C e parou antes de STG3A. A saída da
+STG2A foi validada separadamente.
+
+A referência de gameplay é o disco PCE japonês em Beetle PCE Fast,
+retomado do fim da cidade em `states/city_pce_after_boss.mednafen.gz`.
+O replay entra em STG2A e atravessa o primeiro fosso e as plataformas
+seguintes. O CSV contém os 1.088 quadros PAL da entrada até STG2B, com 107
+pares temporais no trecho inicial do PCE (59,820 Hz), em recorte de
+256×224. Depois desse trecho, os percursos se separam. O PCE tem três
+salas, terreno vertical, buracos e encontros diferentes. O port tem dois
+módulos com janelas de partidas salvas e terreno contínuo no início. A
+passagem original do PCE para STG2B ficou sem captura contínua. Os slots
+`mc0` e `mc1` do diretório do usuário fornecem imagens da cachoeira, mas
+o Beetle PCE Fast rejeita o formato de estado nativo do Mednafen.
+
+Artefatos locais em `build/stg2a-audit-20261205`, com `comparison/frames.csv`,
+`comparison/report.json`, `comparison/transicoes.png`, `final-pal` e
+`final-ntsc`. ISOs de teste em `build/stg2a-frame-sync-eu-pal.iso` e
+`build/stg2a-frame-sync-us-ntsc.iso`.
+
+Para retomar a auditoria, use uma gravação nativa do PCE que termine em
+STG2B e marque as transições das três salas antes de comparar os limites
+de cada módulo. O replay `pce-path-842` chega às plataformas depois do
+escorpião e tem estados intermediários em `s0900.bin` e `s1200.bin`.
+
+## Retomada — scroll durante a coleta em STG2A — 5 de dezembro de 2026
+
+A coleta de energia em X=160 disparava o primeiro efeito sonoro depois de
+um Continue a frio. Nesse ponto, o sub-CPU ainda precisava preencher os
+bancos PCM. O 68000 principal ficava esperando `CMD_PLAY_SFX` enquanto a
+tabela de scroll ainda tinha o valor da imagem anterior. O sub-CPU agora
+prepara esses bancos uma vez, junto com o primeiro `CMD_REPEAT_CDDA`, e
+conserva a preparação sob demanda para os demais caminhos de áudio.
+
+No mesmo replay EU/PAL, o scroll horizontal da camada A passou de −38 e
+−38 para −40 e −42 nos quadros 2433 e 2434. O jogador avança de X=160 para
+162 nesses quadros. O scroll conferiu com a câmera em todos os 741 quadros
+visíveis de `STAGE2` em EU/PAL e em todos os 746 em US/NTSC. O HUD ficou
+fixo nos dois perfis.
+
+A primeira entrada em STG2A foi adiada pela preparação inicial em dois
+quadros PAL e três NTSC. As entradas pelo percurso contínuo em `STAGE2A2`
+e `STAGE2B` mantiveram os quadros da revisão anterior. A tela mostrou
+mapa, HUD, sprites e paleta completos na entrada em STG2B, e o Continue a
+frio restaurou `(32, 128)` com o inventário salvo nos dois perfis.
+
+Capturas locais em `build/stg2a-scroll-transition-20261205`, com
+`EU-PAL-scroll.csv`, `US-NTSC-scroll.csv` e os CUEs em `EU-PAL` e `US-NTSC`.
+
+A gravação independente no Mednafen 1.32.1 reproduziu os saves do usuário
+da cachoeira a partir do disco japonês. O replay chega ao chefe. As
+tentativas de combate terminam no bloco STG2A, sem gravar a passagem original
+para STG2B. O slot de referência `.mc2` da raiz carrega o bloco STG2B e
+permitiu registrar uma sequência de controle da floresta.
+
+No port, os quadros PAL 3361–3417 ficam pretos. O 3418 é o primeiro
+quadro visível de STG2B. Em NTSC, o preto cobre 3381–3447 e a imagem
+entra no 3448. O CSV `port-transition-frames.csv` descreve a janela PAL.
+Após a entrada, `stg2b-controle-frame-pairs.csv` pareia 21 quadros PAL com
+a captura da floresta carregada separadamente no Mednafen, em função do
+tempo desde o início de cada sequência. A imagem do port tem uma faixa
+escura acima da floresta que a referência do save não tem. Esse controle
+não mede a duração da transição no PCE.
+
+## Retomada — STG1A US/NTSC confirmada com BIOS v1.00 — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base antes deste registro `1d73473`.
+O alvo continua US/NTSC 60 Hz, H40/V28, 320×224. A recaptura foi repetida com
+a BIOS US v1.00 indicada pelo usuário, SHA-256
+`779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`.
+
+Na rota de 4.071 quadros a 59,923 Hz, os 237 updates da área 4 continuam 1:1
+com o trace PCE derivado do save estático: posição do jogador em 237/237,
+13.308.237/13.308.237 pixels iguais no recorte PCE compartilhado, Type 2 em
+97/97 poses SAT e 25.562/25.562 pixels iguais após remapeamento. O módulo troca
+para STG2A no quadro NTSC 3922; a imagem começa no 3982. Relatórios em
+`build/stg1a-area4-full-20261205/ntsc-audit/release-natural-clean-us-bios`.
+
+As ações NTSC da área 4 passaram: contato 24→22 HP e 90 ticks de
+invulnerabilidade; RUN+DOWN derrota o Type 2 no quadro 2848 sem ferir Valis;
+diagnóstico com 20 HP mede 3 de dano no dash, 3 no PCE II carregado e 2 no PCE
+II rápido. PCE II virado para longe não acerta, o controle sem ataque mantém o
+inimigo em 2 HP e toma só contato, RUN+DOWN não cria onda e UP+C gasta 4 MP sem
+criar onda normal. A/C também não altera os scripts dos atores nas áreas 2 e 3
+em NTSC; o Type 18 aparece no update-fonte 216 (quadro NTSC 2626), e 38 imagens
+da área 2 e nove da área 3 coincidem entre os controles. A trilha validou também a
+saída da fase e o Continue em NTSC: checkpoint e inventário são preservados,
+inclusive uma posição STG2A deslocada para X=86 após reboot. Artefatos estão
+em `build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3` e
+`handoff-clean-us-bios-r2`.
+
+O trace visual PCE continua sendo um replay sintético iniciado de estado
+estático; não equivale a gravação nativa de gameplay. STG1A segue aberto para
+produzir referência PCE ao vivo de VCE/CRAM e caracterizar atores fora das
+rotas medidas. Não iniciar revisão final de STG2A antes de resolver essas
+lacunas ou registrar que a fonte necessária não existe nos saves fornecidos.
+
+Foi localizado o CUE PCE em `H:\Valis_3_(NTSC-J)_[TJCD0009]`. O estado
+`city_pce_after_boss.mednafen.gz` roda no Beetle PCE Fast a 59,820 Hz e foi
+capturado por 4.200 quadros; é uma sequência narrativa e o estado muda para
+STG2A perto do quadro 3612, sem gameplay STG1A. O estado estático
+`states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1` é
+decodificável, mas `retro_unserialize` do core local o rejeitou. Mednafen
+1.32.1 abriu o disco, porém Computer Use não conseguiu ativar a janela para
+carregar o slot; nenhum save original foi alterado. Captura narrativa em
+`build/stg1a-area4-full-20261205/ntsc-audit/pce-live-rescue-r1`.
+
+O parser confirma que o estado estático STG1A e a serialização atual do core
+Beetle PCE Fast usam esquemas diferentes (240 campos contra 210; por exemplo,
+`cdda.CDDADiv` tem 8 bytes no estado e 4 no core). A tentativa de adaptar esse
+estado não produziu uma captura de gameplay válida. As alterações rastreadas
+que já estavam no workspace — `dist/valis3_mcd.json`,
+`game/res/gfx/stage2b_state_maps.bin` e `tools/pack_phase2_wide.py` — permanecem
+fora do commit de documentação.
+
+## Retomada — CRAM do replay PCE estático — 5 de dezembro de 2026
+
+Executei o loop PCE `$42D8` sem entradas de jogador e com VBlank sintético,
+partindo do estado estático STG1A. Na área 2, os 334 updates cobrem a aparição
+de Type 18 no update 216; as 334 snapshots de CRAM são idênticas. Na área 3,
+1.027 updates foram executados e 35 snapshots selecionadas (updates 1–30,
+607–609 e 1026–1027) são idênticas entre si. Na área 4, as 237 snapshots são
+idênticas. Os dumps têm 1.024 bytes cada (512 palavras CRAM PCE). Esse resultado
+descreve somente o replay sintético derivado do save estático; não verifica
+mudanças de paleta durante gameplay real.
+
+Relatórios e dados em
+`build/stg1a-area4-full-20261205/ntsc-audit/pce-source-area2-ntsc-r1.json`,
+`pce-source-area2-cram-ntsc-r1`, `pce-source-area3-ntsc-r1.json`,
+`pce-source-area3-cram-ntsc-r1`, `pce-source-area4-ntsc-r1.json` e
+`pce-source-area4-cram-ntsc-r1`. Manter como lacunas da STG1A a trajetória de
+câmera pós-dano, atores fora da rota observada e a captura VCE/CRAM nativa.
+Seguir a ordem de fases do disco PCE quando essas evidências estiverem
+resolvidas ou quando ficar documentado que não há save STG1A de gameplay entre
+os arquivos fornecidos.
+
+## Retomada — floresta e transição nativa para STG2B — 5 de dezembro de 2026
+
+A primeira janela de STG2B começava no BAT 0 e exibia seis linhas vazias
+entre o HUD e a floresta (Y=40–87 no Mega CD). O empacotamento agora inicia
+essa janela no BAT 7 e completa sua parte inferior com as linhas que já
+estavam na segunda janela. A alteração troca as referências do mapa e usa a
+mesma coleção de tiles e paleta. As 48 linhas aparecem no primeiro quadro
+da floresta e nos 20 seguintes em EU/PAL e US/NTSC. O Continue a frio
+restaurou a posição (32, 128) e o inventário nos dois perfis.
+
+No Mednafen 1.32.1, o replay de comandos reproduziu a vitória começando de
+um estado salvo durante a luta, quando o chefe tinha 45 HP. A gravação do
+disco japonês segue continuamente pela derrota, a saída da cachoeira e a
+entrada na floresta. O estado final confirma o bloco STG2B.
+
+| Marco | PCE | Mega CD EU/PAL | Mega CD US/NTSC |
+| --- | ---: | ---: | ---: |
+| Primeira explosão da derrota | 1718 | | |
+| Início do escurecimento da cachoeira no PCE | 2083 | | |
+| Primeiro quadro preto da passagem | 2133 | 3361 | 3381 |
+| Primeiro quadro com cenário de STG2B | 2295 | 3418 | 3448 |
+| Primeiro quadro de STG2B com a personagem | 2296 | 3418 | 3448 |
+| Duração da tela preta | 2,708 s | 1,147 s | 1,118 s |
+
+O vídeo nativo tem 2.601 quadros. Cada CSV pareia 599 quadros da gravação,
+de 1718 a 2316, com o perfil do Mega CD mais próximo pelo tempo de vídeo
+relativo ao primeiro quadro com cenário e personagem. No PCE, a explosão e
+o escurecimento precedem o carregamento. No Mega CD, o fim do trecho
+jogável da cachoeira é seguido diretamente pela tela preta.
+
+Artefatos locais em `build/stg2b-transition-audit-20261205`:
+`transicao-pce-nativa/capture.mov`, `transicao-comparada.png`,
+`transicao-relatorio.json`, `US-NTSC-transicao-quadro-a-quadro.csv` e
+`EU-PAL-transicao-quadro-a-quadro.csv`. A imagem
+`floresta-antes-depois-pce.png` mostra a correção do recorte da floresta.
+
+## Retomada — animação de dano da STG1A em NTSC — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`; base desta retomada `80a798a`. O alvo
+permanece US/NTSC 60 Hz, H40/V28, 320×224, dentro das 64 cores simultâneas do
+Mega Drive.
+
+- O trace parte do save estático STG1A e usa entradas sintéticas RIGHT 1–141,
+  LEFT 142–180 e neutras depois disso. O loop PCE `$42D8` foi executado com
+  VBlank sintético e as três chamadas PSG ignoradas. Isso não é uma captura de
+  gameplay nativa do Mednafen. A tentativa sem os skips de PSG parou em `$5548`;
+  use `call_source_frame_with_sound_skips` para reproduzir este trace.
+- Primeiro contato: update PCE 317, HP 24→22 e temporizador 90. A animação
+  muda nos updates 318–363 (46 updates); a pose normal retorna em 364. A
+  invulnerabilidade continua até o segundo contato no update 407, quando HP
+  cai para 20 e o temporizador reinicia em 90.
+- O packer agora reúne PCE II (23 quadros), RUN+DOWN (32) e dano (46): 25
+  padrões de sprite, 101 quadros, 199 entradas SAT e 256 tiles nos IDs
+  997–1252. O bloco Type 2 permanece em 1280–1443. A paleta PCE 5 mapeia sem
+  erro para a CRAM 3 do Mega Drive.
+- `stage1a_state.c` seleciona a pose de dano pelo temporizador. A compilação
+  US/NTSC gerou `build/valis3-stg1a-hurt-ntsc-r1.iso` (SHA-256
+  `F79F20A485E52E1FC008A6CC10983D1ECDEAD332FB71F31FF37D24E95519BD5D`). O
+  Genesis Plus GX reportou 59,923 Hz. A captura reproduziu o primeiro contato
+  em RAM 2843 e o segundo em RAM 2933; RUN+DOWN continuou causando 3 de dano e
+  derrotando Type 2 no quadro 2848.
+- Evidências locais em
+  `build/stg1a-area4-full-20261205/ntsc-audit/`: `pce-post-damage-state-r5.json`,
+  `pce-post-damage-source-r5/`, `action-hurt-r1/` e
+  `combat-hurt-clean-us-bios-r3/`.
+
+A revisão quadro a quadro corrigiu dois problemas no empacotador: ordem de bits
+horizontal dos tiles PCE e aplicação duplicada do flip nas poses capturadas
+viradas à esquerda. A build experimental `build/valis3-stg1a-hurt-ntsc-r3.iso`
+tem SHA-256 `71A948D31E7ED12E757378FD98B10E36EFFF583BC5190692CF87EEA4015040A9`.
+Genesis Plus GX reportou 59,923 Hz; contato e dash passaram novamente.
+
+Os 46 updates PCE 318–363 e os quadros Mega CD 2845–2890 estão alinhados em
+(0,0). A máscara-fonte confere em 23.052/23.052 pixels; o alvo confere
+integralmente em 38/46 quadros. Os oito restantes (348–355) têm um efeito claro
+sobreposto no alvo, sem gameplay PCE disponível para validar a origem. Relatório
+e imagem: `build/stg1a-area4-full-20261205/ntsc-audit/damage-pixel-audit-r1.json`
+e `damage-crop-pairs-r3.png`.
+
+Próxima ação: identificar a diferença visual dos updates 348–355 sem declarar
+paridade pixel a pixel para eles. Continuam abertas a captura PCE ao vivo de
+VCE/CRAM e a verificação dos atores fora da rota. Não fechar STG1A nem avançar
+para STG2A até registrar esses limites; depois, seguir as fases na ordem do
+PCE.

@@ -1,21 +1,36 @@
-b = open('build/track_02_payload.bin', 'rb').read()
-base = 304 * 2048
-print('block base', hex(base), 'size', hex(40 * 2048))
-for off in range(0, 40 * 2048, 0x800):
-    ch = b[base + off:base + off + 0x800]
-    z = ch.count(0)
-    print('+%05X zero %4d/%d  distinct %3d  first %s'
-          % (off, z, len(ch), len(set(ch)), ch[:8].hex()))
+#!/usr/bin/env python3
+"""Inspect aligned regions in the logical 40-sector STG1A user-data block."""
+from collections import Counter
+from pathlib import Path
+import struct
 
-for mo in (0x29F0, 0x2A00, 0x2800, 0x3000, 0x4000, 0x10000):
-    off = base + mo
-    if off + 0x600 > len(b):
+from cd_data import read_mode1_user_sectors
+
+
+TRACK = Path('build/extracted/data/track_02.bin')
+SECTOR = 304
+GRID = 0x600
+CELLS = GRID // 2
+
+track = TRACK.read_bytes()
+block = read_mode1_user_sectors(track, SECTOR, 40)
+if block[:5] != b'STG1A':
+    raise ValueError('track-2 sector 304 is not STG1A')
+
+print('STG1A logical block: sector %d, %d user-data bytes' %
+      (SECTOR, len(block)))
+for off in range(0, len(block), 0x800):
+    chunk = block[off:off + 0x800]
+    print('+$%05X zero %4d/%d distinct %3d first %s' %
+          (off, chunk.count(0), len(chunk), len(set(chunk)), chunk[:8].hex()))
+
+for off in (0x29F0, 0x2A00, 0x2800, 0x3000, 0x4000, 0x10000):
+    if off + GRID > len(block):
         continue
-    words = [b[off + i * 2] | (b[off + i * 2 + 1] << 8) for i in range(0x300)]
-    tiles = [w & 0xFFF for w in words]
-    pals = [w >> 12 for w in words]
-    from collections import Counter
-    print('map +%05X: tile min $%03X max $%03X distinct %d top %s'
-          % (mo, min(tiles), max(tiles), len(set(tiles)),
-             [(hex(t), c) for t, c in Counter(tiles).most_common(5)]))
-    print('   pals', dict(sorted(Counter(pals).items())))
+    words = struct.unpack_from('<%dH' % CELLS, block, off)
+    tiles = [word & 0x0FFF for word in words]
+    palettes = [word >> 12 for word in words]
+    print('candidate +$%05X: tile min $%03X max $%03X distinct %d top %s' %
+          (off, min(tiles), max(tiles), len(set(tiles)),
+           [(hex(tile), count) for tile, count in Counter(tiles).most_common(5)]))
+    print('   palettes', dict(sorted(Counter(palettes).items())))

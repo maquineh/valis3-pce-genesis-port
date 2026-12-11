@@ -119,12 +119,16 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
                         help='capture an additional frame; may be repeated')
     parser.add_argument('--capture-ram', type=int, action='append', default=[],
                         help='save libretro system RAM at the specified frame; may be repeated')
+    parser.add_argument('--capture-state', type=int, action='append', default=[],
+                        help='save the core state at the specified frame; may be repeated')
     parser.add_argument('--script-only', action='store_true',
                         help='disable the default BIOS, stage, and movement input sequence')
     parser.add_argument('--save-dir', type=Path,
                         help='separate persistent save directory, reusable across runs')
     parser.add_argument('--no-audio-file', action='store_true',
                         help='count audio without writing a WAV file')
+    parser.add_argument('--expect-video', choices=('pal', 'ntsc'),
+                        help='fail if the core runs at a different video rate')
     args = parser.parse_args()
     for name in ('core', 'cue'):
         path = getattr(args, name).resolve()
@@ -144,6 +148,8 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
         parser.error('capture frames must be within the requested frames')
     if any(frame < 0 or frame >= args.frames for frame in args.capture_ram):
         parser.error('RAM capture frames must be within the requested frames')
+    if any(frame < 0 or frame >= args.frames for frame in args.capture_state):
+        parser.error('state capture frames must be within the requested frames')
     if args.return_start_frame is not None and (
         args.return_start_frame < args.stage_start_frame + 450 or
         args.return_start_frame + 120 >= args.frames
@@ -256,6 +262,10 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
     core.retro_get_memory_data.restype = ct.c_void_p
     core.retro_get_memory_size.argtypes = [ct.c_uint]
     core.retro_get_memory_size.restype = ct.c_size_t
+    core.retro_serialize_size.argtypes = []
+    core.retro_serialize_size.restype = ct.c_size_t
+    core.retro_serialize.argtypes = [ct.c_void_p, ct.c_size_t]
+    core.retro_serialize.restype = ct.c_bool
     for name, callback, callback_type in (
         ('retro_set_environment', environment, Environment),
         ('retro_set_video_refresh', video, Video),
@@ -281,6 +291,11 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
         core.retro_get_system_av_info(ct.byref(av))
         print('Disc loaded; %.3f fps, %.0f Hz; selection %s' %
               (av.timing.fps, av.timing.sample_rate, args.selection), flush=True)
+        if args.expect_video:
+            expected = 50 if args.expect_video == 'pal' else 60
+            if abs(av.timing.fps - expected) > 0.5:
+                raise RuntimeError('expected %s, core reports %.3f fps' %
+                                   (args.expect_video.upper(), av.timing.fps))
         if not args.no_audio_file:
             state['audio'] = wave.open(str(args.output / 'audio.wav'), 'wb')
             state['audio'].setnchannels(2)
@@ -310,6 +325,14 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
                 if not address or not size:
                     raise RuntimeError('libretro core did not expose system RAM')
                 (args.output / ('ram_%04d.bin' % frame)).write_bytes(ct.string_at(address, size))
+            if frame in args.capture_state:
+                # Save the portable core state for inspection of emulated VDP
+                # memory, which this core does not expose as RETRO_MEMORY_VIDEO_RAM.
+                size = core.retro_serialize_size()
+                data = ct.create_string_buffer(size)
+                if not core.retro_serialize(data, size):
+                    raise RuntimeError('libretro core could not serialize its state')
+                (args.output / ('state_%04d.bin' % frame)).write_bytes(data.raw)
             if frame in captures and state['video']:
                 write_png(args.output / ('frame_%04d.png' % frame), state['video'])
                 print('frame %d, audio samples %d, nonzero %d' %

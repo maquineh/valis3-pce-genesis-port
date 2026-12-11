@@ -27,7 +27,7 @@ TEXT = 0xC00
 
 # save-state coverage found by scanning every .mcX in the root and states/
 COVER = {
-    'STG1A': 'states/...stg1a.mc1 (fade)',
+    'STG1A': 'states `*.stg1a.mc1` (fade)',
     'STG2A': 'root `.mc0`, states `.mc0`/`.mc1` (room 1 + seaside)',
     'STG2B': 'root `.mc2`',
     'STG2C': 'root `.mc3`, states `.mc2`/`.mc3` (dungeon + green room)',
@@ -117,16 +117,16 @@ def main():
                  '`STG` blocks of 40 user sectors (81920 B) each.  The header '
                  'at `+0x10` is the stage index, `+0x11` the room/area count, '
                  '`+0x13` the chapter.  Pattern data starts at logical `+0x6000`; '
-                 'palette data at `+0x264`; Shift-JIS text at `+0xC00`.\n\n')
+                 'palette data at `+0x264` and Shift-JIS text at `+0xC00`. The sector reader skips the header and ECC in every MODE1/2352 sector.\n\n')
         fh.write('| block | sector | idx | rooms | ch | 32-byte units | save state | module |\n')
         fh.write('|-------|--------|-----|-------|----|-------|------------|--------|\n')
         mods = {'STG1A': '`STAGE1A.MMD`', 'STG2A': '`STAGE2.MMD` + `STAGE2A2.MMD`', 'STG2B': '`STAGE2B.MMD`',
                 'STG2C': '`STAGE2C.MMD`', 'STG3A': '`STAGE3A.MMD`',
-                'STG4A': '`STAGE4A.MMD`'}
+                'STG4A': '`STAGE4A.MMD` + `STAGE4AX.MMD`'}
         for name, sector, idx, rooms, chapter, count, cover, text in rows:
             fh.write('| %s | %d | %d | %d | %d | %d | %s | %s |\n' %
                      (name, sector, idx, rooms, chapter, count, cover,
-                      mods.get(name, '—')))
+                      mods.get(name, 'â€”')))
         fh.write('\nTile sheets: `build/gfx/stg_inventory/<NAME>_tiles.png`; '
                  'contact sheet: `build/gfx/stg_inventory/contact.png`.\n\n')
         fh.write('STG3B, STG4B, STG4C and STG5A lack gameplay captures in the '

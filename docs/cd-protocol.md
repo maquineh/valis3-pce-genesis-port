@@ -5,8 +5,8 @@
 > and reads LBA 52450–52473, 52478–52493 and 52494–52513. The extended run
 > stops at `$20D8` on opcode `$0B` without reading an `STG` block. Older notes
 > below describe earlier boot attempts.
-> See
-> [`bios-boot-progress.md`](bios-boot-progress.md) for the current result.
+> See [`port-checkpoint-2026-11-15.md`](port-checkpoint-2026-11-15.md) and
+> [`stage-status.md`](stage-status.md) for the current result.
 
 ## Bank mapping matters when reading the BIOS
 

@@ -1,0 +1,43 @@
+{
+  "id": "ev_d790216e1baa2bbbeec0e46e8cd6b2019678d7adb9cb36694ba0f8e2f2db67ac",
+  "subject": {
+    "kind": "comparison",
+    "name": "screenshots"
+  },
+  "operation": "web_pixels_compare",
+  "params": {
+    "after_sha256": "20240050cf0abd977164e0c2518db1eadf1275bd536983ca08c3bf5efa39bca9",
+    "before_sha256": "79ec1b32c20d3b59232e87533a37b2a0509c339cafea6577de5adac4f9213eab",
+    "common_area": false,
+    "tolerance": 20
+  },
+  "result": {
+    "changed_bounding_box": null,
+    "comparable": true,
+    "difference_fraction": 0.0,
+    "differing_pixels": 0,
+    "height": 16,
+    "identical": true,
+    "max_channel_delta": 0,
+    "tolerance": 20,
+    "total_pixels": 256,
+    "width": 16
+  },
+  "summary": "The two screenshots are identical within the threshold.",
+  "confidence": "derived",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": true,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "windows-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 1,
+    "total": 1
+  },
+  "locations": [],
+  "links": []
+}
