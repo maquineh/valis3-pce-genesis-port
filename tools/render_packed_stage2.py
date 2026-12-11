@@ -11,7 +11,7 @@ def main():
     pals = open('game/res/gfx/%s_pal.bin' % (__import__("sys").argv[1] if len(__import__("sys").argv)>1 else "stage2_state"), 'rb').read()
     cram = []
     for i in range(64):
-        w = int.from_bytes(pals[2 * i:2 * i + 2], 'big')
+        w = (pals[2 * i] << 8) | pals[2 * i + 1]
         r = (w >> 1) & 7
         g = (w >> 5) & 7
         b = (w >> 9) & 7
@@ -24,7 +24,7 @@ def main():
         for y in range(rows):
             for x in range(cols):
                 p = ((s * rows + y) * cols + x) * 2
-                e = int.from_bytes(maps[p:p + 2], 'big')
+                e = (maps[p] << 8) | maps[p + 1]
                 tile = e & 0x7FF
                 pal = (e >> 13) & 3
                 base = tile * 32
@@ -32,8 +32,8 @@ def main():
                     continue
                 for py in range(8):
                     for px in range(8):
-                        pair = tiles[base + py * 4 + px // 2]
-                        v = (pair >> (0 if px % 2 else 4)) & 15
+                        packed = tiles[base + py * 4 + px // 2]
+                        v = (packed >> 4) if px % 2 == 0 else (packed & 15)
                         pix[s * cols * 8 + x * 8 + px, y * 8 + py] = cram[pal * 16 + v]
     img.save(OUT)
     print('wrote', OUT, img.size)

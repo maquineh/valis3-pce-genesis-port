@@ -26,10 +26,10 @@ tracks. Rebuild after edits with:
 python tools/pack_stage1a_play.py
 python tools/pack_stage1a_sfx.py
 python tools/build_sgdk_cd.py C:/projetos/tools/sgdk megacd-build
-python tools/mcd_make_disc.py build/sgdk_cd/valis3.iso build/sgdk_cd/valis3 --audio-dir build/sgdk_cd/valis3_audio
+python tools/sgdk_make_disc.py build/sgdk_cd/valis3.iso build/sgdk_cd/valis3 --audio-dir build/sgdk_cd/valis3_audio
 ```
 
-`tools/build_megacd.ps1` is the full reproducible pipeline, regenerating
+`tools/build_sgdk.ps1` is the full reproducible pipeline, regenerating
 original-disc captures as needed. `dist/` and `verify_all.py` describe the
 older viewer, not this build. Docker image is `megacd-build`; source oracle
 uses WSL and the local Beetle PCE core. `tools/build_sgdk_cd.sh` also copies
