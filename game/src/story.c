@@ -44,7 +44,10 @@ static const u16 *unpack(const u8 *src, u16 size)
     u16 literals = run_length(token >> 4, &src);
     while (literals--) *out++ = *src++;
     if (out == history + used) break;
-    u16 distance = src[0] | ((u16)src[1] << 8);
+    /* LZ4 offsets can start at an odd address (STORY06 at $202027).
+     * Keep both loads byte-sized. A merged MOVE.W faults on the 68000. */
+    const volatile u8 *offset = src;
+    u16 distance = offset[0] | ((u16)offset[1] << 8);
     src += 2;
     u16 matches = 4 + run_length(token & 15, &src);
     const u8 *copy = out - distance;

@@ -3088,3 +3088,35 @@ duas imagens com Start em 600, 2250 e 3000. Ver `campaign/probe.log` e
 `control/boot.log`. O próximo passo é comparar a execução de STORY06
 durante a segunda transferência de vídeo com o replay anterior da cidade.
 Continuam abertas as diferenças dos updates 348 a 355 da STG1A.
+
+## CITY e a abertura STORY06 em US/NTSC — 11 de dezembro de 2026
+
+O 68000 registrou uma exceção de endereço antes da segunda transferência
+de vídeo. Nos estados dos quadros 2400, 2490, 2700 e 3400 o PC permanecia
+em `$210`. A pilha em `$FFFCA2` registrou o endereço ímpar `$202027`, a
+instrução `$3618` e o PC de retorno `$FF1286`. O código em `$FF1284` usava
+`MOVE.W (A0)+,D3` para ler a distância LZ4. O compilador havia combinado
+as duas leituras de bytes. As evidências anteriores estão em
+`build/pce_parity/merge-7d4b6b6/campaign/cpu/`.
+
+Em `game/src/story.c`, a leitura dos dois bytes da distância agora usa
+acessos voláteis de 8 bits. A listagem da nova compilação confirma dois
+`MOVE.B` em `$FF127E` e `$FF1280`. Os dados dos filmes foram preservados.
+
+Os testes usam o Genesis Plus GX, a BIOS US e a imagem de 54 faixas de
+áudio em `build/pce_parity/city-unaligned-r1/city.cue`. O SHA-256 da ISO é
+`d0102cbe23181c5d9e4305e1d06aadd4ace35ebb922a99dfb62cef3cbbcb9de4`.
+O teste `tools/test_city_intro.py` usa os mesmos argumentos de núcleo,
+BIOS, CUE, símbolos e pasta de saída do teste de integração da cidade.
+Com a ISO anterior ele falhou no quadro 3500, ainda na cena 13.
+Na nova ISO, o quadro 2820 mostra a abertura e START no quadro 3000
+leva à rua. A posição X passou de 32 a 77 entre os quadros 3500 e 3700.
+As capturas ficam em `intro-docker/` junto da imagem de teste.
+
+O teste `tools/test_city_integration.py --campaign-transfer` passou em
+45.000 quadros sem pular os filmes. O replay percorreu os capítulos 13 a 19,
+as salas 0 a 6 e os dois confrontos. As verificações de paleta e rolagem
+passaram. A entrada na STG2A preservou os seis campos do inventário e do
+estado do jogador. Ver `full-docker.log`, `full-docker/story.json`,
+`full-docker/visual-checks.json` e `full-docker/handoff.json`. A próxima
+pendência da STG1A continua sendo a sobreposição nos updates 348 a 355.
