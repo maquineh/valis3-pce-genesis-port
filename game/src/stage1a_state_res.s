@@ -113,3 +113,8 @@ GLABEL res_stage1a_type2_sprites
 GLABEL res_stage1a_room1_walk_tiles
 .incbin "../res/gfx/stage1a_room1_walk_tiles.bin"
 .align 2
+
+/* Area 4 follows the transformation and uses the native armored bank. */
+GLABEL res_stage1a_room3_walk_tiles
+.incbin "../res/gfx/stage1a_room3_walk_tiles.bin"
+.align 2

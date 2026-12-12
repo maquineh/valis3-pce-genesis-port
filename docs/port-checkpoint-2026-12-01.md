@@ -3241,3 +3241,118 @@ há processo pendente. Próxima ação executável: usar ambiente compatível ou
 recompilar uma cópia isolada desse núcleo, preservando o binário existente.
 Verificar a cadeia do save derivado `input/room3-entry/frame-0030.state.gz`
 até o save estático STG1A antes de usá-lo como referência de aceitação.
+
+## STG1A: captura PCE nativa e correção de figurino preparada — 11 de dezembro de 2026
+
+O núcleo PCE existente carregou no WSL Ubuntu-24.04, glibc 2.39; não foi
+necessário recompilar nem alterar Docker. `native-audio-probe-r2/` executou
+407 quadros e `native-contact-r1/` executou 450 com áudio, RAM, SAT, estados
+e vídeo. A rota RIGHT141/LEFT39/neutro registra HP 24→22→20 em 317/407.
+Os quatro campos X/Y/HP/timer conferem em todos os 407 updates do oráculo
+sintético. Não há skips de PSG ou VBlank sintético nessas capturas nativas.
+
+`verify_stg1a_native_source.py` passou a cadeia original mc1 → hud-source840
+→ room1-script/end → room2-script/end → room3-entry30 por hashes, identidade
+importada e endpoints RAM/SAT. Ver `native-source-chain.json`. Não se trata
+de uma nova execução contínua da cadeia inteira.
+
+A captura revelou erros que a comparação sintética anterior não detectava:
+Yuko já usa armadura na área 4, mas o alvo ainda usa o vestido do save inicial;
+o piscar nativo ocorre durante o dano e usa `$22D0 & 2`, não o bit 2 do timer;
+o efeito atual tem correlação exploratória de apenas 0,138 com o impacto
+nativo. Os 13 bytes da rotina `$5161` conferem com o disco retail: faixa 2,
+INDEX 01 225, overlay setor 32, offset `$1161`, MPR2 `$80`.
+
+Preparados `pack_stg1a_native_player.py`, banco separado de 160 tiles de
+caminhada, 256 tiles de ação com armadura e paleta da área 4. O manifest
+`native-player-assets-r1/manifest.json` registra fontes, hashes e perdas:
+jogador sem remapeamento de cor; arma tem 140 pixels remapeados. A área 2
+continua com o banco anterior. `stage1a_state.c` carrega o banco novo e
+aplica o piscar a cada dois updates por um contador independente. CONTINUE
+reinicia a fase visual, pois o checkpoint não guarda o contador PCE.
+
+Ainda NÃO houve build nem execução Sega CD destas alterações. `py_compile`
+e `git diff --check` passaram. A sessão atingiu 156222/258400 (60,46%) e
+preparou transferência. Próximo trabalho: build isolada, comparador de
+vídeo/VRAM/VCE/SAT nativo (incluindo a fase de piscar), regressões com coleta,
+dash e CITY. Áudio nativo ainda não substituiu o banco atual. Ver
+`docs/stg1a-native-validation.md` e
+`build/pce_parity/handoff-stg1a-native-player-20261211.md`.
+
+Durante esta sessão o HEAD passou de `4ad6ecb` para `02ae98c`, contendo as
+correções anteriores de VRAM/PCM. Esta sessão não executou commit nem push.
+As novas mudanças permanecem no checkout; preservar o commit observado,
+`dist/`, saves, BIOS e todos os não rastreados. Nenhum teste/build ficou ativo.
+
+## STG1A: armadura, piscar e som nativo validados — 11 de dezembro de 2026
+
+Retomada no mesmo checkout, HEAD `02ae98c` preservado, sem subagentes.
+O usuário pediu ao final concluir, fazer commit/push e encerrar. O escopo
+publicável deste checkpoint é a correção e validação do jogador da área 4;
+os demais atores, ações nativas e a rota integral continuam pendentes.
+
+`native-player-r1/native.cue` compilou e confirmou a armadura e o piscar.
+`compare_stg1a_native_player.py` verifica o SAT/VRAM/paleta e pixels reais
+dos dois emuladores. O vídeo PCE começa três linhas antes da origem do alvo;
+o SAT aparece no vídeo seguinte em ambos. CONTINUE reinicia a fase global:
+o replay começou em 2530 para alinhar os dois bits baixos. O início padrão
+2527 reproduziu a diferença de fase; não foi ajustado o jogo pelo timer.
+
+Imagem final isolada `build/pce_parity/native-audio-r2/native.cue`, US/NTSC,
+54 faixas, SHA-256 da ISO
+`2116add3d487bedf966ca4d38bd1a2c29331f1ba06845cfc7056f3bdb02da953`.
+Os 25 arquivos ISO9660 conferem integralmente com os módulos vinculados.
+`dist/`, saves, BIOS e todos os arquivos preexistentes foram preservados.
+
+- Dano, com e sem coleta: 46/46 quadros, incluindo 24 ocultos; 11.646 pixels
+  opacos do jogador conferem em cada replay. Bancos de ação/caminhada, itens
+  e paleta íntegros. Caminhada/parada: 4/4 amostras, 2.231 pixels exatos.
+- Contatos em 2846/2936, HP 24→22→20, sem pausa nos 90 updates. Coleta em
+  2577 preserva o spawn e equipa a magia 7.
+- Dash final: 2→0 e diagnóstico 20→17, jogador em 24 HP sem timer de dano.
+  Primeiras capturas foram reprovadas pela leitura de Word RAM anterior à
+  inicialização. A asserção passou a cobrir a rota inteira desde 2527;
+  `dash-r2/` e `dash20-r2/` passaram com a mesma ISO.
+- CITY: 45.000 quadros, filmes 13–19, salas 0–6, dois confrontos, paleta,
+  rolagem e os seis campos de inventário preservados na entrada seguinte.
+
+`pack_stg1a_native_audio.py` adiciona o efeito de dano nativo como ID 4,
+acionado um update depois da perda de HP. O efeito do inimigo e os quatro
+efeitos anteriores mantêm seus bytes/IDs. Origem: WAV nativo CDDA zero,
+amostras 233718..249856; conversão para mono, 11.025 Hz e sete bits.
+O manifest registra a perda de estéreo pequena, normalização e filtros.
+
+O banco cru maior excedia o SPX. Agora `city_sfx_packed.bin` usa Huffman/XOR
+sem perda: 12.825 bytes compactados, 16.384 expandidos diretamente na PCM
+no boot. A RAM real confere integralmente, inclusive antes da rota. A voz
+continua depois do banco de efeitos. SPX 57.196 bytes, 148 até seu limite;
+não foi alterado o mapa do linker nem a proteção contra sobreposição.
+
+Os dois disparos passam reinício, audibilidade e timing. Correlação bruta
+com o PCE: 0,90726/0,89960. O segundo inicialmente reprovou 0,90; a causa
+foi identificada no filtro adicional de DC do GX (`blip_buf.c`,
+`bass_shift=9`). Usando esse coeficiente fixo na referência PCM, as
+correlações são 0,95734/0,95245; erros de início −0,907/−0,658 ms.
+O teste retém as métricas brutas e exige 0,90 após o filtro e erro até 2 ms.
+O áudio antigo continua reprovando o comparador atualizado. Não é áudio
+sem perdas nem equivalência estéreo integral.
+
+Evidência final em `native-audio-r2/`: `contact-native.json`,
+`pickup-native.json`, `walk-native.json`, `contact-audio-r2.json`,
+`pickup-audio-r2.json`, `dash-r2/`, `dash20-r2/`, `city/` e logs irmãos.
+`native-contact-r2/` repetiu 450 quadros com RAM/SAT/WAV idênticos à primeira
+captura; a cadeia original passou novamente em `native-source-chain-r2.json`.
+Não foi reexecutada a cadeia inteira desde o boot. A captura não usa skips
+de PSG ou VBlank sintético. Comandos e limites em
+`docs/stg1a-native-validation.md`.
+
+Próxima implementação: capturar ataque/dash nativos com os mesmos inputs
+e comparar geometrias e armas (140 pixels hoje remapeados), depois avançar
+itens/atores restantes e a rota integral da STG1A. Não avançar STG2A.
+
+`py_compile` das oito ferramentas e `git diff --check` passaram. Nenhum
+build/teste ficou ativo. Medição final 161458/258400 (62,48%): o pedido
+posterior do usuário foi publicar este checkpoint e encerrar, portanto não
+foi aberta uma nova sessão de desenvolvimento. O reempacotamento completo
+dos efeitos antigos não foi executado por ausência de `build/sfx/` e SciPy;
+o empacotador incremental foi executado e seu resultado validado no GX.

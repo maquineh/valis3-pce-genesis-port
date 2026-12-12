@@ -101,7 +101,7 @@ def write_png(path, image):
                      chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b''))
 
 
-def main(before_frame=None, after_frame=None, frontend_variables=True):
+def main(before_frame=None, after_frame=None, frontend_variables=True, after_audio_frame=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--core', required=True, type=Path, help='Path to the libretro core')
     parser.add_argument('--system', required=True, type=Path, help='System directory containing BIOS')
@@ -317,6 +317,8 @@ def main(before_frame=None, after_frame=None, frontend_variables=True):
             core.retro_run()
             if after_frame is not None:
                 after_frame(frame, state['video'])
+            if after_audio_frame is not None:
+                after_audio_frame(frame, state['samples'])
             if frame in args.capture_ram:
                 # RETRO_MEMORY_SYSTEM_RAM is 2. Store the raw core-provided
                 # bytes so tests can interpret the target architecture's RAM.

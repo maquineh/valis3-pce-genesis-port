@@ -19,6 +19,7 @@ extern u8 res_stage1a_room2_script_intro_pal[];
 extern u8 res_stage1a_room2_script_pal_late[];
 extern u8 res_stage1a_room1_event_tiles[];
 extern const u8 res_stage1a_room1_walk_tiles[];
+extern const u8 res_stage1a_room3_walk_tiles[];
 extern const u8 res_stage1a_room1_type18_pal[];
 extern u8 res_stage1a_room2_event_tiles[];
 extern u8 res_stage1a_room2_late_event_tiles[];
@@ -117,6 +118,11 @@ static u16 stage1a_room1_event_tick;
 static u8 stage1a_room1_event_triggered;
 static Stage1AFlyer stage1a_type2;
 static Stage1AWave stage1a_wave;
+/* Retail $5161 checks the free-running $22D0 bit 1 while hurt, including
+ * the 46-frame pose sequence. It does not blink from the hurt countdown. */
+static u8 stage1a_room3_visual_phase;
+static u8 stage1a_room3_player_hidden;
+static u8 stage1a_room3_hurt_sound_pending;
 
 typedef struct {
   s16 type19_y, type20_y, type22_y;
@@ -1086,7 +1092,7 @@ static void stage1a_load_room(u8 room, u16 blank)
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
   }
   if (room == 3)
-    stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, res_stage1a_room3_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
   if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
@@ -1155,6 +1161,11 @@ static void stage1a_load_room(u8 room, u16 blank)
   if (room == 3) {
     stage1a_type2 = (Stage1AFlyer){0};
     stage1a_wave = (Stage1AWave){0};
+    /* Recorded area-3 -> area-4 entry has $22D0=4. CONTINUE restarts this
+     * visual phase; the campaign checkpoint does not store the PCE clock. */
+    stage1a_room3_visual_phase = 4;
+    stage1a_room3_player_hidden = 0;
+    stage1a_room3_hurt_sound_pending = 0;
     /* Queue CRAM only after the tile and map writes have finished. */
     bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
     /* The main loop reveals the room after the first SAT has been published. */
@@ -1244,6 +1255,15 @@ void main(void)
       /* Source PCE II writes $02 to the new-press field tested at $487C. */
       u8 dash_this_update = 0;
       if (room == 3) {
+        /* Native PSG starts on the update after the contact sets $24EB.
+         * The sample is preloaded; this does not wait for a CD transfer. */
+        if (stage1a_room3_hurt_sound_pending) {
+          stage1a_room3_hurt_sound_pending = 0;
+          engine_audio_command(CMD_PLAY_SFX, CITY_SFX_PLAYER_HURT);
+        }
+        ++stage1a_room3_visual_phase;
+        stage1a_room3_player_hidden = stage1a_type2.player_hit_timer &&
+                                      !(stage1a_room3_visual_phase & 2);
         if (!run_down_window && action_charge < STG1A_ACTION_CHARGE_MAX)
           ++action_charge;
         if (run_down_window) {
@@ -1306,11 +1326,14 @@ void main(void)
             room3_walk_tick = 1;
         }
         stage1a_flyer_step(&stage1a_type2, &x);
+        u8 hp_before_contact = player_hp;
         u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
                                          grounded && (pad & PAD_DOWN),
                                          dash_this_update, flip, &player_hp);
         impact |= stage1a_wave_step(&stage1a_wave, &stage1a_type2);
-        if (impact)
+        if (player_hp < hp_before_contact)
+          stage1a_room3_hurt_sound_pending = 1;
+        else if (impact)
           engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
         if (!player_hp) {
           campaign_items.hp = player_hp;
@@ -1427,7 +1450,7 @@ void main(void)
         sprite_end = 4;
       }
       if (room == 3) {
-        if (!hurt_animation && (stage1a_type2.player_hit_timer & 4))
+        if (stage1a_room3_player_hidden)
           for (u8 i = 0; i < sprite_end; ++i) bios_sprlist[i].pos_y = 0;
         stage1a_draw_wave(camera, &sprite_end);
         stage1a_draw_room3_static_sprite(camera, &sprite_end);

@@ -144,15 +144,33 @@ extern const u8 city_sfx_data[];
 /* The packed effects occupy CITY_SFX_BANKS banks; the player voice follows.
  * Upload once during boot, before any module can request an effect. Scenes
  * entered through CONTINUE need the bank even when they do not start CD-DA.
- * Samples loop on a silent 0x80 byte followed by an 0xFF loop marker. */
+ * Samples loop on a silent 0x80 byte followed by an 0xFF loop marker.
+ * The resident resource is lossless Huffman/XOR packed to fit below BRAM;
+ * decode directly to PCM RAM at boot, before either channel is enabled. */
 static void prepare_city_sfx(void)
 {
-  const u8 *p = city_sfx_data;
+  const u16 *counts = (const u16 *)city_sfx_data;
+  const u8 *values = city_sfx_data + 32;
+  const u8 *p = city_sfx_data + 288;
+  u8 previous = 0, packed = 0, mask = 0;
   for (u8 bank = 0; bank < CITY_SFX_BANKS; ++bank) {
     *PCM_CTRL = WAVEBANK(bank);
     volatile u8 *dest = (volatile u8 *)(_PCM_RAM + 1);
     for (u16 i = 0; i < CITY_SFX_BANK_BYTES; ++i) {
-      *dest = *p++;
+      u16 code = 0, first = 0, index = 0;
+      for (u8 bits = 1; bits < 16; ++bits) {
+        if (!mask) { packed = *p++; mask = 0x80; }
+        code = (code << 1) | !!(packed & mask);
+        mask >>= 1;
+        u16 count = counts[bits];
+        if (code < first + count) {
+          previous ^= values[index + code - first];
+          break;
+        }
+        index += count;
+        first = (first + count) << 1;
+      }
+      *dest = previous;
       dest += 2;
     }
   }

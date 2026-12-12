@@ -50,7 +50,13 @@ def main():
     parser.add_argument('--strict-timing', action='store_true',
                         help='require one enemy update per video frame, including sounds')
     parser.add_argument('--audio', action='store_true', help='record audio and PCM/command state per frame')
+    parser.add_argument('--route-start', type=int, default=2527,
+                        help='first RIGHT frame; permits alignment of the free-running native blink phase')
+    parser.add_argument('--save-route-updates', type=int, nargs='*', default=[],
+                        help='also save SAT/video for these route updates and the following publication frames')
     args = parser.parse_args()
+    if args.dash and args.route_start != 2527:
+        parser.error('--dash currently requires --route-start 2527')
     if args.enemy_hp != 2 and not args.dash:
         parser.error('--enemy-hp 20 requires --dash')
     args.output.mkdir(parents=True, exist_ok=False)
@@ -96,8 +102,14 @@ def main():
                'enemy_active': ram[(off + 6) ^ 1],
                'enemy_hp': ram[(off + 9) ^ 1],
                'hurt_timer': ram[(off + 11) ^ 1]}
+        for field in ('stage1a_room3_visual_phase', 'stage1a_room3_player_hidden'):
+            if field in stage:
+                row[field] = ram[stage[field] ^ 1]
         rows.append(row)
-        capture = row['scene'] == 11 and (43 <= row['hurt_timer'] <= 90 or args.dash and 2840 <= frame <= 2860)
+        route_update = frame - args.route_start + 1
+        extra_capture = any(route_update in (update, update + 1) for update in args.save_route_updates)
+        capture = row['scene'] == 11 and (43 <= row['hurt_timer'] <= 90 or extra_capture
+                                         or args.dash and 2840 <= frame <= 2860)
         if capture or args.audio:
             size = core.retro_serialize_size()
             state = ct.create_string_buffer(size)
@@ -110,26 +122,34 @@ def main():
 
     sys.argv = [sys.argv[0], '--core', str(args.core), '--system', str(args.system),
                 '--cue', str(args.cue), '--output', str(args.output),
-                '--save-dir', str(save), '--frames', '2890' if args.dash else '2950', '--script-only',
+                '--save-dir', str(save), '--frames', str((2890 if args.dash else 2950) + args.route_start - 2527), '--script-only',
                 '--expect-video', 'ntsc']
     if not args.audio:
         sys.argv += ['--no-audio-file']
     events = ('600:start:4', '2230:down:4', '2270:start:4',
-              '2527:right:141', '2668:left:39')
+              f'{args.route_start}:right:141', f'{args.route_start + 141}:left:39')
     if args.dash:
         events += ('2830:right:1', '2842:start:3', '2842:down:3')
     for event in events:
         sys.argv += ['--event', event]
-    harness.main(before_frame=before, after_frame=after)
+    def after_audio(frame, samples):
+        if rows and rows[-1]['frame'] == frame:
+            rows[-1]['audio_samples_end'] = samples
+
+    harness.main(before_frame=before, after_frame=after, after_audio_frame=after_audio)
     report = {'route': list(events), 'fixture': 'area 4, x=32 y=208, default stats',
               'pickup_present': args.pickup_present,
+              'route_start': args.route_start,
               'dash': args.dash, 'enemy_hp_override': args.enemy_hp if args.dash else None,
               'core_sha256': hashlib.sha256(args.core.read_bytes()).hexdigest(),
               'cue': str(args.cue), 'frames': rows}
     (args.output / 'trace.json').write_text(json.dumps(report, indent=2) + '\n')
     if args.dash:
         encounter = [row for row in rows if row['frame'] >= 2840]
-        assert all(row['hp'] == 24 and not row['hurt_timer'] for row in rows), 'dash injured player'
+        # next_module changes before Word RAM has loaded and initialized;
+        # bytes at the future Stage1AFlyer address are not gameplay yet.
+        playing = [row for row in rows if row['frame'] >= args.route_start]
+        assert all(row['hp'] == 24 and not row['hurt_timer'] for row in playing), 'dash injured player'
         assert min(row['enemy_hp'] for row in encounter) == max(0, args.enemy_hp - 3), encounter
         print(f'PASS: dash enemy HP {args.enemy_hp} -> {encounter[-1]["enemy_hp"]}, player HP 24')
         return
@@ -144,7 +164,7 @@ def main():
         assert hits[1]['frame'] - hits[0]['frame'] == 90, hits
         # The kernel sets next_module before loading/initializing Word RAM.
         # Restrict this check to the replay, after STG1A has entered gameplay.
-        active = [row for row in rows if row['frame'] >= 2527 and row['enemy_active']]
+        active = [row for row in rows if row['frame'] >= args.route_start and row['enemy_active']]
         assert all(b['enemy_trace'] == a['enemy_trace'] + 1
                    for a, b in zip(active, active[1:])), 'enemy updates stalled'
     print('PASS: two contacts, 24 -> 22 -> 20 HP, 90 enemy updates between contacts:', hits)

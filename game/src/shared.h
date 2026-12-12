@@ -46,6 +46,7 @@
 #define CITY_SFX_JUMP 1
 #define CITY_SFX_HIT 2
 #define CITY_SFX_MAGIC 3
+#define CITY_SFX_PLAYER_HURT 4
 #define CITY_SFX_ITEM CITY_SFX_MAGIC
 
 /* Main CPU's otherwise unused command words carry transient module state. */
