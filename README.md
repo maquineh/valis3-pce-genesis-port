@@ -231,7 +231,13 @@ PCM preload and retrigger fixes, including the route with its pickup present.
 The [native PCE validation](docs/stg1a-native-validation.md) now checks the
 area-4 armor, all 46 hurt visibility frames, four walking samples and a
 native contact sound in an isolated Sega CD build. The contact routes and
-CITY regression pass; full STG1A, native attack/dash and remaining actors
-still need validation. `dist/` retains its previous image.
+CITY regression pass. The [native action replay](docs/stg1a-native-actions.md)
+now checks 1,958 updates across twelve isolated control sequences, including
+crouching/airborne attacks, posture changes, jump/landing transitions,
+left-edge dash clamping, direction changes during attacks, fractional motion,
+charge gates, rejected-dash crouching, airborne dash rejection, II on dash
+exit, simultaneous controls and jump sustain after releasing DOWN. It retains the measured weapon
+palette loss. Full STG1A, remaining action cases and actors still need
+validation. `dist/` retains its previous image.
 
 The project skill in `.agents/skills/valis-pce-port/` covers source verification and context handoff. Its checker reads the current chat's latest usage event. At 60% it directs ongoing work to a fresh local chat with a checkpoint and verification commands.

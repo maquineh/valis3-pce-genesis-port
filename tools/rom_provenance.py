@@ -27,6 +27,15 @@ class RomProvenance:
     PLACEMENT_LATCH = 0x0A38
     SPAWN_SCAN = 0x55F4         # CPU address in the sector-32 engine overlay
     PLAYER_CONTROL = 0x47C9      # includes off-screen input guard at $47EB
+    PLAYER_DASH_AIR_GATE = 0x486B  # airborne skips RUN; rejected dash falls through to II
+    PLAYER_DASH_START = 0x495F     # full-charge gate, 32 updates, signed speed
+    PLAYER_JUMP_SUSTAIN = 0x4982   # DOWN preserves timer; held I restores upward speed
+    PLAYER_POSE_CONTROL = 0x4FC4  # standing/crouching/air attack selection
+    PLAYER_ANIMATION_POINTERS = 0x04A8  # bank $84, CPU $A4A8
+    PLAYER_FRAME_POINTERS = 0x04F6      # bank $84, CPU $A4F6
+    PLAYER_ARMORED_GRAPHICS = 0x36000   # track-2 payload, native area-4 VRAM
+    PLAYER_LEFT_CLAMP = 0x4D68   # fraction reset and X=16, sector-32 overlay
+    WEAPON_VIEWPORT_CULL = 0x62EA  # signed Q4 X relative to camera, same overlay
     ACTOR_GRAVITY = 0x5A44       # terrain query $5AB6, sector-32 engine overlay
     ACTOR_RETIRE = 0x5C19        # retirement and latch release through $5C4E
     FALL_COUNTER = 0x4233        # sector-32 engine overlay, $237A to $80

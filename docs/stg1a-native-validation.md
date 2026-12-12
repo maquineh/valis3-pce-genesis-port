@@ -198,3 +198,9 @@ Próximo passo: comparar ataque/dash com novos replays nativos PCE. A geometria
 dessas ações ainda vem do trace anterior, e 140 pixels de armas sofreram
 remapeamento de cor. Continuam pendentes os demais atores, itens e a rota
 integral da STG1A. Não avançar o desenvolvimento de STG2A.
+
+Continuação: a [validação de ações nativas](stg1a-native-actions.md) registra
+1.958 updates em doze replays, incluindo ataques em pé/agachados/aéreos,
+dash à esquerda e à direita, II simultâneo e sustentação do salto,
+além das correções de prioridade do projétil e desaceleração durante a espada.
+O remapeamento de cores permanece medido e explícito.

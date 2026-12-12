@@ -118,3 +118,7 @@ GLABEL res_stage1a_room1_walk_tiles
 GLABEL res_stage1a_room3_walk_tiles
 .incbin "../res/gfx/stage1a_room3_walk_tiles.bin"
 .align 2
+
+GLABEL res_stage1a_native_postures
+.incbin "../res/gfx/stage1a_native_postures.bin"
+.align 2

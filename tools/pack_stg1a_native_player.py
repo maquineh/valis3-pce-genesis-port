@@ -114,7 +114,7 @@ def pack(state_path, output, emit=False):
         'vce_player_words': list(cram[336:352]), 'action_sources': source_rows,
         'walk_descriptors_cdram': list(DESCRIPTORS), 'walk_tiles': len(walk)//32,
         'action_tiles': len(blob)//32,
-        'limits': 'Hurt and walking use captured armor. Attack/dash retain previously traced geometry; native action timing still needs separate acceptance. Static object and backgrounds are unchanged.',
+        'limits': 'Hurt and walking use captured armor. Attack/dash retain traced geometry; native action acceptance is separate (docs/stg1a-native-actions.md). Weapon color loss remains explicit. Static object and backgrounds are unchanged.',
         'files': {name: {'bytes': len(data), 'sha256': digest(data)} for name, data in files.items()},
     }
     output.mkdir(parents=True, exist_ok=False)

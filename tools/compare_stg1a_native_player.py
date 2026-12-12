@@ -81,7 +81,10 @@ def main():
         assert target['hurt_timer'] == timer, (update, timer, target['hurt_timer'])
         frame = target['frame'] + 1
         vram, palette, sat = gx_video((args.target / f'state_{frame:04d}.bin').read_bytes())
-        player = [s for s in sat if (s['attr'] >> 13) & 3 == 3]
+        # The live pickup also uses palette line 3 (tile 1260). Select the
+        # verified player banks, not every sprite sharing the player palette.
+        player = [s for s in sat if (s['attr'] >> 13) & 3 == 3
+                  and 837 <= (s['attr'] & 2047) < 1253]
         assert player and len(player) <= 3, (update, player)
         expected, source_sat, source_palette = native_player(source)
         actual = render_md_player(vram, palette, player, len(player))

@@ -6,6 +6,7 @@
 #include "stage1a_room2_actor_replay.h"
 #include "stage1a_room2_late_event_assets.h"
 #include "stage1a_action_assets.h"
+#include "stage1a_native_postures.h"
 #include "stage1a_room2_script_assets.h"
 #include "stage1a_room2_script_sprites.h"
 #include "stage1a_type2_assets.h"
@@ -24,6 +25,7 @@ extern const u8 res_stage1a_room1_type18_pal[];
 extern u8 res_stage1a_room2_event_tiles[];
 extern u8 res_stage1a_room2_late_event_tiles[];
 extern u8 res_stage1a_action_sprites[];
+extern const u8 res_stage1a_native_postures[];
 extern u8 res_stage1a_type2_sprites[];
 extern u8 res_stage1a_room0_stream_map[], res_stage1a_room3_stream_map[];
 extern u8 res_stage1a_room0_pal[], res_stage1a_room1_pal[];
@@ -66,6 +68,10 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #endif
 _Static_assert(STAGE1A_ACTION_TILE_BASE + STAGE1A_ACTION_TILE_COUNT <= STG1A_ITEM_TILE,
                "STG1A action tiles overlap the item bank");
+_Static_assert(STAGE1A_POSTURE_TILE_BASE >= STAGE1A_STATE_TILE_COUNT &&
+               STAGE1A_POSTURE_TILE_BASE + STAGE1A_POSTURE_TILE_COUNT <=
+                 STAGE1A_STATE_TILE_COUNT + 4 * 48,
+               "STG1A native postures overlap terrain or the preserved blank tile");
 _Static_assert(STG1A_ITEM_TILE + ITEM_TILE_COUNT <= STAGE1A_TYPE2_TILE_BASE,
                "STG1A item tiles overlap Type 2");
 _Static_assert((STAGE1A_TYPE2_TILE_BASE + STAGE1A_TYPE2_TILE_COUNT) * 32 <= STAGE1A_H40_SAT_ADDR,
@@ -88,6 +94,7 @@ _Static_assert((STAGE1A_TYPE2_TILE_BASE + STAGE1A_TYPE2_TILE_COUNT) * 32 <= STAG
 #define STAGE1A_ROOM1_TYPE18_STOP_UPDATE 334
 #define STAGE1A_ROOM0_CAMERA_MAX 512
 #define STAGE1A_ROOM3_WALL_X 248
+#define STAGE1A_ROOM3_LEFT_X 16
 #define STAGE1A_ROOM3_CAMERA_LEFT 112
 #define STAGE1A_ROOM3_CAMERA_RIGHT 143
 #define STAGE1A_ROOM3_CAMERA_MAX 105
@@ -664,6 +671,18 @@ static void stage1a_draw_player_pieces(u16 tile_base, s16 x, s16 y,
   }
 }
 
+static void stage1a_draw_posture(u8 pose, s16 x, s16 y, u8 flip, u8 *next_slot)
+{
+  const Stage1APostureFrame *frame = &stage1a_posture_frames[pose];
+  for (u8 i = 0; i < frame->count; ++i) {
+    const Stage1APosturePiece *piece = &stage1a_posture_pieces[frame->first + i];
+    s16 offset_x = flip ? -piece->x - piece->width : piece->x;
+    stage1a_draw_sprite(STAGE1A_POSTURE_TILE_BASE + piece->tile,
+                        x + offset_x, y + piece->y,
+                        piece->width, piece->height, 3, flip, next_slot);
+  }
+}
+
 static void stage1a_draw_action_piece(const Stage1AActionAsset *asset, s16 left,
                                        s16 top, u8 flip, u8 *next_slot)
 {
@@ -773,11 +792,17 @@ static u16 stage1a_camera_for_room3(u16 world_x, u16 camera_x)
     STAGE1A_ROOM3_CAMERA_MAX : camera_x;
 }
 
-static void stage1a_run_down_step(u16 *x, u8 flip)
+static void stage1a_run_down_step(u16 *x, u8 *x_fraction, u8 flip)
 {
-  /* The supplied source trace is right-facing; reverse-facing is inferred. */
+  /* Native left-dash updates 32..56 clamp at 16, retaining dash speed.
+   * $4D68..$4D84 clears the fraction only when crossing that boundary. */
   if (flip) {
-    *x = *x > 2 ? *x - 2 : 0;
+    if (*x < STAGE1A_ROOM3_LEFT_X + 2) {
+      *x = STAGE1A_ROOM3_LEFT_X;
+      *x_fraction = 0;
+    } else {
+      *x -= 2;
+    }
   } else {
     *x += 2;
     if (*x > STAGE1A_ROOM3_WALL_X) *x = STAGE1A_ROOM3_WALL_X;
@@ -974,12 +999,16 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     *x_fraction = 0;
     *x_speed = 0;
   }
+  if (room == 3 && *x < STAGE1A_ROOM3_LEFT_X) {
+    *x = STAGE1A_ROOM3_LEFT_X;
+    *x_fraction = 0;
+  }
 
   /* Area 2 samples support at the position entering the source update. */
   u16 floor = stage1a_floor_y(room, room == 1 ? previous_x : *x);
   if (*grounded && (floor == 0xFFFF || *y < floor)) *grounded = 0;
   u8 jumping_now = 0;
-  if (jump_hit && *grounded) {
+  if (jump_hit && *grounded && !(room == 3 && (pad & PAD_DOWN))) {
     *y_speed = -5;
     *grounded = 0;
     *jump_hold_updates = 0;
@@ -987,7 +1016,7 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
   }
 
   if (!*grounded) {
-    if (room == 1 && floor != 0xFFFF && *y >= floor && *y_speed > 0) {
+    if ((room == 1 || room == 3) && floor != 0xFFFF && *y >= floor && *y_speed > 0) {
       *y = floor;
       *y_speed = 0;
       *grounded = 1;
@@ -995,7 +1024,19 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
       return;
     }
     if (jumping_now) {
-      *jump_hold_updates = 1;
+      *jump_hold_updates = room == 3 ? STAGE1A_PCE_JUMP_HOLD_MAX - 1 : 1;
+    } else if (room == 3) {
+      /* Native $239B counts down from 18. $4858 cancels it on I release;
+       * DOWN with I held preserves it. $49AB restores -5 even after the
+       * apex, provided I stayed held and its remaining sustain is nonzero. */
+      if (!(pad & PAD_B)) *jump_hold_updates = 0;
+      if ((pad & PAD_B) && !(pad & PAD_DOWN) && !jump_hit && *jump_hold_updates) {
+        --*jump_hold_updates;
+        *y_speed = -5;
+      } else if (*y_speed < 127) {
+        ++*y_speed;
+        if (*y_speed == 0) *y_speed = 1;
+      }
     } else if (*y_speed < 0) {
       if ((pad & PAD_B) && *jump_hold_updates < STAGE1A_PCE_JUMP_HOLD_MAX) {
         ++*jump_hold_updates;
@@ -1014,7 +1055,7 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
       *y = *y > rise ? *y - rise : 0;
     } else if (dy > 0) {
       floor = stage1a_floor_y(room, *x);
-      if (room != 1 && floor != 0xFFFF && *y <= floor && *y + dy >= floor) {
+      if (room != 1 && room != 3 && floor != 0xFFFF && *y <= floor && *y + dy >= floor) {
         *y = floor;
         *y_speed = 0;
         *grounded = 1;
@@ -1091,9 +1132,12 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_upload_word_ram_tiles(STAGE1A_ROOM1_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
   }
-  if (room == 3)
+  if (room == 3) {
     stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, res_stage1a_room3_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
+    stage1a_upload_word_ram_tiles(STAGE1A_POSTURE_TILE_BASE, res_stage1a_native_postures,
+                                 STAGE1A_POSTURE_TILE_COUNT);
+  }
   if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
                              STAGE1A_ROOM2_SCRIPT_TILE_BASE)),
@@ -1187,6 +1231,8 @@ void main(void)
   u16 saved_x = 0, saved_y = 0;
   u16 blank = STAGE1A_STATE_TILE_COUNT + 4 * 48;
   u8 x_fraction = 0, grounded = 1, jump_hold_updates = 0;
+  u8 action_delay = 0, action_pose = 0, room3_air_pose = STAGE1A_POSTURE_JUMP;
+  u8 room3_jump_pose_latched = 0, room3_jump_pose_override = 0;
   u8 source_phase = 0, action_tick = 0;
   u8 room1_walk_tick = 0, room1_air_pose = 0;
   u8 room3_walk_tick = 0;
@@ -1254,6 +1300,8 @@ void main(void)
     for (u8 update = 0; update < source_updates; ++update) {
       /* Source PCE II writes $02 to the new-press field tested at $487C. */
       u8 dash_this_update = 0;
+      u8 attack_was_active = action_tick != 0;
+      u8 previous_action_pose = action_pose;
       if (room == 3) {
         /* Native PSG starts on the update after the contact sets $24EB.
          * The sample is preloaded; this does not wait for a CD transfer. */
@@ -1264,45 +1312,51 @@ void main(void)
         ++stage1a_room3_visual_phase;
         stage1a_room3_player_hidden = stage1a_type2.player_hit_timer &&
                                       !(stage1a_room3_visual_phase & 2);
-        if (!run_down_window && action_charge < STG1A_ACTION_CHARGE_MAX)
+        /* $4821/$4830 change facing before the grounded attack gate.
+         * The wave uses this direction even on the initial II edge. */
+        if (run_down_window <= 1) {
+          if (pad & PAD_LEFT) flip = 1;
+          else if (pad & PAD_RIGHT) flip = 0;
+        }
+        if (run_down_window <= 1 && action_charge < STG1A_ACTION_CHARGE_MAX)
           ++action_charge;
-        if (run_down_window) {
-          if (run_down_window > 1) {
-            --run_down_window;
-            stage1a_run_down_step(&x, flip);
-            dash_this_update = 1;
-          } else {
-            /* Source update 77 returns to normal movement and friction. */
-            run_down_window = 0;
-          }
-        } else if (update == 0 && run_down_combo &&
-                   action_charge == STG1A_ACTION_CHARGE_MAX) {
-          run_down_window = 32;
-          action_charge = 0;
-          action_tick = 0;
-          x_speed = flip ? -24 : 24;
-          x_fraction = 0;
-          stage1a_run_down_step(&x, flip);
+        if (run_down_window > 1) {
+          --run_down_window;
+          stage1a_run_down_step(&x, &x_fraction, flip);
           dash_this_update = 1;
-        } else if (action_tick) {
-          /* The source pose sequence occupies updates 1–23 after PCE II. */
-          if (action_tick < STAGE1A_ACTION_PCE2_FRAME_COUNT)
-            ++action_tick;
-          else
+        } else {
+          /* $47FD sees the decremented dash timer: its first zero update
+           * already accepts II. $486B skips RUN+DOWN while airborne;
+           * $487A falls through to II when the charge gate rejects a dash. */
+          run_down_window = 0;
+          if (update == 0 && run_down_combo && grounded &&
+              action_charge == STG1A_ACTION_CHARGE_MAX) {
+            run_down_window = 32;
+            action_charge = 0;
             action_tick = 0;
-        } else if (update == 0 && !run_down_combo && grounded && weapon_edge) {
-          action_tick = 1;
-          stage1a_wave_start(&stage1a_wave, x, y, flip,
-                             action_charge == STG1A_ACTION_CHARGE_MAX);
-          action_charge = 0;
-          engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+            x_speed = flip ? -24 : 24;
+            stage1a_run_down_step(&x, &x_fraction, flip);
+            dash_this_update = 1;
+          } else if (!action_tick && update == 0 && weapon_edge) {
+            action_tick = 1;
+            stage1a_wave_start(&stage1a_wave, x, y, flip,
+                               action_charge == STG1A_ACTION_CHARGE_MAX);
+            action_charge = 0;
+            engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+          }
         }
       }
       u8 was_grounded = grounded;
-      if ((room < 2 || room == 3) && !action_tick && !dash_this_update)
+      if ((room < 2 || room == 3) && !dash_this_update)
         stage1a_source_step(room, &x, &y, &x_fraction, &x_speed, &y_speed,
-                           &grounded, &jump_hold_updates, pad,
-                           update == 0 && (bios_joy1_hit & PAD_B), &flip);
+                           &grounded, &jump_hold_updates,
+                           /* $47C9 keeps friction/motion during the sword
+                            * animation; a grounded swing blocks acceleration.
+                            * Its first update still samples direction before
+                            * setting the attack flag at $48AF. */
+                           attack_was_active && grounded ?
+                             pad & ~(PAD_LEFT | PAD_RIGHT) : pad,
+                           (room == 3 || !action_tick) && update == 0 && (bios_joy1_hit & PAD_B), &flip);
       if (room == 1) {
         /* A subpixel step can leave X unchanged while the walk still advances. */
         if (grounded) {
@@ -1317,7 +1371,33 @@ void main(void)
         }
       }
       if (room == 3) {
-        if (!grounded || !x_speed)
+        /* $4FC4 selects the attack posture after movement. The initial jump
+         * still has the grounded collision flag; $50B2 preserves the current
+         * phase and its countdown, skipping the decrement on a posture switch. */
+        if (was_grounded && !grounded && y_speed < 0)
+          room3_jump_pose_latched = 1;
+        action_pose = !grounded && !was_grounded ? 2 :
+          (grounded && (pad & PAD_DOWN) && !(pad & (PAD_LEFT | PAD_RIGHT)) ? 1 : 0);
+        if (action_tick) {
+          if (!attack_was_active) {
+            action_delay = stage1a_attack_durations[action_pose][0];
+          } else if (action_pose == previous_action_pose && !--action_delay) {
+            if (++action_tick > 4) action_tick = 0;
+            else action_delay = stage1a_attack_durations[action_pose][action_tick - 1];
+          }
+        }
+        /* $503F clears the jump-animation flag only outside an attack, after
+         * choosing its pose. A swing that lands therefore ends with one jump
+         * pose on the floor before returning to idle/crouch. */
+        room3_jump_pose_override = room3_jump_pose_latched && !action_tick;
+        if (room3_jump_pose_override && y_speed >= 0)
+          room3_jump_pose_latched = 0;
+        if (grounded || was_grounded)
+          room3_air_pose = STAGE1A_POSTURE_JUMP;
+        else if (!attack_was_active && y_speed >= 2)
+          room3_air_pose = STAGE1A_POSTURE_FALL;
+        if (!grounded || !x_speed ||
+            ((pad & PAD_DOWN) && !(pad & (PAD_LEFT | PAD_RIGHT))))
           room3_walk_tick = 0;
         else if (!action_tick && !dash_this_update) {
           if (!room3_walk_tick)
@@ -1330,7 +1410,8 @@ void main(void)
         u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
                                          grounded && (pad & PAD_DOWN),
                                          dash_this_update, flip, &player_hp);
-        impact |= stage1a_wave_step(&stage1a_wave, &stage1a_type2);
+        impact |= stage1a_wave_step(&stage1a_wave, &stage1a_type2,
+                                   stage1a_camera_for_room3(x, camera_x));
         if (player_hp < hp_before_contact)
           stage1a_room3_hurt_sound_pending = 1;
         else if (impact)
@@ -1347,6 +1428,7 @@ void main(void)
           x_fraction = jump_hold_updates = 0;
           x_speed = y_speed = 0;
           room3_walk_tick = 0;
+          room3_jump_pose_latched = room3_jump_pose_override = 0;
           grounded = 1;
           stage1a_type2 = (Stage1AFlyer){0};
           stage1a_wave = (Stage1AWave){0};
@@ -1416,6 +1498,10 @@ void main(void)
       if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);
       stage_items_tick(room, x, y, &player_hp, items_active, !flip, weapon_edge);
       u8 sprite_end = 0;
+      /* Native SAT publishes the wave before Valis. This matters where the
+       * projectile crosses the extended sword/arm during updates 5--8. */
+      if (room == 3) stage1a_draw_wave(camera, &sprite_end);
+      u8 player_sprite_first = sprite_end;
       u8 hurt_age = STG1A_PLAYER_HURT_TICKS -
                     stage1a_type2.player_hit_timer;
       u8 hurt_animation = room == 3 && hurt_age &&
@@ -1434,25 +1520,41 @@ void main(void)
         stage1a_draw_action_sprites(frame, x, y, camera, flip,
                                     &sprite_end);
       } else if (action_tick) {
-        stage1a_draw_action_sprites(action_tick - 1, x, y, camera, flip,
-                                    &sprite_end);
+        if (action_pose)
+          stage1a_draw_posture(2 + (action_pose - 1) * 4 + action_tick - 1,
+                              (s16)x - (s16)camera, y, flip, &sprite_end);
+        else
+          stage1a_draw_action_sprites(stage1a_standing_attack_frames[action_tick - 1],
+                                      x, y, camera, flip, &sprite_end);
+      } else if (room == 3 && room3_jump_pose_override) {
+        stage1a_draw_posture(STAGE1A_POSTURE_JUMP, (s16)x - (s16)camera,
+                            y, flip, &sprite_end);
+      } else if (room == 3 && grounded && (pad & PAD_DOWN) &&
+                 !(pad & (PAD_LEFT | PAD_RIGHT))) {
+        /* Native uncharged RUN+DOWN keeps the crouch: PCE pattern 656,
+         * 32x32 at (-16,-40), already packed as action asset 20. */
+        stage1a_draw_action_piece(&stage1a_action_assets[20],
+                                  (s16)x - (s16)camera - 16,
+                                  (s16)y - 40, flip, &sprite_end);
       } else if (room == 3 && grounded) {
         stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,
                                   (s16)x - (s16)camera, y,
                                   stage1a_room1_walk_ticks[room3_walk_tick],
                                   flip, &sprite_end);
+      } else if (room == 3) {
+        stage1a_draw_posture(room3_air_pose, (s16)x - (s16)camera, y, flip, &sprite_end);
       } else {
         s16 origin_x = flip ? 40 : 8;
         s16 origin_y = room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32;
-        draw_actor(0, STAGE1A_STATE_TILE_COUNT + pose * 48,
+        if (sprite_end) bios_sprlist[sprite_end - 1].next = sprite_end;
+        draw_actor(sprite_end, STAGE1A_STATE_TILE_COUNT + pose * 48,
                    (s16)x - (s16)camera - origin_x, (s16)y - origin_y,
-                   64, 48, 3, flip, 1, 3);
-        sprite_end = 4;
+                   64, 48, 3, flip, 1, sprite_end + 3);
+        sprite_end += 4;
       }
       if (room == 3) {
         if (stage1a_room3_player_hidden)
-          for (u8 i = 0; i < sprite_end; ++i) bios_sprlist[i].pos_y = 0;
-        stage1a_draw_wave(camera, &sprite_end);
+          for (u8 i = player_sprite_first; i < sprite_end; ++i) bios_sprlist[i].pos_y = 0;
         stage1a_draw_room3_static_sprite(camera, &sprite_end);
         stage1a_draw_type2(camera, &sprite_end);
       }

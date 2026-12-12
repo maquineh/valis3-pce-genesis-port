@@ -1,0 +1,400 @@
+{
+  "date": "2026-12-12",
+  "base_commit": "f2711e794d8908bec6260e6bf2adf33236716886",
+  "result": "ALL CHECKS PASSED",
+  "image": "build/pce_parity/native-dash-gates-build-r3/native.cue",
+  "iso": {
+    "iso_sha256": "91ce06060c336be95afc8a67c8dd76463c95e7e5e4c88f821580b16de49f1057",
+    "iso_files_verified": 25,
+    "changed_modules": [
+      "stage1a.mmd"
+    ],
+    "spx_unchanged": true,
+    "spx_bytes": 57196,
+    "spx_remaining_bytes": 148,
+    "campaign_program_entries_verified": true
+  },
+  "actions": {
+    "cases": [
+      {
+        "name": "jump-resume-long",
+        "source": "native-jump-resume-r2",
+        "frames_checked": 149,
+        "converted_frames_passed": 149,
+        "native_color_exact_frames": 149,
+        "conversion_pixels": 0,
+        "max_conversion_pixels_per_frame": 0,
+        "input": "1=idle,25=I,30=idle,31=I,38=idle,65=I,70=I+down,78=I,90=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/jump-resume-long.json"
+      },
+      {
+        "name": "dash-air-gates",
+        "source": "native-dash-air-gates-r1",
+        "frames_checked": 179,
+        "converted_frames_passed": 179,
+        "native_color_exact_frames": 156,
+        "conversion_pixels": 3220,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=I,30=I+run+down,31=I,45=idle,75=run+down,76=idle,106=II,107=run+down+II,108=idle,150=II,151=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/dash-air-gates.json"
+      },
+      {
+        "name": "dash-combos",
+        "source": "native-dash-combos-r1",
+        "frames_checked": 249,
+        "converted_frames_passed": 249,
+        "native_color_exact_frames": 205,
+        "conversion_pixels": 6160,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=run+down+II,26=idle,57=II,58=idle,90=run+down+II,91=idle,135=I,136=I+run+down+II,137=I,150=idle,190=run+down+II,191=idle,221=II,222=idle,223=II,224=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/dash-combos.json"
+      },
+      {
+        "name": "jump-resume",
+        "source": "native-jump-resume-r1",
+        "frames_checked": 119,
+        "converted_frames_passed": 119,
+        "native_color_exact_frames": 119,
+        "conversion_pixels": 0,
+        "max_conversion_pixels_per_frame": 0,
+        "input": "1=idle,25=I,30=idle,31=I,38=idle,65=I,70=I+down,72=I,85=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/jump-resume.json"
+      },
+      {
+        "name": "posture-edges",
+        "source": "native-posture-edges-r1",
+        "frames_checked": 179,
+        "converted_frames_passed": 179,
+        "native_color_exact_frames": 119,
+        "conversion_pixels": 8324,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=I+II,26=I,43=idle,70=down+I,72=down+I+II,73=down+I,75=right+down+I,85=idle,100=I+II,101=idle,130=left+I+II,131=left+I,137=down+I,138=down,160=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/posture-edges.json"
+      },
+      {
+        "name": "posture-switches",
+        "source": "native-posture-switches-r1",
+        "frames_checked": 179,
+        "converted_frames_passed": 179,
+        "native_color_exact_frames": 134,
+        "conversion_pixels": 5108,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=left,2=idle,25=down+II,26=down,28=left+down,30=down,35=idle,40=down,50=idle,70=I,71=I+II,72=I+left,78=I+right,84=I+down,88=idle,100=down,112=idle,125=II,126=idle,128=I,147=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/posture-switches.json"
+      },
+      {
+        "name": "postures",
+        "source": "native-postures-r1",
+        "frames_checked": 144,
+        "converted_frames_passed": 144,
+        "native_color_exact_frames": 98,
+        "conversion_pixels": 6440,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=down+II,26=down,55=idle,80=I,81=I+II,82=I,98=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/postures.json"
+      },
+      {
+        "name": "left-dash",
+        "source": "native-left-dash-r1",
+        "frames_checked": 84,
+        "converted_frames_passed": 84,
+        "native_color_exact_frames": 84,
+        "conversion_pixels": 0,
+        "max_conversion_pixels_per_frame": 0,
+        "input": "1=left,2=idle,25=run+down,26=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/left-dash.json"
+      },
+      {
+        "name": "turn-attack",
+        "source": "native-turn-attack-r1",
+        "frames_checked": 159,
+        "converted_frames_passed": 159,
+        "native_color_exact_frames": 102,
+        "conversion_pixels": 7449,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=II,26=idle,30=left,35=right,40=left,45=idle,75=right+II,76=idle,80=left,85=right,90=idle,125=left+II,126=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/turn-attack.json"
+      },
+      {
+        "name": "controls-edge",
+        "source": "native-controls-edge-r1",
+        "frames_checked": 204,
+        "converted_frames_passed": 204,
+        "native_color_exact_frames": 158,
+        "conversion_pixels": 6440,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=right,2=idle,25=run+down,26=idle,99=II,100=idle,105=left,125=idle,150=right+II,151=right,177=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/controls-edge.json"
+      },
+      {
+        "name": "actions",
+        "source": "native-actions-r2",
+        "frames_checked": 204,
+        "converted_frames_passed": 204,
+        "native_color_exact_frames": 151,
+        "conversion_pixels": 7405,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=II,26=idle,50=II,51=idle,95=run+down,96=idle,145=left,170=idle,175=II,176=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/actions.json"
+      },
+      {
+        "name": "charge-gates",
+        "source": "native-charge-gates-r1",
+        "frames_checked": 109,
+        "converted_frames_passed": 109,
+        "native_color_exact_frames": 86,
+        "conversion_pixels": 3220,
+        "max_conversion_pixels_per_frame": 140,
+        "input": "1=idle,25=II,26=idle,50=run+down,51=idle,67=run+down,68=idle,69=run+down,70=idle,85=II,86=idle",
+        "source_state_sha256": "696d19a1d27f90a3ca0895759264eab22dcaf0acf953edfb863105750848a726",
+        "comparison": "build/pce_parity/native-dash-gates-build-r3/charge-gates.json"
+      }
+    ],
+    "totals": {
+      "frames_checked": 1958,
+      "converted_frames_passed": 1958,
+      "native_color_exact_frames": 1561,
+      "conversion_pixels": 53766
+    },
+    "max_conversion_pixels_per_frame": 140,
+    "limits": "Same-input body/weapon/video checks; converted weapon colors are not lossless native RGB."
+  },
+  "contact_and_pickup": {
+    "contact": {
+      "native": {
+        "frames_checked": 46,
+        "frames_passed": 46,
+        "hidden_frames": 24,
+        "opaque_player_pixels": 11646
+      },
+      "walk": {
+        "frames_checked": 4,
+        "frames_passed": 4,
+        "hidden_frames": 0,
+        "opaque_player_pixels": 2231
+      },
+      "audio": {
+        "preloaded": true,
+        "events": [
+          {
+            "kind": "hit",
+            "frame": 2846,
+            "hp": 22,
+            "pcm_check_frame": 2847,
+            "address": 12465.9052734375,
+            "start": 12288.0,
+            "loop": 16323,
+            "restarted": true,
+            "correlation": 0.9070912298125674,
+            "rms": 3573.771300203453,
+            "onset_from_frame_ms": 17.482993197278912,
+            "source_contact": 317,
+            "native_correlation": 0.9072626531078746,
+            "native_pcm_reference_correlation": 0.9573386343932379,
+            "native_pcm_filter": "GX blip_buf.c bass_shift=9 (1/512 DC rejection)",
+            "native_onset_ms": 18.39002267573696,
+            "target_native_onset_ms": 17.482993197278912,
+            "onset_error_ms": -0.9070294784580497
+          },
+          {
+            "kind": "hit",
+            "frame": 2936,
+            "hp": 20,
+            "pcm_check_frame": 2937,
+            "address": 12465.9052734375,
+            "start": 12288.0,
+            "loop": 16323,
+            "restarted": true,
+            "correlation": 0.9080558465177884,
+            "rms": 3572.2022618512,
+            "onset_from_frame_ms": 17.50566893424036,
+            "source_contact": 407,
+            "native_correlation": 0.8996019033978802,
+            "native_pcm_reference_correlation": 0.9524456308891405,
+            "native_pcm_filter": "GX blip_buf.c bass_shift=9 (1/512 DC rejection)",
+            "native_onset_ms": 18.480725623582767,
+            "target_native_onset_ms": 17.82312925170068,
+            "onset_error_ms": -0.6575963718820859
+          }
+        ],
+        "errors": []
+      }
+    },
+    "pickup": {
+      "native": {
+        "frames_checked": 46,
+        "frames_passed": 46,
+        "hidden_frames": 24,
+        "opaque_player_pixels": 11646
+      },
+      "walk": {
+        "frames_checked": 4,
+        "frames_passed": 4,
+        "hidden_frames": 0,
+        "opaque_player_pixels": 2231
+      },
+      "audio": {
+        "preloaded": true,
+        "events": [
+          {
+            "kind": "pickup",
+            "frame": 2577,
+            "hp": 24,
+            "pcm_check_frame": 2577,
+            "address": 9645.1611328125,
+            "start": 9472.0,
+            "loop": 12008,
+            "restarted": true,
+            "correlation": 0.9433186314238668,
+            "rms": 2799.5198565386518,
+            "onset_from_frame_ms": 1.2244897959183674
+          },
+          {
+            "kind": "hit",
+            "frame": 2846,
+            "hp": 22,
+            "pcm_check_frame": 2847,
+            "address": 12465.9052734375,
+            "start": 12288.0,
+            "loop": 16323,
+            "restarted": true,
+            "correlation": 0.9070961616829782,
+            "rms": 3573.7849431477566,
+            "onset_from_frame_ms": 17.482993197278912,
+            "source_contact": 317,
+            "native_correlation": 0.9072667783604572,
+            "native_pcm_reference_correlation": 0.9573386020667568,
+            "native_pcm_filter": "GX blip_buf.c bass_shift=9 (1/512 DC rejection)",
+            "native_onset_ms": 18.39002267573696,
+            "target_native_onset_ms": 17.482993197278912,
+            "onset_error_ms": -0.9070294784580497
+          },
+          {
+            "kind": "hit",
+            "frame": 2936,
+            "hp": 20,
+            "pcm_check_frame": 2937,
+            "address": 12465.9052734375,
+            "start": 12288.0,
+            "loop": 16323,
+            "restarted": true,
+            "correlation": 0.9080558465177884,
+            "rms": 3572.2022618512,
+            "onset_from_frame_ms": 17.50566893424036,
+            "source_contact": 407,
+            "native_correlation": 0.8996019033978802,
+            "native_pcm_reference_correlation": 0.9524456308891405,
+            "native_pcm_filter": "GX blip_buf.c bass_shift=9 (1/512 DC rejection)",
+            "native_onset_ms": 18.480725623582767,
+            "target_native_onset_ms": 17.82312925170068,
+            "onset_error_ms": -0.6575963718820859
+          }
+        ],
+        "errors": []
+      }
+    }
+  },
+  "dash_enemy_hp": {
+    "2": {
+      "frame": 2889,
+      "hp": 24,
+      "enemy_hp": 0,
+      "hurt_timer": 0
+    },
+    "20": {
+      "frame": 2889,
+      "hp": 24,
+      "enemy_hp": 17,
+      "hurt_timer": 0
+    }
+  },
+  "city": {
+    "frames": 45000,
+    "rooms": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "defeated": [
+      0,
+      1
+    ],
+    "gap_cleared": true,
+    "campaign_inventory_transfer_checked": true
+  },
+  "source_provenance": {
+    "track": 2,
+    "index01": 225,
+    "payload": [
+      16,
+      2064
+    ],
+    "overlay_sector": 32,
+    "cpu_base": 16384,
+    "mpr": [
+      255,
+      248,
+      128,
+      129,
+      130,
+      133,
+      131,
+      0
+    ],
+    "state_sha256": "03db52f66a21e20d8b34d36c45d67dcc725c1252ef29681740b6b89f75159883",
+    "ranges": [
+      {
+        "cpu_start": 18377,
+        "cpu_end_exclusive": 18618,
+        "sha256": "9367688a79bf0f16a7956e0b0e930b7cf1dcb0dde0c835312b9ffb2cf0b6ea32",
+        "matches_retail": true
+      },
+      {
+        "cpu_start": 19816,
+        "cpu_end_exclusive": 19847,
+        "sha256": "bb5ecdd2c56556473f4248ac96ae7a43096761eaea2661bb0a2d8f8712645aec",
+        "matches_retail": true
+      },
+      {
+        "cpu_start": 25322,
+        "cpu_end_exclusive": 25369,
+        "sha256": "811628b9d0b6f9bdba134db750a2e8e267b78c96fc03069b367468ef302301f8",
+        "matches_retail": true
+      },
+      {
+        "cpu_start": 18783,
+        "cpu_end_exclusive": 18901,
+        "sha256": "e9bf89a9458a64d095c4f3e16c8589654a984f49db8664d90fae216e0182c365",
+        "matches_retail": true
+      }
+    ]
+  },
+  "local_validation": {
+    "script": "build/pce_parity/validate_native_dash_gates_r3.py",
+    "log": "build/pce_parity/native-dash-gates-build-r3-validation.log",
+    "complete_sha256": "245da184779df088ef60e256596ad1de550bd2673657679f0b1e9617b239871d",
+    "log_sha256": "2e08c87b94122c0a584b34d85cf6525f24f08fd6c2f52d5ddb5f22350c15b650"
+  },
+  "limits": [
+    "Not whole-stage STG1A parity.",
+    "Weapon colors retain measured conversion loss.",
+    "Native sword audio, right edge/scroll limits, attacks during contact and remaining actors/items still need validation.",
+    "CITY is a campaign regression, not new STG2A development.",
+    "ISO, WAVs, raw captures and BIOS remain local; dist retains its previous image."
+  ]
+}

@@ -43,10 +43,17 @@ static void stage1a_flyer_damage(Stage1AFlyer *enemy, u8 damage)
   enemy->hit_timer = enemy->hp ? STG1A_FLYER_HURT_TICKS : 0;
 }
 
-static u8 stage1a_wave_step(Stage1AWave *wave, Stage1AFlyer *enemy)
+static u8 stage1a_wave_step(Stage1AWave *wave, Stage1AFlyer *enemy, u16 camera_x)
 {
   if (!wave->ticks || !--wave->ticks) return 0;
   wave->x += wave->dx;
+  /* Retail $62EA..$6316 retires the wave outside [-16, 272) pixels.
+   * The native left-facing shot reaches -16, then retires at -18. */
+  s16 screen_x = wave->x - (s16)camera_x;
+  if (screen_x < -16 || screen_x >= 272) {
+    wave->ticks = 0;
+    return 0;
+  }
   if (!enemy->active || !enemy->hp || enemy->hit_timer || wave->hit_flyer) return 0;
 
   /* PCE $C446 adds the shot's 2x22 radii to Type 2's 12x10 radii.
