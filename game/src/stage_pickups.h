@@ -32,7 +32,9 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef ITEM_CRATE
 #undef PICKUP
 
-enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT = 3 };
+/* Area 4's action/damage bank ends at tile 1252. Keep item uploads in the
+ * gap before Type 2 at 1280; stage1a_state.c checks both boundaries. */
+enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1253, STAGE_PICKUP_COUNT = 3 };
 static u8 pickup_scene, drop_ticks[STAGE_PICKUP_COUNT], drop_kind[STAGE_PICKUP_COUNT];
 static u8 pickup_fx, magic_fx, magic_kind;
 static u16 fx_x, fx_y;

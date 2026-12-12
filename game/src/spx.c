@@ -141,13 +141,12 @@ char const * const filenames[] = {
 
 extern const u8 city_sfx_data[];
 
-/* One short effect occupies each 4 KiB PCM bank; the player voice follows at
- * bank CITY_SFX_COUNT.  Samples are sign-magnitude with an 0xFF loop marker
- * and a silent 0x80 byte at the loop address. */
+/* The packed effects occupy CITY_SFX_BANKS banks; the player voice follows.
+ * Upload once during boot, before any module can request an effect. Scenes
+ * entered through CONTINUE need the bank even when they do not start CD-DA.
+ * Samples loop on a silent 0x80 byte followed by an 0xFF loop marker. */
 static void prepare_city_sfx(void)
 {
-  static u8 uploaded;
-  if (uploaded) return;
   const u8 *p = city_sfx_data;
   for (u8 bank = 0; bank < CITY_SFX_BANKS; ++bank) {
     *PCM_CTRL = WAVEBANK(bank);
@@ -157,7 +156,6 @@ static void prepare_city_sfx(void)
       dest += 2;
     }
   }
-  uploaded = 1;
 }
 
 static void play_city_sfx(u16 id)
@@ -166,8 +164,9 @@ static void play_city_sfx(u16 id)
   const u16 pitch = 694; /* 11,025 Hz at the 32,552 Hz PCM clock. */
   u16 start = city_sfx_offsets[id];
   u16 loop = (u16)(start + city_sfx_lengths[id]);
-  prepare_city_sfx();
-  *PCM_CDISABLE = 0xfc; /* channels 1 and 2 on; leave the rest disabled */
+  /* ST reloads the playback address only while the channel is disabled.
+   * Keep the voice on channel 1 running, then retrigger channel 2. */
+  *PCM_CDISABLE = 0xfe;
   *PCM_CTRL = CHANNEL(2);
   *PCM_ENV = 0xff;
   *PCM_PAN = 0xff;
@@ -200,6 +199,8 @@ static void prepare_story(u16 module)
 void main()
 {
   enable_interrupts();
+  *PCM_CDISABLE = 0xff;
+  prepare_city_sfx();
   register u16 command, param1;
   do
   {
@@ -253,9 +254,6 @@ void main()
         break;
 
       case CMD_REPEAT_CDDA:
-        /* Load the PCM effects while the scene starts its music. The first
-         * synchronous PLAY_SFX during gameplay must only trigger playback. */
-        prepare_city_sfx();
         prepare_city_voice();
         cd_track_number = param1;
         asm volatile("" ::: "memory");

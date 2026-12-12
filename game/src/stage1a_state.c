@@ -63,6 +63,12 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #if STAGE1A_ROOM3_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT > STAGE1A_ACTION_TILE_BASE
 #error "STG1A area 4 player tiles overlap the action bank"
 #endif
+_Static_assert(STAGE1A_ACTION_TILE_BASE + STAGE1A_ACTION_TILE_COUNT <= STG1A_ITEM_TILE,
+               "STG1A action tiles overlap the item bank");
+_Static_assert(STG1A_ITEM_TILE + ITEM_TILE_COUNT <= STAGE1A_TYPE2_TILE_BASE,
+               "STG1A item tiles overlap Type 2");
+_Static_assert((STAGE1A_TYPE2_TILE_BASE + STAGE1A_TYPE2_TILE_COUNT) * 32 <= STAGE1A_H40_SAT_ADDR,
+               "STG1A Type 2 tiles overlap the VDP tables");
 
 #if STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_BASE + STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_COUNT > STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE
 #error "STG1A area 3 intro sprites overlap the Type 22 bank"

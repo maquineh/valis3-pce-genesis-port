@@ -3120,3 +3120,124 @@ passaram. A entrada na STG2A preservou os seis campos do inventário e do
 estado do jogador. Ver `full-docker.log`, `full-docker/story.json`,
 `full-docker/visual-checks.json` e `full-docker/handoff.json`. A próxima
 pendência da STG1A continua sendo a sobreposição nos updates 348 a 355.
+
+## STG1A: banco de dano preservado em US/NTSC — 11 de dezembro de 2026
+
+Base local `4ad6ecb`, mesmo checkout `main`, sem commit nem push nesta
+retomada. `dist/` e todos os arquivos preexistentes foram preservados.
+
+Reproduzidos os oito updates 348–355 com a imagem de CITY validada. A causa
+era a colisão de VRAM: `stage_items_upload()` escrevia os 13 ícones nos tiles
+1216–1228 depois de carregar os tiles 997–1252 da animação de ação/dano.
+O SAT e a paleta não eram a causa. O conteúdo corrompido correspondia aos
+ícones carregados pelo IPX. `STG1A_ITEM_TILE` agora vale 1253, reservando
+1253–1265 antes de Type 2 em 1280–1443. Três `_Static_assert` impedem que
+ação, itens, Type 2 e a tabela SAT se sobreponham em futuras compilações.
+
+Novas ferramentas: `capture_stg1a_damage_source.py`,
+`capture_stg1a_damage_target.py` e `compare_stg1a_damage.py`, em `tools/`.
+O trace usa o save estático STG1A `e102458a5ed9…`, nunca o mc1 novo. Foram
+executados 407 updates do código original `$42D8`, com RIGHT 1–141, LEFT
+142–180 e neutro depois disso; os contatos permanecem em 317 e 407. VBlank
+é sintético e três chamadas PSG são ignoradas. Há 48 snapshots de VRAM/VCE,
+MPR por update e coordenadas de origem no relatório. Não é uma gravação de
+gameplay nativo do Mednafen.
+
+Imagem corrigida: `build/pce_parity/damage-vram-r1/damage.cue`, 54 faixas de
+áudio. SHA-256 da ISO:
+`f4b15a10ecf682e5c959fe4f480b6326aecf113aa4024ae1c5377520ae26f6c3`.
+Compilação isolada `make all REGION=US VIDEO=NTSC`; Genesis Plus GX com BIOS
+US, 59,923 Hz. A comparação verifica todos os 46 quadros de dano, a máscara
+completa do sprite reconstruída do SAT/VRAM/CRAM e os 23.052 pixels opacos
+do jogador no vídeo, normalizados para canais nativos de três bits.
+
+- Imagem anterior: 38/46 quadros, com 527 pixels de máscara/cor diferentes
+  e 404 pixels opacos diferentes por quadro nos updates 348–355. O teste
+  falha e lista os 13 tiles sobrescritos.
+- Imagem corrigida: 46/46 quadros e 23.052/23.052 pixels opacos conferem.
+  O banco completo de animação e os 13 ícones na nova posição conferem.
+- Contato: HP 24→22→20, intervalo de 90 updates do inimigo.
+- Dash: 2→0 HP; diagnóstico com 20 HP confirma 20→17. Jogador manteve 24
+  HP e temporizador de dano zero nos dois casos.
+- `py_compile` das três ferramentas e `git diff --check` passaram.
+
+Evidências em `build/pce_parity/damage-source-r2/`,
+`damage-baseline-r5/` e `damage-vram-r1/`. O comparador da versão corrigida
+é `comparison-r2.json` e `comparison-r2.png`; o teste de contato que passou
+é `contact-r2/` (`contact/` reteve o resultado da primeira execução cuja
+asserção de tempo ainda supunha ausência de pausa de áudio). A imagem
+`before-after-update348.png` mostra a corrupção e a correção no emulador.
+Comandos, escopo e limites em `docs/stg1a-damage-validation.md`.
+
+Pendência reproduzida: o primeiro som de impacto mantém o temporizador em
+90 nos quadros RAM 2843–2846. O HP residente muda em 2845, e o segundo
+contato vem em 2936: 93 quadros de vídeo para 90 updates. O SAT enfileirado
+aparece um quadro depois da atualização de RAM. Nesta execução, updates
+318–363 mapeiam para vídeo 2848–2893; 348–355 mapeiam para 2878–2885.
+O teste marca o item da área 4 como coletado, isolando a pausa de áudio da
+coleta. Com esse item presente, 141 quadros de RIGHT não chegam ao limiar
+de spawn. `engine_audio_command()` em `game/src/engine.h` espera as duas
+fases do handshake do Sub CPU sincronicamente. Próxima ação: medir esse
+handshake e corrigir a espera sem perder SFX, depois repetir a rota com o
+item presente e comparar timing nativo no PCE. Os demais atores, a rota
+integral da STG1A e a validação PCE ao vivo continuam pendentes.
+
+## STG1A: efeitos sem pausa de carga e com novo disparo — 11 de dezembro de 2026
+
+Corrigidos dois problemas em `game/src/spx.c`. A STG1A retomada por CONTINUE
+não chama `CMD_REPEAT_CDDA`; a carga de 12.288 bytes de efeitos ocorria
+durante o primeiro `CMD_PLAY_SFX`. O banco passou para o boot do SPX, antes
+do loop de comandos. O protocolo síncrono de duas fases não foi alterado.
+Além disso, o canal PCM 2 precisa estar desligado ao escrever `PCM_ST` para
+recarregar o endereço. O primeiro impacto usava o endereço residual do
+boot; o segundo ficava no loop silencioso. O disparo agora usa `0xFE` antes
+da configuração e `0xFC` depois, mantendo o canal de voz habilitado.
+
+Imagem `build/pce_parity/audio-preload-r1/audio.cue`, US/NTSC, 54 faixas.
+SHA-256 da ISO:
+`12693cf7cc2c8374f18aa81da0c38229feb42dd2ecb29c90954e71b17af50258`.
+Os 25 arquivos ISO9660 conferem com os módulos vinculados. Símbolos,
+listagem SPX, módulos e relatório estrutural estão na mesma pasta.
+
+Genesis Plus GX com BIOS US, 59,923 Hz:
+
+- Imagem anterior reproduziu 93 quadros entre contatos. Com o item presente,
+  RIGHT 141 não fazia o inimigo nascer. Os testes novos falharam como esperado.
+- Correção passou com e sem coleta: contatos nos quadros RAM 2843 e 2933,
+  HP 24→22→20, um update do inimigo por quadro durante a rota. Coleta em
+  2574, magia 255→7 e spawn preservado.
+- Banco PCM pronto antes da rota. Endereço reiniciado nos dois impactos;
+  correlação do WAV com a amostra convertida de 0,950 e 0,951. Coleta: 0,944.
+  Antes, o primeiro impacto tinha correlação 0,118 e o segundo era silencioso.
+- Os dois replays passaram novamente 46/46 poses e 23.052 pixels opacos do
+  jogador. Fonte 318–363 agora corresponde ao vídeo 2845–2890.
+- Dash real 2→0 e diagnóstico 20→17 passaram, sem dano ao jogador.
+- CITY completa passou 45.000 quadros, filmes, salas 0–6, dois confrontos,
+  paleta, rolagem e preservação dos seis campos na entrada da STG2A.
+
+Aceitação final: `audio-preload-r1/{contact-r2,pickup-r2,dash,dash20,city}/`
+e logs irmãos. Relatórios de áudio e dano têm sufixos `-r2-audio.json` e
+`-r2-damage.json`. As primeiras pastas `contact/` e `pickup/` preservam
+capturas válidas cuja asserção também lia memória anterior à inicialização;
+essa checagem foi restringida ao gameplay e repetida com sucesso.
+
+`tools/capture_stg1a_damage_target.py` ganhou `--audio`, `--pickup-present`
+e `--strict-timing`; `tools/compare_stg1a_audio.py` valida RAM PCM e WAV.
+Comandos e escopo em `docs/stg1a-audio-validation.md`. Os efeitos convertidos
+foram preservados, inclusive a origem mista PCE/Genesis e a reutilização de
+magia para coleta. Isso não comprova identidade de efeitos nem timing nativo
+PCE. O oráculo de dano continua com VBlank sintético e três skips PSG.
+Próximo passo: capturar gameplay nativo PCE com áudio e entradas equivalentes.
+Continuam pendentes os itens/atores restantes e a rota integral da STG1A.
+Mesmo checkout, sem commit nem push; `dist/` e arquivos preexistentes preservados.
+
+Tentativa seguinte de captura nativa: o núcleo local Beetle PCE
+`build/extracted/beetle-pce-libretro/mednafen_pce_libretro.so` exige
+`GLIBC_2.38`, ausente em `megacd-build`. `native-audio-probe-r1/` não contém
+captura válida; o erro está em `native-audio-probe-r1-start.log`. O Docker
+teve primeiro um EOF ao criar o contêiner; foi localizado o contêiner em
+estado Created e iniciado uma única vez, terminando pelo erro de ABI. Não
+há processo pendente. Próxima ação executável: usar ambiente compatível ou
+recompilar uma cópia isolada desse núcleo, preservando o binário existente.
+Verificar a cadeia do save derivado `input/room3-entry/frame-0030.state.gz`
+até o save estático STG1A antes de usá-lo como referência de aceitação.

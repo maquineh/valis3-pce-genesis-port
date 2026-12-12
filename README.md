@@ -223,4 +223,10 @@ The campaign in `dist/` uses the separate megadev build. The SGDK build copies i
 
 ## Continuing development
 
+The [STG1A damage verification](docs/stg1a-damage-validation.md) reproduces
+the area-4 contact route, checks all 46 hurt poses in Genesis Plus GX and
+documents the fixed item/action VRAM collision. The
+[audio verification](docs/stg1a-audio-validation.md) covers the subsequent
+PCM preload and retrigger fixes, including the route with its pickup present.
+
 The project skill in `.agents/skills/valis-pce-port/` covers source verification and context handoff. Its checker reads the current chat's latest usage event. At 60% it directs ongoing work to a fresh local chat with a checkpoint and verification commands.
