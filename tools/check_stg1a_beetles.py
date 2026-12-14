@@ -29,6 +29,11 @@ int main(void) {
   s16 x=0,y=0;
   BeetleMotion m={0};
   while(scanf("%d%d%d%d%d%d%d%d%d",&reset,&n,&px,&xx,&yy,&vx,&vy,&p,&t)==9) {
+    if(reset==2) {
+      ++total;
+      if(beetle_return(xx,px)!=yy) { ++errors; printf("return mismatch %d at %d\n",xx,n); }
+      continue;
+    }
     if(reset) {
       x=xx; y=yy/2;
       m=(BeetleMotion){(s8)vx,(s8)vy,yy&1,p,t,0};
@@ -45,6 +50,16 @@ int main(void) {
 }
 """,file=out)
     with (folder/'frames.txt').open('w') as out:
+        # Check every camera position between falling out and reactivation.
+        with (D/'boss1/live.bin').open('rb') as f:
+            for spawn,start,end,slot in [(392,2541,2586,None),(440,2586,2586,9),(1192,3009,3189,7)]:
+                for n in range(start,end+1):
+                    a=ram(f,n)
+                    camera=struct.unpack_from('<H',a,0x9e6)[0]//16
+                    expected=int(slot is not None and n==end)
+                    if expected:
+                        assert actor(a,slot)[0]==spawn
+                    print(2,n,camera,spawn,expected,0,0,0,0,file=out)
         for name,i,start,end in [('boss1',9,2175,2539),('boss1',8,2216,2584),
                                  ('boss1',9,2872,3007),('boss1',9,3020,3490),
                                  ('boss1',7,3189,3690),('star7',9,2196,2479)]:

@@ -64,7 +64,7 @@ static u8 stage1a_wave_step(Stage1AWave *wave, Stage1AFlyer *enemy)
   return STG1A_FLYER_HIT;
 }
 
-static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
+static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera)
 {
   if (enemy->hit_timer) --enemy->hit_timer;
   u8 hurt_ticks = enemy->player_hit_timer;
@@ -82,10 +82,18 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
     }
     enemy->player_hit_timer = hurt_ticks;
   }
-  if (!enemy->path_started) {
-    if (*player_x < STG1A_FLYER_SPAWN_AT) return;
+  if (!enemy->path_started || (!enemy->active && enemy->hp && enemy->y_q4>=320*16)) {
+    if (enemy->path_started ? !beetle_return(392,camera) :
+        *player_x < STG1A_FLYER_SPAWN_AT) return;
+    enemy->trace_index=0;
+    enemy->frame_index=0;
+    enemy->contact_active=0;
     enemy->path_started=enemy->active=1;
-    enemy->motion.vx=-1;
+    /* Motion starts on an odd address in Stage1AFlyer (68000). */
+    volatile BeetleMotion *motion=&enemy->motion;
+    motion->vx=*player_x<392?-1:1;
+    motion->vy=0;
+    motion->half=motion->phase=motion->delay=motion->air=0;
     enemy->hp=STG1A_FLYER_HP;
     enemy->x_q4=392*16;
     enemy->y_q4=192*16;

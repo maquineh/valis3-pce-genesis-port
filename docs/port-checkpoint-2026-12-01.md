@@ -3747,3 +3747,17 @@ ranges27c0..2 and g27test0..2 (tools/test_stg1a_ranges.py --actor 0..2 with and 
 - PCE $8150 / $9E9B, phase $2776, timer $278F. Shared stage1a_beetle.h uses pre-move gap [-80,80), leap then three walking passes triggered at [-48,48). Minimum 354 updates. Added sign landings. T28 froze on unaligned word store, fixed in T28b with separate byte store.
 - tools/check_stg1a_beetles.py matched all 2121 motion updates across six native sequences. GX NTSC tools/test_stg1a_ranges.py verify28b actors 0/1/2 passed, leaps at 4967 and 5338. motion/full/floor/poses/magic28b passed.
 - build/stg1a-rooftops-20261212/t28b-build/valis3.iso SHA256 1738B955638EC836CDE9630EA8D9CA2E89407DE117E2154C01C6AF0F96422BFD. Launcher play-t28. Follow up on camera-dependent respawn after falling into gaps and PAL.
+
+## T29b — 2026-12-13 — beetle returns after falls
+
+- checkpoint/2026-12-01-frames at 2ad93d6. Local changes in four stage1a sources, two tests and this log. Existing build/dist and other local files preserved.
+- PCE boss1 returns at 2586 and 3189. Camera bands [-55,-24] and [265,296] inferred from traces. Only falls rearm actors. Initial T29 froze at spawn, fixed with byte writes for odd motion address.
+- check_stg1a_beetles.py 2349 checks, zero mismatches (2121 motion, 228 camera). GX NTSC verify29b actors 0/1/2 fall 5609, return 5610, next leap 5733, simulated lethal hit 5750 stayed dead. motion/full/floor/poses/magic29b passed.
+- build/stg1a-rooftops-20261212/t29b-build/valis3.iso SHA256 202B8E4EBA0BE8B6AD7FDAE8F6E7AE544D132678B548EA8A91DA1A48BC9A24B9. Launcher play-t29. Next verify outer camera boundaries on reverse scroll and PAL.
+
+### Next steps after T29b
+
+1. Capture PCE room 3 while walking back after a fall at each gap. Record spawn X minus camera X, the return frame and facing. Sample one pixel inside and outside each inferred boundary (-55, -24, 265, 296), including stops and direction reversals.
+2. Add these traces to tools/check_stg1a_beetles.py. Adjust beetle_return only where the new evidence differs. Check that each fall produces at most one active beetle per spawn and that walking back after a kill never revives it.
+3. Run tools/test_stg1a_ranges.py for actors 0, 1 and 2 on Genesis Plus GX NTSC and PAL. Check both immediate and delayed returns and compare elapsed time across regions. The frame numbers above are NTSC only.
+4. Recheck rooftop pickups, magic, boss and stage transitions if behavior changes. Record results, trace paths and the tested ISO hash here.

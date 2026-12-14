@@ -1563,12 +1563,13 @@ void main(void)
           else if (++room3_walk_tick > STAGE1A_ROOM1_WALK_TICKS)
             room3_walk_tick = 1;
         }
+        u16 beetle_camera=stage1a_camera_for_room3(x,camera_x);
         if (x < 690 && !roof_arena) {
           if (ice_ticks[ROOF_COUNT+1]) {
             --ice_ticks[ROOF_COUNT+1];
             if (stage1a_type2.hit_timer) --stage1a_type2.hit_timer;
             if (stage1a_type2.player_hit_timer) --stage1a_type2.player_hit_timer;
-          } else if (!roof_freeze) stage1a_flyer_step(&stage1a_type2, &x);
+          } else if (!roof_freeze) stage1a_flyer_step(&stage1a_type2, &x, beetle_camera);
         }
         else {
           stage1a_type2.active = 0;
@@ -1584,7 +1585,7 @@ void main(void)
         impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2);
         if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2);
         if (!roof_freeze || roof_clear)
-          impact |= roof_step(x, y, dash_this_update, crouch, &player_hp);
+          impact |= roof_step(x, y, dash_this_update, crouch, &player_hp, beetle_camera);
         u8 hurt=player_hp<old_hp;
         roof_stars_step(camera_x,x,y,&player_hp);
         roof_magic_step(x,y,camera_x,flip,cast && !update && !dash_this_update && !action_tick);

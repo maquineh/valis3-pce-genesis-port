@@ -37,6 +37,9 @@ def main():
         if args.guard and frame in (4690,4770):
             # Same horizontal separation, first on the roof and then up high.
             ct.memmove(base+guard,struct.pack('<hhHHH',244,208 if frame==4690 else 168,80,12,0),10)
+        # Simulate a lethal hit after the first natural fall and return.
+        if frame==5750 and not args.guard:
+            ct.memmove(base+addresses['roof_actors']+6,struct.pack('<HH',0,18),4)
         ram=ct.string_at(base,65536)
         def pos(name):
             return struct.unpack_from('<hh',ram,addresses[name])
@@ -47,7 +50,7 @@ def main():
             if (phase[1] in (50,100) and (not phases or phases[-1][1]!=phase[0])):
                 phases.append((frame,*phase,pos('roof_actors')))
         samples[frame]=(byte('hero'),byte('roof_open',1),pos('stage1a_wave'),byte('stage1a_wave',5),
-                        pos('bolts'),pos('stage1a_type2'),pos('roof_actors'),byte('roof_motion',5),struct.unpack_from('<H',ram,guard+6)[0])
+                        pos('bolts'),pos('stage1a_type2'),pos('roof_actors'),byte('roof_motion',5),struct.unpack_from('<H',ram,guard+6)[0],struct.unpack_from('<H',ram,guard-4)[0])
     sys.argv=['test','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--frames','5800',
               '--script-only','--no-audio-file']
@@ -79,6 +82,13 @@ def main():
         print('pursuit',index,len(positions),positions[-1:])
         assert len(positions)>100
         assert any(a[0]<b[0] for a,b in zip(positions,positions[1:]))
+    fall=next(n for n,v in samples.items() if v[6][1]>=320)
+    back=next(n for n,v in samples.items() if n>fall and v[9])
+    assert samples[fall][9]==0 and samples[back][6]==(440,192)
+    assert samples[back+1][6]==(439,192)
+    assert any(back<n<5750 and phase==1 for n,phase,*_ in phases)
+    assert samples[5749][9] and all(v[9]==0 for n,v in samples.items() if n>=5750)
+    print('PASS: fall, return, renewed attack and no revival after lethal hit',fall,back)
     print('beetle phases',phases)
     assert [p[1] for p in phases[:5]] == [1,2,3,0,1], phases
     for prev,cur in zip(phases,phases[1:]):

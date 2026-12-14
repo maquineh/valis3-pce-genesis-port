@@ -225,7 +225,7 @@ static u8 roof_hit(RoofActor *e, s16 x, s16 feet, u8 slide, u8 guard, u8 *hp)
   return 0;
 }
 
-static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp)
+static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
 {
   u8 hit = 0;
   if (roof_hurt) --roof_hurt;
@@ -310,7 +310,9 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp)
       const RoofSpawn *s = &roof_spawn[i];
       RoofActor *e = &roof_actors[i];
       if (!e->age) {
-        if (x < s->trigger) continue;
+        if (!s->guard && e->y>=320) {
+          if (!beetle_return(s->x,camera)) continue;
+        } else if (x < s->trigger) continue;
         e->x = s->x;
         roof_dir[i] = -1;
         roof_motion[i]=(BeetleMotion){.vx=x<s->x?-1:1};
@@ -341,7 +343,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp)
         if (e->y>=320 || e->x<0 || e->x>=2048) {
           /* A fall may activate the original spawn again behind the player.
            * Defeated beetles stay dead. */
-          if (x>=s->x && x<=s->x+170) e->age=0;
+          if (e->y>=320) e->age=0;
           e->hp=0;
           continue;
         }

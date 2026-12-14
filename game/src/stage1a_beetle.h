@@ -8,6 +8,14 @@ typedef struct {
   u8 half,phase,delay,air;
 } BeetleMotion;
 
+/* Recheck fallen spawns as the PCE camera scrolls. Edge bands inferred
+ * from the rooftop traces, including boss1 frames 2586 and 3189. */
+static u8 beetle_return(s16 spawn,s16 camera)
+{
+  s16 offset=spawn-camera;
+  return (offset>=-55 && offset<=-24) || (offset>=265 && offset<=296);
+}
+
 /* PCE $8150. Move with the previous velocity before choosing the
  * next one. $9E9B measures distance from the previous X in 16px blocks. */
 static void beetle_step(s16 player,s16 *x,s16 *y,BeetleMotion *m)
