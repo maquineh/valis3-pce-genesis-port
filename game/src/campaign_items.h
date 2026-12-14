@@ -19,9 +19,14 @@ typedef struct {
 /* The IPX owns this block for the duration of the current game. */
 _Static_assert(sizeof(CampaignItems) == 48, "IPX campaign storage size");
 extern CampaignItems campaign_items;
+/* Remaining 60 Hz source updates, independent of PAL display cadence. */
+enum { CLOCK_HZ = 60, CLOCK_START = 300 * CLOCK_HZ };
+extern unsigned short campaign_clock;
 extern const unsigned short city_item_bin[];
 
-static inline void campaign_reset_power(CampaignItems *items)
+/* Mana begins at offset 1. Keep these stores byte-sized on the 68000,
+ * including when this call is inlined into a respawn. */
+static inline void campaign_reset_power(volatile CampaignItems *items)
 {
   items->power = 1;
   items->speed = items->mana = 0;
@@ -39,11 +44,13 @@ static inline void campaign_items_init(CampaignItems *items)
 static inline void campaign_items_reset(void)
 {
   campaign_items_init(&campaign_items);
+  campaign_clock = CLOCK_START;
 }
 
 static inline unsigned char campaign_lose_life(void)
 {
   if (campaign_items.lives) --campaign_items.lives;
+  campaign_clock = CLOCK_START;
   campaign_reset_power(&campaign_items);
   campaign_items.hp = campaign_items.lives ? ITEM_HP_MAX : 0;
   return campaign_items.lives;

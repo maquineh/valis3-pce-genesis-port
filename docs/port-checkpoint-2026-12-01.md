@@ -3037,3 +3037,713 @@ paridade pixel a pixel para eles. Continuam abertas a captura PCE ao vivo de
 VCE/CRAM e a verificação dos atores fora da rota. Não fechar STG1A nem avançar
 para STG2A até registrar esses limites; depois, seguir as fases na ordem do
 PCE.
+
+## Retomada — paleta da sala 2 e Mednafen nativo — 5 de dezembro de 2026
+
+Branch `checkpoint/2026-12-01-frames`, base `7d4b6b6`. O arquivo de usuário
+`dist/valis3_mcd.json` já estava modificado e foi preservado. Os novos artefatos
+estão em `build/stg1a-room2-pal-audit-20261205/`.
+
+O checkpoint do marcador de 4 de dezembro foi superado pelo diagnóstico da
+pilha registrado mais adiante naquele dia. Reanalisei as capturas instrumentadas
+`stg1a-room2-palette-trace-r6` e `stg1a-room2-palette-stack-r7` com os ELFs e
+símbolos de seus respectivos builds; os módulos estão presentes nos ISOs e os
+endereços relevantes foram confirmados com `m68k-linux-gnu-nm`. Nos dois, a
+cópia envia as 64 palavras corretas à cache `$FFFB80`. O diagnóstico altera
+intencionalmente o índice 63 para `$003F` depois do envio. Na pilha antiga,
+as 13 palavras 51–63 permanecem corretas até o desenho dos sprites de roteiro
+e são sobrescritas durante `stage1a_draw_event_sprites`; com a pilha em
+`$FFF500`, as 13, inclusive o marcador, sobrevivem ao desenho e ao VBlank.
+O SP antigo começava em `$FFFD00` e invadia a cache. A realocação em
+`game/src/stage1a_init.s` já estava integrada ao checkout; não era necessário
+reaplicá-la. `tools/inspect_stg1a_palette_trace.py` reproduz a leitura dos
+dumps em `trace-diagnostics.json`.
+
+Compilei a árvore atual US/NTSC em `md-current/valis3.iso`, SHA-256
+`2B3C9CBC1C2467FE66E12A31EC5B88FB9F52C49CF86AC8628A35E5840A312C97`, com
+MMD, ELF e símbolos exportados do mesmo build. Genesis Plus GX registrou
+59,923 Hz e 320×224. O teste
+`tools/test_stage1a_room2_palette.py` partiu de uma cópia da BRAM: no tick 607
+a cache já contém as 64 palavras tardias e o CRAM ainda contém a paleta
+anterior; no tick 608 ambos conferem em 64/64 entradas, como também nos ticks
+609–616. O teste usa o CUE e os símbolos da pasta `md-current`, verifica que
+MMD e recurso de paleta pertencem ao ISO, e não altera `dist/`.
+
+Para a referência nativa usei Mednafen 1.32.1 com o disco japonês, partindo do
+estado STG1A fornecido. A gravação avançou diálogos e gameplay por comandos
+gravados; é a execução normal do jogo, sem substituir sua CPU ou VBlank. O
+observador de VCE/SAT apenas lê o estado ao fim do quadro. O quadro nativo 1461
+da segunda gravação alinha as nove entradas SAT do update sintético 608; o
+estado salvo após 1462 quadros reproduz as 256 palavras SAT e as 512 palavras
+VCE do observador. Os padrões dos nove sprites também conferem em 5.888/5.888
+índices de pixel entre a VRAM nativa e a sintética. No frame nativo, as 256
+entradas VCE de sprites conferem com a tabela do programa; no fundo conferem
+243/256. A comparação verifica
+3.900/3.900 pixels opacos dos nove sprites na própria imagem Mednafen antes de
+compará-los com o Mega CD.
+
+No quadro NTSC 3022, que apresenta os sprites do update 608, os quatro sprites
+PCE SAT 0–3 (paleta 5) conferem em 942/981 pixels opacos. As 39 diferenças
+usam as duas cores VCE `$082` e `$086`, ausentes dos índices opacos das quatro
+linhas CRAM do port. Os cinco sprites PCE SAT 4–8 (paleta 0) conferem em
+2.543/2.919. As 376 diferenças caem em linhas que pedem 352 pixels de sprites,
+acima do limite H40 de 320; ao desativar o limite **somente no emulador de
+diagnóstico**, o mesmo grupo chega a 2.919/2.919. Esse controle não é uma
+solução válida para o hardware. A build normal mantém o limite ativo.
+
+A comparação anterior de fundo foi preservada: com HUD e retângulos SAT dos
+dois sistemas excluídos e normalização por cor, os updates sintéticos PCE
+608–611 contra os quadros NTSC 3022–3025 dão 38.368/38.368 pixels em cada
+par. Porém, ao aplicar a mesma máscara e normalização ao quadro nativo
+Mednafen 1461, alinhado pelos sprites, o fundo mede 22.257/38.368 (58,01%):
+a imagem nativa tem cenário visivelmente diferente. Assim, os 100% anteriores
+valem para a referência sintética, não para o fundo de gameplay nativo.
+`tools/compare_stg1a_room2_live.py` gera os relatórios e a imagem
+`comparison-final/comparacao-atores.png`; o controle sem limite está em
+`comparison-unlimited-control/`.
+
+Para repetir a leitura das capturas instrumentadas e a validação NTSC usando
+os artefatos locais, execute em PowerShell (cada saída precisa ser nova):
+
+```powershell
+$audit = 'build/stg1a-room2-pal-audit-20261205'
+py -3 tools/inspect_stg1a_palette_trace.py `
+  --before-game build/stg1a-room2-palette-trace-r6/game `
+  --before-ram build/stg1a-room2-palette-trace-r6/vdp-recapture-fullroute/ram_3518.bin `
+  --after-game build/stg1a-room2-palette-stack-r7/game `
+  --after-ram build/stg1a-room2-palette-stack-r7/vdp-recapture-fullroute/ram_3518.bin `
+  --output "$audit/trace-repro.json"
+py -3 tools/test_stage1a_room2_palette.py `
+  --core build/stg1a-pal-runtime-20261204/genesis_plus_gx_libretro.dll `
+  --system build/stg1a-area4-full-20261205/ntsc-audit/system-clean-us `
+  --cue "$audit/md-current/valis3.cue" --artifacts "$audit/md-current/game" `
+  --bram build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3/area-3-control-save/scd_U.brm `
+  --palette game/res/gfx/stage1a_room2_script_pal_late.bin --output "$audit/md-repro"
+py -3 tools/compare_stg1a_room2_live.py `
+  --pce-state "$audit/native-at608/ending.mc0" --pce-image "$audit/native-gameplay/frame_1461.png" `
+  --pce-trace build/stg1a-room2-replay-20261204/pce-script-vram-trace.json `
+  --pce-vram build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/frame_0608.vram `
+  --pce-frames build/stg1a-room2-replay-20261204/pce-edge-updates `
+  --runtime-report "$audit/md-repro/report.json" `
+  --palette game/res/gfx/stage1a_room2_script_pal_late.bin --output "$audit/comparison-repro"
+```
+
+Próxima ação: caracterizar o scroll/mapa de fundo do quadro nativo 1461 e a
+diferença em relação ao replay sintético; reduzir a largura de sprites por
+linha sem perder cores nem fundo e repetir a comparação com o limite H40 ativo.
+Os updates de dano 348–355 e os atores fora da rota continuam pendentes. Não
+marcar STG1A como completa nem avançar a revisão para STG2A enquanto essas
+diferenças permanecerem abertas.
+
+## 2026-12-05 — fundo nativo 1461 e orçamento H40 da sala 2
+
+O fundo divergente vinha da câmera: o replay sintético anterior fixava o
+scroll vertical em 56 e exportava só 32 linhas do BAT, mas a captura Mednafen
+no update 608 usa scroll 312 e outras linhas do mesmo mapa. A tabela de câmera
+do trace, convertida de 12.4 para pixels e acrescida de 8, reproduz esse scroll
+e sua inversão posterior. A sala usa agora um mapa de 64×64 células com 40
+colunas preenchidas, linhas deduplicadas e o HUD fixo na Window. O padrão
+`VDP_PL_H64` do SDK local define o bit 3, embora o VDP use os bits 4–5 para a
+altura: o runtime escreve o bit correto (`0x10`) explicitamente. Os dois mapas
+ocupam `$C000–$DFFF` e `$E000–$FFFF`; os bancos dinâmicos de atores foram
+removidos dessas regiões e o verificador independente de VRAM não aponta
+sobreposição. Os arquivos sintéticos antigos foram preservados como referência.
+
+Os pacotes de atores anteriores e posteriores à troca recortam células
+transparentes em volta de cada camada, sem mudar os pixels opacos. No trace
+completo da build US/NTSC, o GPGX com limite real habilitado observou todos os
+updates 1–1027 em 1.256 quadros: pico de 15 sprites e 312 pixels por linha,
+sem exceder os limites H40 de 20 e 320. Antes, a própria cena atingia 368
+pixels por linha; no quadro 1461 as linhas problemáticas pediam 352.
+Na SAT de origem o tipo 20 precede o 19 nos 704 updates em que ambos aparecem;
+o port tinha a ordem invertida. Com a prioridade corrigida, os updates 703 e
+704 passaram de 1.029/1.034 e 941/961 para 1.034/1.034 e 961/961 pixels
+opacos de atores, respectivamente. Outros oito pontos também foram checados
+contra a rasterização nativa em `native-r4-actor-priority/report.json`.
+
+A build isolada é `build/stg1a-room2-live-fix-20261205/native-r4-build/valis3.iso`
+(SHA-256 `6930CE9F3153F481B62FD45A5455EF0487AC53F39A7996164D2BFE0A83C77BE7`),
+com `stage1a.mmd` e símbolos correspondentes na mesma pasta. Em
+`native-r4-samples/report.json`, cache da BIOS e CRAM conferem nas 64 entradas
+nos ticks 608–616. No par Mednafen 1461/Mega CD 3008, os nove sprites de
+origem e seus padrões conferem, e os grupos SAT 0–3 e 4–8 têm respectivamente
+981/981 e 2.919/2.919 pixels opacos exatos com o limite de sprites ativo.
+As cores `$082` e `$086`, antes ausentes, têm representação exata.
+
+Na comparação direta de RGB quantizado para os três bits do hardware, os
+quadros Mednafen 1461–1464 e os updates 608–611 conferem em **38.880/38.880**
+pixels elegíveis de fundo cada. Excluem-se as 49 primeiras linhas (HUD e
+alinhamento de raster) e os retângulos dos sprites dos dois sistemas. O
+painel `native-r4-comparison/comparacao-fundo.png` identifica as áreas
+excluídas em cinza. A comparação sintética anterior foi reexecutada na build
+original em `previous-comparison-recheck/`: continua 38.368/38.368 nos quatro
+pares. Na nova build, a imagem sintética com scroll fixo não é mais a mesma
+posição do cenário; não se deve usar seu novo percentual como se fosse um
+retrocesso do fundo nativo. A distribuição em `dist/` não foi alterada.
+
+A amostragem adicional em `native-r4-sample-comparison/report.json` confirma
+100% de fundo nos pontos testados dos updates 639–987, incluindo a inversão
+da câmera. Não demonstra 100% durante a cena inteira: por exemplo, os updates
+300 e 500 conferem em 26.564/39.840 e 28.733/38.912 pixels; os updates 1005
+e 1020 têm 38.566/41.440 e 41.926/44.800. Antes de 608, os snapshots
+sintéticos usados pelo empacotador ainda incluem mapa e paleta que diferem da
+captura nativa, e o relatório de geração já registra quantização nas fases
+384 e 512. As diferenças finais também precisam de investigação. O HUD é
+excluído da métrica: a referência mostra TIME 285 e o port, TIME 300. Os
+updates de dano 348–355, atores fora da rota e execução PAL permanecem sem
+validação. A transição para a sala 3 chegou a ser executada; a imagem final
+está em `native-r4-samples/harness/frame_3649.png`.
+
+Para regenerar os recursos e repetir as verificações a partir dos artefatos
+existentes, use novas pastas de saída. Estes comandos registram a build de 5 de
+dezembro; a geração da build atual foi substituída pela seção seguinte, e o
+empacotador antigo grava suas saídas em `legacy-native-pack/` por padrão:
+
+```powershell
+$fix = 'build/stg1a-room2-live-fix-20261205'
+$audit = 'build/stg1a-room2-pal-audit-20261205'
+$trace = 'build/stg1a-room2-replay-20261204/pce-script-vram-trace.json'
+py -3 tools/pack_stg1a_room2_native.py
+py -3 tools/pack_stg1a_room2_late_events.py --native --trace $trace --output-dir "$fix/repro-packer"
+py -3 tools/pack_stg1a_room2_early_events.py
+py -3 tools/test_stage1a_room2_palette.py `
+  --core build/stg1a-pal-runtime-20261204/genesis_plus_gx_libretro.dll `
+  --system build/stg1a-area4-full-20261205/ntsc-audit/system-clean-us `
+  --cue "$fix/native-r4-build/valis3.cue" --artifacts "$fix/native-r4-build/game" `
+  --bram build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3/area-3-control-save/scd_U.brm `
+  --palette game/res/gfx/stage1a_room2_native_pal_late.bin `
+  --frames 3650 --dump-vdp --audit-all-script --capture-ticks 301,501,641,704,705,728,1006,1021 `
+  --output "$fix/repro-runtime"
+py -3 tools/compare_stg1a_room2_live.py `
+  --pce-state "$audit/native-at608/ending.mc0" --pce-image "$audit/native-gameplay/frame_1461.png" `
+  --pce-trace $trace --pce-vram build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/frame_0608.vram `
+  --pce-frames build/stg1a-room2-replay-20261204/pce-edge-updates `
+  --native-frames "$audit/native-gameplay" --runtime-report "$fix/repro-runtime/report.json" `
+  --palette game/res/gfx/stage1a_room2_native_pal_late.bin --output "$fix/repro-comparison"
+py -3 tools/compare_stg1a_room2_samples.py `
+  --movie "$audit/native-gameplay/capture.mov" --observer "$audit/native-observed/observer.bin" `
+  --trace $trace --runtime-report "$fix/repro-runtime/report.json" `
+  --samples 300:1153,500:1353,640:1493,727:1659,1005:1937,1020:1952 `
+  --output "$fix/repro-samples"
+py -3 tools/compare_stg1a_room2_samples.py `
+  --movie "$audit/native-gameplay/capture.mov" --observer "$audit/native-observed/observer.bin" `
+  --trace $trace --runtime-report "$fix/repro-runtime/report.json" `
+  --samples 703:1556,704:1557 --sprite-vram-snapshots build/stg1a-room2-replay-20261204/pce-script-vram-snapshots `
+  --require-exact --require-actors-exact --output "$fix/repro-actor-priority"
+```
+
+Os geradores produziram 14 recursos e cabeçalhos idênticos em uma segunda
+execução; o conteúdo usado na compilação foi conferido contra os arquivos do
+workspace. O contexto isolado e o Dockerfile para refazer a build US/NTSC
+estão em `native-build-context/`. Próxima ação: caracterizar os mapas e cores
+dos pontos pré-608 e do fim da rolagem contra VCE/VRAM nativos, sem alterar a
+referência 1461–1464 nem a auditoria H40.
+
+## 2026-12-06 — fundos dos updates 300, 500, 1005 e 1020 e TIME
+
+Branch `checkpoint/2026-12-01-frames`, commit `7d4b6b6`; as modificações e os
+arquivos não rastreados preexistentes continuam no checkout. A distribuição
+`dist/` não foi substituída. A build US/NTSC isolada é
+`build/stg1a-room2-bg-hud-20261206/r4-build/valis3.iso`, SHA-256
+`62D0478DF1DF81A6D337B7D5649791B31A07F4E304BC371571F9DEE97954D4BA`;
+MMD e símbolos da própria build estão em `r4-build/game/`.
+
+O Mednafen 1.32.1 reproduziu o filme de entrada anterior com observação somente
+de leitura da VRAM, SAT, VCE e RAM ao fim de cada quadro. As 1.501 amostras
+600–2100 conferem em SAT e VCE com o observador anterior. Uma segunda execução
+independente gerou a mesma captura SHA-256
+`2FC01786413F9B7DC38B81F6D71D7EE0801765654E8BB6838DD5FE6A73368482`.
+Os updates sintéticos 1–1026 foram alinhados pela SAT nativa; há uma pausa de
+diálogo no update 705, que precisa ser levada em conta na correspondência dos
+quadros. A reconstrução direta da VRAM/VCE nativa reproduziu todos os pixels
+elegíveis nos cinco pontos investigados, incluindo o quadro 1461.
+
+Nos updates 300 e 500, os mapas antigos vinham de snapshots sintéticos que não
+continham todas as linhas de cenário exibidas; no 500, a paleta antiga ainda
+quantizava cores do fundo. Nos updates 1005 e 1020, 2.874 pixels usavam três
+entradas animadas da VCE (`3`, `4` e `14`) que o port tratava como estáticas.
+O novo empacotador usa as linhas visíveis de 38 estados do BAT nativo,
+reproduz essas três entradas na CRAM por update e distribui as cores dos atores
+e do cenário sem sobrepor seus slots. Os oito caracteres além do recorte de
+256 pixels permanecem pretos, como na build anterior. As trocas atualizam só
+linhas que diferem no plano inativo; no teste, os ticks 1–1026 ocuparam 1.027
+quadros de vídeo, contra 1.048 na build anterior.
+
+Comparação exata em RGB de três bits, com HUD e retângulos dos sprites
+excluídos (`final-background/report.json`):
+
+| Update | Antes | Depois |
+| --- | --- | --- |
+| 300 | 26.564/39.840 | 39.840/39.840 |
+| 500 | 28.733/38.912 | 38.912/38.912 |
+| 1005 | 38.566/41.440 | 41.440/41.440 |
+| 1020 | 41.926/44.800 | 44.800/44.800 |
+
+Os quadros nativos 1461–1464 continuam em 38.880/38.880 pixels de fundo cada;
+os grupos de atores do quadro 1461 continuam em 981/981 e 2.919/2.919.
+Outros 21 pontos de fundo e dez de atores foram comparados em `final-extra/` e
+`final-actors/`. O teste de CRAM usa a tabela animada no tick correspondente e
+confere as 64 posições com a cache, inclusive nos quatro pontos e na troca 608.
+A auditoria registra 1.028 quadros durante os ticks 1–1027, sem duplicar o tick
+terminal já na sala seguinte: pico de 15 sprites e 312 pixels por linha, sem
+estouro H40. `tools/check_vdp_vram_layout.py` também passou para os bancos,
+Window, SAT, H-scroll e ambos os mapas de 64 linhas.
+
+O TIME de referência fica congelado em 285 durante esta sequência. Seus três
+dígitos foram extraídos da captura nativa e alinhados ao raster do Mega CD:
+192/192 pixels nos quatro pontos e no quadro 1461 (`final-hud/report.json`).
+**Escopo:** o valor é o do replay capturado; o formato atual de checkpoint não
+armazena um relógio geral, portanto o HUD ainda não implementa uma contagem
+variável para outras rotas ou saves. No update 7 persiste uma diferença de
+flash no cenário: 41.229/43.264 pixels tanto na build anterior quanto na nova.
+Ela é anterior a esta alteração. PAL, dano 348–355 e atores fora da rota seguem
+sem validação; não marcar STG1A como completa.
+
+Para repetir a captura, gerar os recursos e validar a ISO com seus símbolos,
+use diretórios de saída novos. A imagem Docker base é local e os arquivos de
+disco, firmware e filme de entrada são os já usados neste checkpoint:
+
+```powershell
+$fix = 'build/stg1a-room2-bg-hud-20261206'
+$audit = 'build/stg1a-room2-pal-audit-20261205'
+$trace = 'build/stg1a-room2-replay-20261204/pce-script-vram-trace.json'
+.\tools\capture_stg1a_room2_native.ps1 -Output "$fix/native-repro-2"
+py -3 tools/pack_stg1a_room2_native_timed.py --observation "$fix/native-repro-2/native-observations.bin"
+py -3 tools/pack_stg1a_room2_late_events.py --native --trace $trace --output-dir "$fix/repro-actors"
+
+# Compilar uma cópia isolada do game atual e exportar ISO/MMD/símbolos.
+$ctx = "$fix/repro-build-context"
+New-Item -ItemType Directory -Path $ctx | Out-Null
+Copy-Item game "$ctx/game" -Recurse
+@'
+FROM megacd-build
+COPY game /work/game
+WORKDIR /work/game
+RUN mkdir -p build disc && make clean && make all REGION=US VIDEO=NTSC
+'@ | Set-Content "$ctx/Dockerfile" -Encoding ascii
+docker build --network none -t valis-stg1a-bg-hud-repro "$ctx"
+$cid = docker create valis-stg1a-bg-hud-repro
+try {
+  $out = "$fix/repro-build"
+  New-Item -ItemType Directory -Force "$out/game/build", "$out/game/disc" | Out-Null
+  Copy-Item 'build/stg1a-room2-live-fix-20261205/native-r4-build/valis3.cue' "$out/valis3.cue"
+  docker cp "${cid}:/work/game/valis3.iso" "$out/valis3.iso"
+  docker cp "${cid}:/work/game/disc/stage1a.mmd" "$out/game/disc/stage1a.mmd"
+  docker cp "${cid}:/work/game/build/stage1a.mmd.elf.sym" "$out/game/build/stage1a.mmd.elf.sym"
+  docker cp "${cid}:/work/game/build/ipx.mmd.elf.sym" "$out/game/build/ipx.mmd.elf.sym"
+} finally { docker rm $cid | Out-Null }
+
+py -3 tools/test_stage1a_room2_palette.py `
+  --core build/stg1a-pal-runtime-20261204/genesis_plus_gx_libretro.dll `
+  --system build/stg1a-area4-full-20261205/ntsc-audit/system-clean-us `
+  --cue "$out/valis3.cue" --artifacts "$out/game" `
+  --bram build/stg1a-area4-full-20261205/ntsc-audit/events-clean-us-bios-r3/area-3-control-save/scd_U.brm `
+  --palette game/res/gfx/stage1a_room2_native_pal_late.bin `
+  --dynamic-track game/res/gfx/stage1a_room2_native_colors.bin `
+  --dynamic-meta game/res/gfx/stage1a_room2_native.json --frames 3550 `
+  --audit-all-script --capture-ticks 301,501,1006,1021 --output "$fix/repro-runtime"
+py -3 tools/compare_stg1a_room2_samples.py `
+  --movie "$audit/native-gameplay/capture.mov" --observer "$audit/native-observed/observer.bin" `
+  --trace $trace --runtime-report "$fix/repro-runtime/report.json" `
+  --samples 300:1153,500:1353,1005:1937,1020:1952 --require-exact --panels `
+  --output "$fix/repro-background"
+py -3 tools/compare_stg1a_room2_live.py `
+  --pce-state "$audit/native-at608/ending.mc0" --pce-image "$audit/native-gameplay/frame_1461.png" `
+  --pce-trace $trace --pce-vram build/stg1a-room2-replay-20261204/pce-script-vram-snapshots/frame_0608.vram `
+  --pce-frames build/stg1a-room2-replay-20261204/pce-edge-updates `
+  --native-frames "$audit/native-gameplay" --runtime-report "$fix/repro-runtime/report.json" `
+  --palette game/res/gfx/stage1a_room2_native_pal_late.bin --output "$fix/repro-1461"
+py -3 tools/compare_stg1a_room2_hud_time.py `
+  --movie "$audit/native-gameplay/capture.mov" --runtime-report "$fix/repro-runtime/report.json" `
+  --samples 300:1153,500:1353,608:1461,1005:1937,1020:1952 --output "$fix/repro-hud"
+```
+
+Os 12 binários e cabeçalhos gerados foram reproduzidos byte a byte. Próxima
+ação: implementar e validar um relógio de campanha persistente e investigar o
+flash de fundo do update 7, sem alterar as comparações nativas que agora passam.
+
+## 2026-12-06 — investigação do relógio persistente e do flash
+
+Branch `checkpoint/2026-12-01-frames`, HEAD `7d4b6b6`; permanecem as alterações
+e os arquivos não rastreados do checkpoint anterior, incluindo `dist/valis3_mcd.json`.
+Nenhum recurso do jogo foi alterado nesta investigação. O relógio da campanha
+continua pendente: `CampaignItems` ocupa 48 bytes e a versão 3 do checkpoint
+usa 48 bytes de inventário em um bloco BRAM de 64 bytes; compatibilidade com
+checkpoints anteriores e comunicação IPX/sub-CPU devem ser preservadas antes
+de adicionar armazenamento e atualização do contador.
+
+O flash do update 7 foi localizado com a captura nativa validada anteriormente:
+os 2.035 pixels divergentes são de VCE 3 (1.171 pixels, valor `$020`) e VCE 4
+(864 pixels, valor `$070`). No Mega CD, eles aparecem respectivamente nas
+posições de paleta 1:7 (757) e 2:7 (414), e 1:3 (771) e 2:4 (93). Esses slots
+são compartilhados e não devem ser alterados sem verificar os outros pixels e
+atores. A rotina atual só aplica a trilha de cores animadas após o update 9.
+Diagnósticos reproduzíveis: `build/stg1a-room2-bg-hud-20261206/flash_probe.py`
+e `flash_slots.py`. Próxima ação: verificar o compartilhamento dos quatro slots,
+empacotar a fase inicial com cores independentes se necessário, implementar um
+formato de relógio compatível com os saves antigos, e repetir as comparações
+nativas, a persistência após reinício e a auditoria H40. Ainda não há correção
+nem validação final para esta solicitação.
+
+### Continuação: compartilhamento e espaço em BRAM
+
+Confirmei que sobrescrever os quatro slots do flash diretamente corromperia
+pixels que já estão corretos. Em CRAM 23, 906 dos 1.663 pixels elegíveis já
+conferem; em CRAM 39, 408 de 822; em CRAM 19, 204 de 975; e em CRAM 36,
+17.117 de 17.210. O cálculo está em
+`build/stg1a-room2-bg-hud-20261206/flash_slot_sharing.py`. É necessário criar
+variantes de tile ou alocar slots independentes para as entradas VCE 3 e 4.
+
+Correção da nota anterior: embora o inventário ocupe todos os seus 48 bytes,
+o bloco de checkpoint v3 deixa livres os bytes 60–61, antes do CRC nos bytes
+62–63. Dois bytes podem transportar um valor de relógio, mas `read_scene`,
+`stage_inventory`, `write_scene` e o protocolo IPX/sub-CPU ainda precisam de
+uma extensão compatível com v1–v3 e validação de gravação e restauração. Não
+foi feita alteração no jogo nem executado teste de persistência nesta etapa.
+
+## 2026-12-12 — clarão da sala 2 e relógio persistente da STG1A
+
+Branch `checkpoint/2026-12-01-frames`, HEAD `7d4b6b6`. O trabalho local anterior
+continua no diretório, inclusive o JSON já modificado de distribuição, a
+documentação e os recursos da STG1A ainda fora do Git. As mudanças desta etapa
+incluem o empacotador nativo, gráficos, HUD, IPX/SPX, saves e testes. A ISO
+experimental fica em `build/stg1a-clock-flash-20261212/r5-build/valis3.iso`,
+SHA-256 `f3b18825d1f5da3d99a555d3117814dc7a5f5957fba4af4194a5eb463a34e010`.
+Usar `valis3.cue` da mesma pasta para as faixas WAV. O disco em `dist/` foi
+preservado.
+
+- O mapa inicial usa CRAM 25/27 e 40/41 para VCE 3/4. A deduplicação de
+  sprites idênticos reduziu a introdução de 72 para 30 tiles. O fundo agora
+  ocupa 142 tiles a partir de 837. O update 7 passou de 41.229 para
+  **43.264/43.264** pixels elegíveis. Contra a build anterior mudaram só
+  2.035 pixels nesse quadro e nenhum nos dois vizinhos. As 14 amostras de
+  fundo, os quatro fundos 1461–1464 e os dois grupos de atores de 1461
+  passaram. O teste de CRAM distingue a paleta já enfileirada no cache do
+  BIOS no tick 9 da paleta ainda exibida. Duas execuções reproduziram as
+  capturas e a auditoria H40 de 1.028 quadros, com máximos de 15 sprites e
+  312 pixels por linha. Os dois layouts da VRAM passaram em `r5-vram.log`.
+- O IPX mantém o relógio em $FFF532, após os 48 bytes do inventário. Um
+  sétimo bloco de comunicação transfere os ticks. O formato v3 grava
+  ticks + 1 nos bytes 60–61 sob o CRC existente. Zero identifica a ausência
+  do contador antigo. A migração usa 300 s ou 285 s para um save antigo
+  posicionado na sala 2, conforme a captura nativa. O teste C compilado com
+  MSVC /std:c11 passou para v1–v3, CRC, valor inválido e tempo esgotado.
+- A contagem foi ligada à STG1A nas salas 0 e 3 (áreas 1 e 4), a 60 updates
+  por segundo. A pausa nas salas 1 e 2 e o reinício em 300 ao perder uma
+  vida são decisões baseadas na gravação. O contador satura em zero, sem
+  impor uma penalidade ainda não confirmada. Outras fases transportam o
+  valor nos saves, sem avançá-lo. A sala 1 conserva a composição anterior
+  com o HUD coberto pelo plano A. As demais barras do HUD ainda vêm dos
+  mapas estáticos. A Window em $F000 nas salas 0 e 3 evita que o cenário
+  esconda o TIME. A primeira tentativa duplicou o 300 atrás dos dígitos.
+  A r5 removeu essa cópia e passou nas comparações dos próprios pixels.
+- O teste de reinício real em dois processos Genesis Plus GX US/NTSC
+  restaurou 16.173 ticks nas salas 0 e 3 e preservou o inventário em ambas.
+  Foram 12 capturas de TIME variável com 192/192 pixels cada e mais seis
+  do replay congelado em 285. A posição física dos arquivos BRAM muda
+  durante a gravação, então o teste verifica o número de sequência e CRC.
+  Os 11 arquivos produzidos pelo empacotador foram reproduzidos byte a byte.
+
+Para repetir, usar a receita Docker de 06/12 com a árvore atual, ou os
+artefatos r5, e diretórios de saída novos. Os relatórios estão em
+`build/stg1a-clock-flash-20261212/` nas pastas `r5-background`, `r5-hud`,
+`r5-1461`, `r5-clock`, `r5-clock3` e `r5-verify`.
+
+```powershell
+$fix = 'build/stg1a-clock-flash-20261212'
+$out = "$fix/r5-build"
+$audit = 'build/stg1a-room2-pal-audit-20261205'
+$base = 'build/stg1a-area4-full-20261205/ntsc-audit'
+$common = @('--core','build/stg1a-pal-runtime-20261204/genesis_plus_gx_libretro.dll',
+  '--system',"$base/system-clean-us",'--cue',"$out/valis3.cue",
+  '--artifacts',"$out/game",'--bram',"$base/events-clean-us-bios-r3/area-3-control-save/scd_U.brm")
+foreach ($room in 0,3) {
+  py -3 tools/test_stage1a_clock.py @common --room $room --movie "$audit/native-gameplay/capture.mov" `
+    --output "$fix/recheck-clock-$room"
+}
+py -3 tools/test_stage1a_room2_palette.py @common --frames 3550 --audit-all-script --dump-vdp `
+  --palette game/res/gfx/stage1a_room2_native_pal_late.bin `
+  --dynamic-track game/res/gfx/stage1a_room2_native_colors.bin `
+  --dynamic-meta game/res/gfx/stage1a_room2_native.json `
+  --capture-ticks 2,3,4,5,6,7,8,9,10,11,301,501,1006,1021 --output "$fix/recheck-runtime"
+```
+
+Pendência independente identificada em `test_title_menu_integration.py`.
+O menu e o Continue na mesma sessão passaram. O teste parou ao detectar
+silêncio na cena selecionada aos 48 s, tanto na r5 como no disco anterior
+`build/stg1a-room2-bg-hud-20261206/r4-build/valis3.cue`. Ver `r5-title.log`
+e `baseline-title.log`. Os 54 caminhos do CUE existem e o WAV da faixa
+24 contém sinal. A causa do silêncio ainda precisa de investigação.
+
+Próxima ação na STG1A — medir a transição da sala 1 para a 2 com o relógio
+variável, delimitar o início da pausa pelo TIME nativo e revisar o HUD da
+sala 1 sem alterar a linha de paleta compartilhada com o Type 16. Verificar
+também a cadência PAL e a condição de TIME zero antes de declarar paridade.
+Não promover esta ISO de teste para a distribuição.
+
+## 12 de dezembro de 2026 — chão da STG1A e da STG2A
+
+A branch `checkpoint/2026-12-01-frames` continua em `7d4b6b6`, alinhada ao
+upstream no início da revisão. A árvore mantém as edições locais de TIME,
+campanha, recursos nativos e documentação. Esta revisão acrescentou ajustes
+de câmera, colisão, retorno após perder uma vida, mapas e testes. Os binários
+novos incluem `stage1a_room1_window.bin` e `stage2_state_floor.bin`.
+Trabalho local sem commit. A distribuição em `dist/` ficou intacta nesta revisão.
+
+[Disco de teste US/NTSC r6](../build/stg1a-stg2a-floor-20261212/r6-build/valis3.cue)
+com ISO SHA-256 `0a402e6dd72f88ea32d76ee73868775ddc88ab1e67bd840071a307fc9323b847`.
+O diretório `build/stg1a-stg2a-floor-20261212/` contém os resultados abaixo.
+Os atalhos `play-genesis/Fase 1.cmd` e `play-genesis/Costa.cmd` iniciam
+partidas de teste no Genesis Plus GX com saves separados.
+
+- STG1A usa as seis linhas de HUD acima do mapa. Em repouso e andando, o
+  último pixel da bota aparece em Y=199 e o telhado começa em Y=200.
+  A sala 1 carrega a paleta após o mapa e usa uma janela de HUD própria.
+  A câmera da sala 3 usa os últimos 64 pixels do cenário também na margem
+  direita de H40. Na saída, o jogo restaura os registradores e zera a
+  rolagem. A r2 deixava a costa 48 pixels abaixo da posição correta.
+- STG2A usa a mesma tabela de 1.024 alturas para a arte e para a colisão.
+  As rampas de 1 para 4 unem os patamares visíveis do protótipo nas duas
+  lacunas do mapa. Essas ligações são uma aproximação. A troca das metades
+  do plano A preserva o trecho visível nas emendas. A r3 trocava a encosta
+  um quadro antes da câmera. A segunda tela da cachoeira mantém a borda
+  na mesma linha da primeira.
+- Perder uma vida travava o 68000 ao agrupar escritas em endereços ímpares.
+  A r6 grava separadamente os bytes do estado de morte e dos poderes.
+  O percurso da fase 1 até a costa volta a responder após o reaparecimento.
+- `tools/test_stage_floor_alignment.py` passou nas 39 verificações em
+  `r6-feet.log`. O mesmo teste detectou os erros das versões r2 e r3 nos
+  quadros 4490 e 4662. Em `r6-legacy/`, uma cópia de save de teste com
+  X=632 e Y=160 voltou em Y=96 e a descida para a esquerda funcionou.
+- `tools/test_stage_physics_integration.py` passou nas 122 verificações em
+  `r6-final-stage_physics_integration.log`. O teste de Continue no ar agora
+  observa até o quadro 2340 para incluir a aterrissagem após a abertura
+  do vídeo em 2318. O teste exige a altura exata do chão. Passaram também
+  `test_stage_slide_integration.py`, `test_stage1a_clock.py` nas salas 0 e 3
+  e os 1.028 quadros de `test_stage1a_room2_palette.py`.
+- `build/stg2a-audit-20261205/drive_us.py` chegou à floresta. Em
+  `r6-coast/frames.json`, a personagem e os inimigos vivos mantiveram a
+  altura prevista nos 745 quadros visíveis da costa e nos 240 da cachoeira.
+
+Próxima ação — conferir em PAL o mesmo percurso, inclusive o alinhamento
+nas trocas de câmera. Comparar as duas ligações da costa com uma travessia
+contínua do PC Engine antes de considerar o relevo definitivo. Permanecem
+as pendências anteriores de CD-DA, TIME zero e cadência do relógio.
+
+## 12 de dezembro de 2026 — controle e evidência da primeira travessia
+
+A revisão local m2 em `build/stg1a-stg2a-floor-20261212/` mantém a branch
+e o commit da r6. Na STG1A, as áreas 1 e 4 respondem à direção desde o
+primeiro update, com parada ao soltar a seta. A área 2 mantém a aceleração
+do evento. As passadas do telhado usam o ciclo de cinco poses e os dois
+quadros aéreos. Na costa, na cachoeira e na floresta a tabela PLAYER_POSES
+amplia os atores fornecidos para nove poses e segurar B estende o salto.
+O ajuste de resposta é experimental. Em NTSC passaram os testes de física,
+deslize, relógio, paleta e alinhamento (`m2-wrap.log`). As capturas
+`m2-motion1` e `m2-motion18` mostram o salto curto e o longo. O lançamento
+local usa `play-movimento/` e `m2-build/valis3.cue`.
+
+O núcleo PCE Fast rejeitou o mc0 direto. O estado compatível
+`build/stg2a-audit-20261205/pce-path-842/s0000.bin` funcionou com
+`drive_pce.py`, 110 quadros, eventos `36:a:22 20:right:65`.
+Ver `pce-gap/frames.json` e os quadros 0019, 0058, 0074 e 0100.
+A primeira lacuna e os dois patamares confirmam que a rampa da m2
+precisa ser substituída. Próxima ação — registrar a trajetória da câmera
+e os limites de colisão em coordenadas de mundo, conferir os gatilhos
+dos atores e itens em passagens com e sem coleta e repetir até o chefe.
+
+## 12 de dezembro de 2026 — rota de teste entre fases, M5 US/NTSC
+
+Correção de identificação pelo jogador — a sala azul com a figura de manto
+é o terceiro cenário da Stage 3. O save `states/*.mc3` usado para a imagem
+contém `STG2C` em CDRAM $A000. Esse é o identificador interno. O teste
+M5 atravessa módulos de fases diferentes e não valida o final da fase 1.
+O chefe da fase 1 e a sequência original até ele continuam por identificar.
+
+Branch `checkpoint/2026-12-01-frames`, HEAD `7d4b6b6`. Edições locais
+anteriores preservadas. A M5 altera o desenho do chefe e os testes do
+percurso. [Disco local](../build/stg1a-stg2a-floor-20261212/m5-build/valis3.cue)
+com SHA-256 da ISO `b4f8c5d1b98b9cda32df657dac9dd224073150a864d04f711463e9af3c33168b`.
+O atalho `play-movimento/Fase 1.cmd` carrega a M5 na próxima execução.
+
+### Medições na origem
+
+Em `build/stg1a-stg2a-floor-20261212/`, os relatórios `floor-0.json`,
+`floor-1.json` e `floor-3.json` usam `probe_stg1a_floor.py --step 8`.
+Os testes de queda sobre o código residente do PC Engine encontraram Y=208
+em 95 de 95 pontos do telhado e 32 de 32 pontos da saída. Na segunda área,
+14 de 29 amostras tiveram suporte. Entre X mundial 2184 e 2296 as 15
+amostras caíram. A área de transformação é uma sequência programada.
+
+### Percurso do protótipo
+
+`tools/test_stage_combat_integration.py --mode progress --from-roof` usa o
+controle desde o menu. Resultados de `roof-all5/events.json` e memória da
+campanha. Os quadros indicam a entrada do módulo, antes da exibição completa.
+Os itens são os definidos em `stage_pickups.h`. Os bits indicam consumo
+do ponto de coleta e podem também ser definidos quando uma caixa expira.
+
+| Trecho | Quadro | Itens configurados |
+|---|---:|---|
+| Telhado e saída | 2540, início do controle | poder, MP grande, fogo |
+| Costa | 4423 | poder, cura, MP pequeno |
+| Cachoeira | 5035 | velocidade, recuperação, MP grande |
+| Floresta | 5342 | fogo, MP pequeno, vida |
+| Masmorra | 5664 | gelo, cura, MP grande |
+| Chefe | 6224 | recuperação, MP pequeno, trovão |
+
+A luta terminou em 7503 com 8 HP da personagem. STAGE3A abriu em 7643.
+O retorno à costa em 8020 gravou um checkpoint com CRC válido.
+O teste do chefe agora lê os símbolos da build. A M2 parava ao combinar
+os campos da lista de sprites em uma palavra no deslocamento ímpar 3.
+A M3 ainda lia a janela em D000 enquanto os medidores estavam em A000.
+A M5 fixa o endereço e exibe a personagem durante a introdução.
+`m5-boss2.log` confirma os 16 pontos de dano, 1319 pixels do chefe,
+203 da chama e os dois medidores completos.
+
+Próxima ação — seguir a fase 1 no PC Engine a partir do telhado, registrar
+as transições reais e identificar o chefe dessa fase antes de avançar.
+Em separado, medir a primeira lacuna da costa no PC Engine com a rota
+`pce-gap`, substituir a rampa e atualizar o percurso com salto. Faltam
+confirmar as posições e gatilhos originais dos itens e inimigos e o padrão
+de ataques do chefe. A travessia do protótipo testa a continuidade da
+campanha, sem estabelecer equivalência dessas tabelas com o PC Engine.
+
+## 12 de dezembro de 2026 — rota nativa STG1A até o chefe do letreiro NEC
+
+Branch `checkpoint/2026-12-01-frames`, HEAD `7d4b6b6`, árvore local preservada.
+Novos dados em [stg1a-rooftops.json](stg1a-rooftops.json), script
+`tools/trace_stg1a_rooftops.py` e modo opcional no observador nativo.
+A M5 e a distribuição continuam como estavam. A rota anterior até STG2C
+não serve como verificação do final da Stage 1.
+
+[Visualizador local de 3.928 quadros](../build/stg1a-rooftops-20261212/stage1.html).
+Os quadros 2023–5950 vêm do filme do Mednafen. O observador leu RAM, SAT
+e paleta a cada quadro a partir de 1950 e VRAM a cada oito. As duas
+execuções deram os mesmos 71.705.732 bytes de observação e o mesmo JSON.
+Em `build/stg1a-rooftops-20261212`, ver `boss1/capture.mov`,
+`boss1/live.bin`, `route.json`, `repro/live.bin` e `repro.json`.
+
+A câmera tem Y=512 e percorre X=0 a 1792. A sala ocupa 2048 pixels.
+O marcador de borda $21DC no BAT dá o perfil visual. Cada tripla indica
+X inicial inclusivo, X final exclusivo e Y local da âncora dos pés.
+Os vãos começam em 480, 768, 864, 960 e 1056 e medem 32 pixels cada.
+A colisão exata junto às bordas ainda requer comparação por trajetória.
+A sonda estática de sala 3 que encontrou apenas Y=208 omitiu o trecho
+após a primeira parede. O controle salta em X=248 e passa por baixo das
+placas com RUN+DOWN. Os tipos 4 surgem em X=1560 e 1688. No quadro 3845,
+a personagem está em X=1833 e os tipos 8 e 9 aparecem diante do letreiro.
+O chefe usa capa roxa e lança esferas. Há contato visual no quadro 5230
+e reinício na sala 4 no quadro 5396. Os testes fight2 e fight3 não
+confirmaram vitória. Pontos de itens ainda não confirmados.
+
+Para repetir, usar o Mednafen 1.32.1 com o patch de lote em
+`build/stg2a-scroll-transition-20261205/mednafen-src` e a instrumentação
+em `build/stg1a-rooftops-20261212/observer`. O disco fica montado somente
+para leitura. Com `$d='build/stg1a-rooftops-20261212'` executar
+
+```powershell
+py -3 tools/trace_stg1a_rooftops.py movie build/stg1a-room2-pal-audit-20261205/native-gameplay/input.mcm "$d/repro.mcm"
+# Executar a gravação por 5950 quadros com STG1A_ROOFTOPS=1 e STG1A_OBSERVATION=/capture/live.bin
+py -3 tools/trace_stg1a_rooftops.py measure "$d/repro/live.bin" "$d/repro.json"
+```
+
+Próxima ação — substituir na versão de teste a saída temporizada em X=242
+pelo avanço sobre o primeiro degrau. Validar o salto, a câmera, a queda
+e o primeiro vão antes de seguir. Usar os dados da captura nativa. Manter
+a sala do chefe de STG2C separada.
+
+## 2026-12-12 — STG1A T4 no Genesis Plus GX US/NTSC
+
+Branch checkpoint/2026-12-01-frames. Build isolada em build/stg1a-rooftops-20261212/t4-build/valis3.cue. SHA256 da ISO 6AF104FB0AA429953EA3A9EA2DC20223A830749FD104EE9A78442C752FAE03A0. Atalhos play-genesis/Fase 1.cmd e Telhados.cmd na mesma pasta de trabalho, saves separados.
+Regenerar com py -3 tools/pack_stg1a_rooftops.py build/stg1a-rooftops-20261212/boss1/live.bin. Perfil em docs/stg1a-rooftops.json. Trecho de 2048 px com cinco vãos, duas placas, deslize para baixo+B e chefe diante do NEC. A cena azul apontada pelo usuário pertence à Stage 3, cenário 3.
+play4/route.json chegou à costa no quadro 5797. tools/test_stage_combat_integration.py --mode progress --from-roof passou em full4b com 12300 quadros, chefe de 16 HP derrotado, 18 flags do protótipo e CRC da BRAM. tools/test_stage_floor_alignment.py passou em floor4e com continuidade da campanha, respawn e teste independente das duas trocas de plano na costa. Usar o core e sistema US da auditoria anterior e --artifacts t4-build/game.
+Pendências de fidelidade incluem temporização e dano, poses e paletas, inimigos e localização dos itens. A costa ainda é protótipo. PAL e console físico não validados nesta revisão.
+
+### 2026-12-12 — T6, ações nos telhados
+
+Build isolada stg1a-rooftops-20261212/t6-build, SHA256 76EA54D0CCB9E5AEB87F5714435E3ED51C8639E540520A6726E8ACD04F7177A5. Atalhos em play-t6. Mesmo comando de empacotamento da T4, agora gera também stage1a_roof_actions.bin com padrões transformados e conserva os índices da paleta 5. O empacotador usa a ordem de stage1a_action_assets.h do action-hurt-r4. Arco de salto dos inimigos medido nos quadros 2210–2251. Fogo composto com duas fases e direção. Preparação da esfera e avanço lento do chefe ainda aproximados.
+Genesis Plus GX NTSC passou em play6, full6 e floor6b. Conferidos quadros 4525, 5198, 5210, 5453 e 5575. O teste de retorno agora localiza a perda de vida em RAM. Primeiro retorno observado em 6238. Não houve validação PAL ou em console físico.
+
+### 2026-12-13 — T8, golpe baixo e aéreo nos telhados
+Referência visual https://www.youtube.com/watch?v=1zJoRvwnnX0&t=528s para a espada no ar e barra de carga. As oito poses vêm dos descritores locais $86F8 a $8772 e da VRAM transformada. Mesma regeneração da T6, com stage1a_roof_poses.bin e stage1a_roof_poses.h. Slots de dano 18 e 19 agora espelham os de slide. O medidor da espada mostra carga em dez passos. Reação de dano também para os atores dos telhados. Onda baixa reduzida para 32 px e tempos das poses aproximados.
+Build stg1a-rooftops-20261212/t8-build SHA256 6E2F6F2F517AD66023A01319753A0B94E9C056D95F577E1AFBC29548C409B74F. Atalhos em play-t8. US NTSC passou em poses8 (tools/test_stg1a_roof_poses.py), play8, floor8 e full8. Sem validação PAL ou em hardware físico.
+
+### 2026-12-13 — T11, inimigos e chefe dos telhados
+
+Referência visual https://www.youtube.com/watch?v=1zJoRvwnnX0 em 8m31s e 9m18s–9m24s. A temporização fina vem de boss1/live.bin. Chamas nos quadros 2407 e 2467, centro em Y 123 na primeira plataforma. Órbita de 64 quadros extraída de 4872–4935. Lançamentos em 4997 e 5093. O intervalo posterior varia na captura. O port repete 96 atualizações, usa dois disparos por lado e troca de lado a cada 512 atualizações. Retorno dos saltadores, movimento entre extremos e duração do clarão são aproximações. O mesmo empacotador agora gera stage1a_roof_motion.bin. A arena reaproveita a VRAM dos inimigos em nove transferências de VBlank.
+
+Build isolada build/stg1a-rooftops-20261212/t11-build, ISO SHA256 692A3B8A1F90798E70909EBED09D280BBA31E6A267A3E1ECC5121C160E12A40B. Testes NTSC Genesis Plus GX passaram em motion11 (tools/test_stg1a_roof_motion.py), floor11, poses11 e full11. play-t11/Chefe.cmd reproduz a rota até o quadro 5433 com saves separados. PAL e hardware físico sem teste.
+
+### 2026-12-13 — T14, estrelas e magias
+Build isolada build/stg1a-rooftops-20261212/t14-build, ISO SHA256 1FBD05EC1255D4AE7AB87895676A06ACD03A50DEB66996DF2C98ACAD1B0B4034. play-t14/Telhados.cmd usa tools/stg1a_pointer.py com o símbolo roof_pointer desta build para entregar coordenadas de clique ao jogo. O controle usa espada para coletar e cima+C para lançar, M no launcher. Doze estrelas SAT 962, recompensas provisórias em rotação, 8 MP por estrela, custos 4/3/6. As estrelas reaparecem após perder vida. Efeitos novos e durações aproximadas.
+Corrigida sobreposição dos tiles 1216–1228 com poses de dano, prioridade de animação, passagem do ataque para slide e escrita desalinhada ao matar o primeiro inimigo. Testes US NTSC magic14test2 (tools/test_stg1a_magic.py), sword14, full14, motion14, poses14 e floor14. Sem teste de PAL ou aparelho físico.
+
+### 2026-12-13 — T15, recompensas dos telhados
+Build US NTSC t15b-build, SHA256 BCB197CEBD37DB82198EA4F160AC4544762A173758566C747D5120DF3F4B09C2. play-t15/Telhados.cmd. Slots PCE $0EE7, $0EF3, $0EFF. O tipo 11 em x680 revelou o padrão 1004 no replay probe2600 quadro 2613. Fixado esse resultado, sem confirmar variação. Sem fogo inicial nos telhados. A quinta estrela equipa fogo. Ícones convertidos da VRAM. Coleta imediata com ícone flutuante. Disparo triplo desenhado por aproximação ao vídeo em 9m21, custo mantido em 4 MP. Gelo e raio fora desta sequência.
+Genesis Plus GX passou magic15final, motion15, poses15, full15 e floor15. Sem teste PAL ou hardware.
+
+### 2026-12-13 — T16, fogo da STG1A
+t16-build US NTSC B8E229FCCE4779C13E2DB749B75C3ADD9C4B4AD353CEDD16C78694B68B4AF22D. play-t16/Telhados.cmd.
+Referência do vídeo em 9m21. Replay local fire16d/live.bin com MP inicializado em 24 no quadro 2791 apenas no emulador de teste. RAM $038E caiu para 20, 16, 12 e 8 nos quadros 2820, 2890, 2960 e 3030. Tabela $4956 confirma 4. SAT 2821/2825/2829/2857, quatro chamas em 2874, padrões 846 e 876. Regenerar com tools/pack_stg1a_rooftops.py usando boss1/live.bin e fire16d/live.bin. Curva, alcance, seleção de alvo e dano por chama aproximados. Testes Genesis Plus GX magic16final, floor16, motion16, poses16 e full16. Sem validação PAL ou hardware.
+
+### 2026-12-13 — T17, perseguição e dano do fogo
+t17-build US NTSC A744EB4A01E2D88E8E32E85611CDD2A12ACB71D5AAB709150FEB16CC1C88A947. play-t17/Telhados.cmd.
+boss17/live.bin é um replay PCE de teste com HP, MP e fogo preparados em 4810. $0709 caiu de 80 a 0 em 20 impactos de 4, $04FC marcou 10 quadros. Rotinas $6673, $7A34 e $6295. Modelo de direção aplicado às posições nativas de 5074 a 5493 acertou 854 de 878 passos individuais. Próxima ação é investigar as diferenças no instante de recuperação e no movimento do chefe. Mantida proporção de dano físico anterior. full17 ainda esperava 16 HP. full17final passou com 80 HP. Passaram magic17final, motion17, poses17 e floor17. Sem PAL ou hardware.
+
+### 2026-12-13 — T18, aproximação e perseguição
+t18b-build US NTSC F81FA0A10034CFAECFA61584A6B683A8CCE5F9858CE8DD7FFF0F50C3A693D71B. play-t18/Telhados.cmd. Vídeo 9m17–9m27. boss18 e pass18 mostram avanço em Q4 até 80 px e repetição de 87 quadros. jump18 mostra inversão após passar pela personagem. Avanço à direita por simetria. tools/check_stg1a_fire_trace.py com boss17/live.bin reproduz 878/878 decisões isoladas usando as posições nativas. T18 passou magic18b, motion18bfinal, poses18bfinal, floor18bfinal e full18bfinal. Sem PAL ou hardware. Próxima investigação é o intervalo sem chefe visível aos 9m22. Não reproduzido nas rotas locais, sem teleporte programado.
+
+### 2026-12-13 — T19, desaparecimento e diálogos
+t19c-build US NTSC B354C25996277C1BB903DC32A11A194360DB273BFE0FFE1CD784914D54AABDF2. play-t19/Fase 1.cmd e Chefe.cmd. Usar os WAV aNN.wav no mesmo diretório do CUE. As referências longas com ../../ no CUE experimental anterior deixavam a voz muda no Genesis Plus GX.
+Vídeo 7m31–8m15, 9m09 e 9m19–9m25. cast19/live.bin mostrou o contador de dano $2916, decisão por fase do contador $22D0 na rotina $82C2, piscar de 60 atualizações, ocultação 5218–5337, retorno na borda. T19 usa a idade do chefe para a fase e a borda oposta à personagem em vez do sorteio do PCE. Próximo passo é comparar o sorteio de lado e a alternativa de deslocamento com outros replays. Seis páginas adaptadas em português. Iniciar com cima pressionado durante a primeira caixa ou entrada na arena pula a respectiva conversa nas rotas automáticas. Start pula, A/C avançam páginas. Faixa 23 japonesa antes do combate, 27 na luta. Conferidos storyt19c, speech19c/audio.wav, magic19c (duas ocultações completas), motion19c, floor19c, poses19c e full19c. Sem teste PAL ou console físico. Dados de cor da sala 2 compactados por índice, regenerar com pack_stg1a_room2_native_timed.py.
+
+## T20c, 2026-12-13, STG1A US NTSC
+
+Local build/stg1a-rooftops-20261212/t20c-build, play-t20. ISO SHA256 30EFD64E25447CA7A4B5C8F5A3BC6F738DA6192CF4AA2E477CD999BEF72C8C6F. No dist replacement.
+Reference 1zJoRvwnnX0 at 9m24 shows a right return, cast19 a left return. Seed CA4C at 4868 and PCE 8336/7A06 bit 20 drive side selection. Fixed seed and simulated update count may differ from other runs.
+Story12 after clear. Odd LZ4 offsets need byte loads on 68000 (T20 stopped at 132 decoded bytes, T20c rescuet20c frames 6400/6900/7950 show Yuko and Cham, audio at 106 s, coast at 10100).
+Genesis Plus GX magic20c verifies 12 remote opens then physical collection, power 1 through 3, 4 MP, release 54, hidden 120, left edge and 20 hits. Cast feet use walk Y minus 8. Room zero crate changed to health. Sword growth and +1 damage per upgrade are tuning choices.
+death20c frame 4366/4374/4382 shows the composite fire16d burst. First beetle shares roof sprites. Hurt and defeat use pitched PCM hit variants. Motion20, poses20, floor20e and full20c passed. Separate character audio and exact enemy AI parity still need checking.
+
+## T21d, 2026-12-13, STG1A US NTSC
+
+build/stg1a-rooftops-20261212/t21d-build SHA256 296C99A3B50AA4E1A5C8F56D9D3B7C11ECA3766A5085818D9911BD67AB46313B. Local play-t21. No dist replacement.
+YouTube could not reopen. Used previous 8m31 comparison and native boss1/ fire16d/ logs. Guard volleys at 2472/2532 and 2781/2841, 3px every other tick, third flame SAT pose from 2410. Guard contact 3, flame 2. Shared 90 tick recovery at $24EB. Beetle patrol and dive SAT 2176..2224, changing floors 2948..3100, sign stops 1615 and 1586.
+sound21b replays boss1/input.mcm in valis-voice19 at 48000 Hz for 3600 frames, pce.cddavolume 0. HP at $238D drops at 2234. All eight local states have 8D8D23A90D203C7C at $A763. Same PSG sample, no evidence of character variants there. pack_city_sfx.extract_hurt then main. Shortened generic impact to 160 ms to fit 3 banks after SPX overflow. soundcheck21d correlation .917/.914 for hits at 4362/4543, silent during recovery 4618.
+motion21d, poses21d, floor21d, full21d and magic21d passed. Next compare other playable characters in a native switch replay and test enemy reactions on reverse traversal.
+
+## T22, 2026-12-13, STG1A US NTSC
+
+build/stg1a-rooftops-20261212/t22-build ISO 9BEEB31ADA612CF24E48A5A1F7F2B310E4D2D75D1BE7EF5D87A03EF07CAB7483, play-t22. Disc track 22 (PCE 38) repeats on STG1A entry and continues between rooms. tools/check_stg1a_audio.py verified music22/audio.wav at 44, 75 and 187 seconds including repeat.
+PCE valis-voice19 with CD-DA volume zero and stg3a_additional.mc4. hurt22a0 hold right from 10, Yuko hit 23. cham22wait Run 5..8, Cham active 68 and hit 486. hurt22a2 Run 5..8 and 165..168, right from 335, Valna active 228 and hit 348. Character $2378 and HP $238D verified. Correlations to sound21b frame 2234 exceed .99 for all three. Keep shared effect 0D. No new character switch implemented in port.
+motion22, poses22, full22, magic22 and floor22d passed. Sample first visible boots at 2525 after CD startup and roof at column 4 instead of black seam at 5. Next check reverse traversal and BGM after resume.
+
+## T23c, 2026-12-13, STG1A US NTSC
+
+build/stg1a-rooftops-20261212/t23c-build, play-t23. ISO SHA256 348FC56A3DC14DA1055E6AED11216450B3259AA8EEB2A2789A5109DDBD2B72A3. Dist unchanged. A+C or T cycles the party on the ground in room 3, including the arena. First stage only, available early for testing. Shared HP, inventory and equipped fire. Switch duration 128 ticks with actor change at 64. IPX loads PARTY.BIN into FF1000..FF8FFF before STG1A. Tiles 837..996 are shared by mutually exclusive walk sets.
+Native valis-party23 observer captures from mc9, mc4, mc3 with attack at tick 3 in party23a0..2. Walk and special poses in chwalk23, walk232 and val23b. Run tools/pack_stg1a_party.py before pack_city_sfx.py. Native SAT pieces remapped to MD colors. The parallel pair of Valna shots shares a collision test and the diagonal shot has its own. Shared movement physics and approximate special poses, damage and charge. No per-character save field.
+partytest23e validated hero cycle, split trajectories, natural death after pickup and both masks cleared. Attack correlations with 48 kHz native mix excluding CD-DA measured .850 Cham, .788 Valna, .799 Yuko, timing within a frame. movetest23 inspected stride, jump, air attack and slide. floor23d, poses23c, motion23c, magic23c and full23c passed. Next trace Valna's native damage by individual bolt and compare spell poses, then evaluate later modules separately.
+
+## T24 - 2026-12-13 - STG1A roof party and homing
+Isolated build/stg1a-rooftops-20261212/t24-build and play-t24. No dist update.
+Native party23a1, air240/242, slide241/242, spell241/242 and v24p0..2. Pack 32 records per alternate actor, 47104 bytes FF0800..FFBFFF. Whip center +/-44 and radii 28x20 at feet -33/-17/-27. Charged Valna 2+2, upgraded adds 4 diagonal. Uncharged 2 or 3+3. Separate Q4 collision slots. Guards 12 HP with scaled legacy sword/slide. Shared fire release 54 and cost 4 remain adaptations for alternate actors.
+life24b fourth release 3083 still active at 5049. No timeout. boss17 trace 878 steering checks. homing24 four swords through 610 idle frames then flyer contact. partytest24 and party24pow verify shots, switch and respawn. movement24 reviewed aerial attacks and Valna slide. Larger bank changes disc timing, route menu start 2325. motion24b, poses24b, full24b, floor24d and magic24c pass. Three 120-frame vanish intervals returned right as predicted by seed and twenty 4-HP hits cleared boss. Remaining work includes native character-specific spell effects and validation outside room 3.
+
+## T25c - STG1A roof spell variants
+Isolated build/stg1a-rooftops-20261212/t25c-build, play-t25. US ISO SHA256 755C4A959A7B0C24375297C670601A72A656F0F7BC605A9218FB1A69609666E0. 261144 byte stage1a.mmd. Removed unused room 2/3 static maps from module, both have custom loaders. Run tools/pack_stg1a_party.py to compose palette 7 effects from native spell251/252 SAT. Input at 3. Cham release 29, recovery 46, 3 MP, +/-48 Q4. Native C4EA and C50B status branch, no direct HP loss. Valna release 72, recovery 89, 4 MP, 2 damage, reflected +/-59 and +/-24 Q4. spell25long2 active at 72..326. Adapted horizontal reflection for 320 wide screen, frozen palette uses existing line 1. Standard guard frozen 255, boss assumed 90 (native class mapping unverified).
+tools/test_stg1a_spells.py --actor 1/2 guard25c1/2 validated RAM, cost, insufficient MP, release, freeze, recovery, damage, bounce and lifetime. homing25c, magic25c, poses25c, motion25c, floor25c, full25c passed. Variants use the rooftop magic pickup. Later stages and boss resistance need separate validation.
+
+## T26b - STG1A star lifetime and rooftop lights
+Isolated build/stg1a-rooftops-20261212/t26b-build ISO 7E8FEAB07D79F58E07B10D08F71DC3CB551FACE4F2C716E70AE361937912F24A, play-t26. No dist update. Native star7 slot at $ee7 changed $87 to $07 on 2160 when wave center reached 238 (star 248), SAT 962 to 1004 on 2161. star6 slot 1 $89 to $09 on 2338, blink from 2519 and gone on 2578 at $f24=240. Remove speculative immediate blade, retain pointer and independent party hit checks. Expired items stay unavailable until life reset without setting collection bits.
+Run tools/pack_stg1a_lights.py after rooftop packing. boss1/live.bin palette 0 sky cycle 165, palette 4 sign channels 608/308/430. Genesis CRAM line 0 reserved for lights. Two bright sky shades merged. HUD/star moved to fixed palette. Removed redundant room 0 static BAT. T26 roof edge color check caught a blue substitution, fixed on T26b with line 2 slot 6. star26check timed wave, blink and expiry, magic26b all 12 pickups, floor26b, motion26b, poses26b, full26b pass. NEC at magic26b frames 5507, 5900, 6200. Next verify star collision limits for low and aerial attacks in native alternate party replays.
+
+## T27b - rooftop hitboxes, return and rescue
+build/stg1a-rooftops-20261212/t27b-build US NTSC SHA256 9A0A34AB90F06DCF3588EAA9795E0B1FC8197787C1E5DC743E7BCE8D12CCE2A9. play-t27. No dist change. y27p0..2 and low270..2 original traces. Yuko lifetime 23/31/39 charged, 7/15/23 quick. Whip centre at feet minus 17 low, 33 airborne, 27 standing. Corrected Valna quick bolt and pre-movement origin. Native boss1 HP 80 to 77 at 5120, 74 at 5226. No 5x scaling. Beetles return at walking speed after 51 ticks (boss1 2210..2262), later turns approximate. Original descent27 recording via valis-fire17 and boss17 input with prepared HP/MP. Death 5511, Cham falling 5805, lands 6093, transition 6289. Run pack_stg1a_party.py and pack_stg1a_rescue.py. Original SAT and palette for fall, landing and crouch. Explosion arrangement and approach adapted. Start skips rescue.
+ranges27c0..2 and g27test0..2 (tools/test_stg1a_ranges.py --actor 0..2 with and without --guard), party27bd, magic27bc, motion27bc, poses27bc, full27bc, floor27bd, star27bc and chase27bc pass. Earlier short sword test route no longer kills the boss. Updated controller route charges, turns left after teleport and closes the gap, then reaches stage 2. Next compare return turning points on other rooftop ledges and PAL timing.
+
+## T28b — 2026-12-13 — Stage 1A beetles
+
+- PCE $8150 / $9E9B, phase $2776, timer $278F. Shared stage1a_beetle.h uses pre-move gap [-80,80), leap then three walking passes triggered at [-48,48). Minimum 354 updates. Added sign landings. T28 froze on unaligned word store, fixed in T28b with separate byte store.
+- tools/check_stg1a_beetles.py matched all 2121 motion updates across six native sequences. GX NTSC tools/test_stg1a_ranges.py verify28b actors 0/1/2 passed, leaps at 4967 and 5338. motion/full/floor/poses/magic28b passed.
+- build/stg1a-rooftops-20261212/t28b-build/valis3.iso SHA256 1738B955638EC836CDE9630EA8D9CA2E89407DE117E2154C01C6AF0F96422BFD. Launcher play-t28. Follow up on camera-dependent respawn after falling into gaps and PAL.

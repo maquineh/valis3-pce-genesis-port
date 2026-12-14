@@ -13,7 +13,7 @@ from PIL import Image
 
 from extract_state import find_var, load
 from pack_phase2_rooms import palette_map, components
-from pack_stage_state import OUT, ROOT, STEM, packed
+from pack_stage_state import OUT, ROOT, STEM, PLAYER_POSES, packed
 from pce2md import pce_color_to_md
 from pce_gfx import bg_tile_pixels
 
@@ -78,8 +78,15 @@ def generate(name, source, forest):
         # Both captured windows share a tile catalogue, so extend the first
         # window with its continuation from the second while keeping the HUD.
         maps[0, 5:] = np.concatenate((maps[0, 12:], maps[1, 20:27]))
+    else:
+        # The second BAT window is 13 rows farther down the same waterfall.
+        # Keep the grass at row 21 in both rooms and continue the ledge to
+        # the left edge, where the player enters from the preceding screen.
+        maps[1, 5:21] = np.tile(maps[1, 19:21, :16], (8, 2))
+        maps[1, 21:] = maps[0, 21:]
+        maps[1, 21:, :10] = maps[0, 21:, 12:22]
     actors = bytearray()
-    for ptr in (0x8636, 0x8651, 0x865c, 0x86c3):
+    for ptr in PLAYER_POSES:
         parts = []
         for n in range(cd[ptr]):
             flags, y, x, pattern = struct.unpack_from('<BbbH', cd, ptr + 1 + n * 5)

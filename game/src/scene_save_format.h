@@ -5,14 +5,16 @@
 #include "campaign_save_format.h"
 
 enum { CHECKPOINT_BYTES = 64, CHECKPOINT_VERSION = 3,
-       CHECKPOINT_INVENTORY_OFFSET = 12, CHECKPOINT_CRC_OFFSET = CHECKPOINT_BYTES - 2 };
-_Static_assert(CHECKPOINT_INVENTORY_OFFSET + INVENTORY_BYTES <= CHECKPOINT_CRC_OFFSET,
+       CHECKPOINT_INVENTORY_OFFSET = 12, CHECKPOINT_CLOCK_OFFSET = 60,
+       CHECKPOINT_CRC_OFFSET = CHECKPOINT_BYTES - 2 };
+_Static_assert(CHECKPOINT_INVENTORY_OFFSET + INVENTORY_BYTES == CHECKPOINT_CLOCK_OFFSET &&
+               CHECKPOINT_CLOCK_OFFSET + 2 == CHECKPOINT_CRC_OFFSET,
                "inventory must fit in one BRAM block");
 
 typedef struct SceneCheckpoint {
   unsigned char scene;
   unsigned char has_position;
-  unsigned short x, y, sequence;
+  unsigned short x, y, sequence, clock;
   unsigned char version;
   CampaignItems items;
 } SceneCheckpoint;
@@ -64,6 +66,7 @@ static int checkpoint_decode(const unsigned char *data, SceneCheckpoint *out)
       !checkpoint_screens(data[4])) return 0;
   out->scene = data[4];
   out->version = data[3];
+  out->clock = CLOCK_START;
   if (data[3] == 1) {
     if (data[5] != (unsigned char)(data[4] ^ 0xa5)) return 0;
     out->has_position = 0;
@@ -80,6 +83,16 @@ static int checkpoint_decode(const unsigned char *data, SceneCheckpoint *out)
   out->sequence = inventory_read_word(data + 10);
   if (out->has_position ? !checkpoint_valid_position(out->scene, out->x, out->y) : out->x || out->y)
     return 0;
+  /* Old v3 records zeroed these reserved bytes. Store ticks + 1 so that
+   * an expired clock survives a reboot. Legacy scripted room saves use
+   * the captured TIME, since they have no elapsed gameplay history. */
+  unsigned short word = data[3] == CHECKPOINT_VERSION ?
+    inventory_read_word(data + CHECKPOINT_CLOCK_OFFSET) : 0;
+  if (word > CLOCK_START + 1) return 0;
+  if (word) out->clock = word - 1;
+  else if (out->scene == FILE_STAGE1A_MMD && out->has_position &&
+           (out->x & 0xf800) == 0x9000)
+    out->clock = 285 * CLOCK_HZ;
   if (data[3] == CHECKPOINT_VERSION)
     return inventory_decode(data + CHECKPOINT_INVENTORY_OFFSET, &out->items);
   campaign_items_init(&out->items);
@@ -96,6 +109,7 @@ static void checkpoint_encode(unsigned char *data, const SceneCheckpoint *record
   inventory_write_word(data + 8, record->y);
   inventory_write_word(data + 10, record->sequence);
   inventory_encode(data + CHECKPOINT_INVENTORY_OFFSET, &record->items);
+  inventory_write_word(data + CHECKPOINT_CLOCK_OFFSET, record->clock + 1);
   inventory_write_word(data + CHECKPOINT_CRC_OFFSET, checkpoint_crc(data, CHECKPOINT_CRC_OFFSET));
 }
 

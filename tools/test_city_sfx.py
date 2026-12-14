@@ -52,8 +52,8 @@ def main():
     harness.main(before_frame=before_frame)
 
     state = state_path.read_bytes()
-    jump = sample_bytes(3328, 3308)
-    sword = sample_bytes(0, 3308)
+    jump = sample_bytes(1024, 3308)
+    sword = sample_bytes(0, 1000)
     assert len(state) > 65536, 'emulator state was captured'
     assert jump[:96] in state, 'jump sample is present in Mega CD PCM RAM'
     assert sword[:96] in state, 'sword sample is present in Mega CD PCM RAM'

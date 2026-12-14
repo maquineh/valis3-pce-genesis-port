@@ -11,7 +11,7 @@ int main(void)
   static const unsigned char crc_sample[] = "123456789";
   SceneCheckpoint input = { .scene = FILE_STAGE2B_MMD, .has_position = 1,
                             .x = 280, .y = 128, .sequence = 42, .version = CHECKPOINT_VERSION,
-                            .items = { 14, 18, 3, 1, ITEM_THUNDER, 5, {0} } };
+                            .clock = 17055, .items = { 14, 18, 3, 1, ITEM_THUNDER, 5, {0} } };
   SceneCheckpoint decoded;
   unsigned char i;
   if (checkpoint_crc(crc_sample, 9) != 0x29b1) return 1;
@@ -19,7 +19,7 @@ int main(void)
   input.items.collected[FILE_STAGE2_BOSS_MMD] = 4;
   checkpoint_encode(data, &input);
   if (!checkpoint_decode(data, &decoded) || decoded.scene != input.scene ||
-      decoded.x != input.x || decoded.y != input.y ||
+      decoded.clock != input.clock || decoded.x != input.x || decoded.y != input.y ||
       decoded.sequence != input.sequence || !decoded.has_position ||
       decoded.version != CHECKPOINT_VERSION || decoded.items.hp != 14 || decoded.items.mana != 18 ||
       decoded.items.power != 3 || decoded.items.speed != 1 || decoded.items.magic != ITEM_THUNDER ||
@@ -33,7 +33,7 @@ int main(void)
       data[i] ^= bit;
     }
   }
-  if (!checkpoint_decode(legacy, &decoded) || decoded.version != 1 ||
+  if (!checkpoint_decode(legacy, &decoded) || decoded.version != 1 || decoded.clock != CLOCK_START ||
       decoded.has_position || decoded.scene != FILE_STAGE2_MMD) return 4;
   legacy[5] ^= 1;
   if (checkpoint_decode(legacy, &decoded)) return 5;
@@ -49,12 +49,27 @@ int main(void)
   if (!checkpoint_newer(0, 65535) || checkpoint_newer(65535, 0) ||
       checkpoint_newer(2, 2)) return 9;
   inventory_write_word(position_only + 12, checkpoint_crc(position_only, 12));
-  if (!checkpoint_decode(position_only, &decoded) || decoded.version != 2 ||
+  if (!checkpoint_decode(position_only, &decoded) || decoded.version != 2 || decoded.clock != CLOCK_START ||
       decoded.x != 280 || decoded.y != 128 || decoded.sequence != 42 ||
       decoded.items.power != 1 || decoded.items.hp != ITEM_HP_MAX ||
       decoded.items.lives != ITEM_LIVES_START || decoded.items.magic != ITEM_NO_MAGIC) return 10;
   for (i = 0; i <= FILE_STAGE2_BOSS_MMD; ++i)
     if (decoded.items.collected[i]) return 11;
+  input.clock = 0;
+  checkpoint_encode(data, &input);
+  if (!checkpoint_decode(data, &decoded) || decoded.clock) return 13;
+  inventory_write_word(data + 60, 0);
+  inventory_write_word(data + 62, checkpoint_crc(data, 62));
+  if (!checkpoint_decode(data, &decoded) || decoded.clock != CLOCK_START ||
+      decoded.items.collected[FILE_STAGE1_MMD] != 0xa005) return 14;
+  data[4] = FILE_STAGE1A_MMD;
+  data[5] = 1;
+  inventory_write_word(data + 6, 0x90a0);
+  inventory_write_word(data + 62, checkpoint_crc(data, 62));
+  if (!checkpoint_decode(data, &decoded) || decoded.clock != 285 * CLOCK_HZ) return 15;
+  inventory_write_word(data + 60, CLOCK_START + 2);
+  inventory_write_word(data + 62, checkpoint_crc(data, 62));
+  if (checkpoint_decode(data, &decoded)) return 16;
   input.items.lives = ITEM_LIVES_MAX + 1;
   checkpoint_encode(data, &input);
   if (checkpoint_decode(data, &decoded)) return 12;

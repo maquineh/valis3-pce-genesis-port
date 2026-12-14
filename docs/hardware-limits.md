@@ -20,10 +20,11 @@ separate visual check.
 [Genesis Plus GX VDP timing](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/system.c)
 
 The source PCE viewport is 256×224 (32×28 cells). Preserve the source pixels
-at 1:1 scale. The STG1A H40 profile displays a 40×28 viewport and stores a
-40×32 playfield plane so its nine-pixel VSRAM offset has source rows available
-above and below the visible crop. A second plane holds the 40×4-cell fixed HUD
-with a 16-pixel vertical offset. Its combined art uses 221 tile/palette
+at 1:1 scale. The STG1A H40 profile displays a 40×28 viewport. Its static
+rooms use a 40×32 playfield and a second plane for the 40×4-cell fixed HUD.
+The scripted room 2 instead scrolls a 40-column crop of a 64×64 plane; both
+planes select the same double-buffered map and the fixed HUD uses the top six
+rows of the Window plane. Its combined static-room art uses 221 tile/palette
 variants: 188 playfield, 34 HUD, one shared. Background and HUD use palette
 lines 0–2; line 3 contains the 15 nontransparent player colors plus index 0.
 The 61 active slots fit within four 16-entry lines (64 CRAM entries). The source capture does not
@@ -39,9 +40,10 @@ boundary stays an open stage-mapping item.
   sprites. Palette index zero has transparency behavior for sprites and must
   be handled as the backdrop/transparent slot during conversion. The port's
   64-color budget is therefore four shared lines, not four lines per layer.
-- H40 mode provides 80 sprite entries and at most 20 sprites on a scanline.
-  A composite sprite can be at most 4×4 cells. Keep per-line sprite use below
-  that limit, especially for wide player and enemy frames.
+- H40 mode provides 80 sprite entries and at most 20 sprites or 320 sprite
+  pixels on a scanline. Sprite widths consume that pixel budget even when
+  some pixels are transparent. A composite sprite can be at most 4×4 cells.
+  Check both per-line limits, especially for layered actor frames.
 - VDP DMA moves tile, map, and palette data without making the 68000 copy each
   word itself. Use it for scene loads and bounded VBlank updates; keep larger
   decompression and map construction outside the visible frame.
@@ -68,9 +70,10 @@ adjacent.
 ## CPU and Mega CD use
 
 The main 68000 handles input, player and enemy state, collision, camera
-movement, and VDP updates. Stage1A loads captured tiles/maps by VDP DMA, uses
-Plane A and VSRAM for the vertical crop, Plane B for the fixed HUD, H-scroll
-for the camera, and linked SAT entries for the four-piece player sprite. Four
+movement, and VDP updates. Stage1A loads captured tiles/maps, uses VSRAM for
+the vertical crop, H-scroll for the camera, and linked SAT entries for player
+and event sprites. The scrolling scripted room uses the Window plane for its
+HUD; the static rooms use Plane B. Four
 direct H40 pose comparisons pass against the available PCE screenshots. Keep
 map construction and larger asset decompression outside visible frames; use
 bounded DMA for VBlank updates.

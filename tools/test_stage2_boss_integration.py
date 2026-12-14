@@ -76,7 +76,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core', 'system', 'cue', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--artifacts', type=Path, help='matching game build with symbols')
     args = parser.parse_args()
+    global PLAYER, BOSS_X, BOSS_BOB, BOSS_HP, INTRO, PLAYER_HP, BOSS_CLEAR, FIRE
+    artifacts = args.artifacts or args.cue.parent / 'game'
+    sym = artifacts / 'build/stg2boss.mmd.elf.sym'
+    if args.artifacts or sym.exists():
+        addresses = {parts[2]: int(parts[0], 16) & 65535
+                     for line in sym.read_text().splitlines()
+                     if len(parts := line.split()) == 3 and parts[1] in ('b', 'B')}
+        PLAYER, BOSS_X, BOSS_BOB, BOSS_HP, INTRO, PLAYER_HP, BOSS_CLEAR, FIRE = (
+            addresses[key] for key in ('stage_player', 'boss_x', 'boss_bob', 'boss_hp',
+                                       'intro_tick', 'player_hp', 'boss_clear', 'fire'))
     args.output = args.output.resolve()
     if args.output.exists():
         parser.error('output must be a fresh directory')

@@ -23,6 +23,7 @@ static BramFileInfo const scene_files[2] = {
 static u8 scene_data[CHECKPOINT_BYTES];
 static u8 saved_inventory[INVENTORY_BYTES], staged_inventory[INVENTORY_BYTES];
 static u8 staged_chunks;
+static u16 saved_clock, staged_clock;
 /* Save decoding shares scratch space on the Sub CPU's single command loop.
  * Keep the records off the BIOS stack, which is also used by CD interrupts. */
 static SceneCheckpoint slot_records[2], pending_checkpoint, verified_checkpoint;
@@ -73,11 +74,17 @@ static void read_scene(void)
   *ga_reg_comstat2 = record->x;
   *ga_reg_comstat3 = record->y;
   *ga_reg_comstat4 = record->has_position;
+  saved_clock = record->clock;
   inventory_encode(saved_inventory, &record->items);
 }
 
 static void stage_inventory(u16 chunk)
 {
+  if (chunk == CLOCK_CHUNK) {
+    staged_clock = *ga_reg_comcmd2;
+    staged_chunks |= 1 << CLOCK_CHUNK;
+    return;
+  }
   if (chunk >= INVENTORY_CHUNKS) return;
   u8 *p = staged_inventory + chunk * INVENTORY_CHUNK_BYTES;
   inventory_write_word(p, *ga_reg_comcmd2);
@@ -89,6 +96,10 @@ static void stage_inventory(u16 chunk)
 
 static void read_inventory(u16 chunk)
 {
+  if (chunk == CLOCK_CHUNK) {
+    *ga_reg_comstat1 = saved_clock;
+    return;
+  }
   if (chunk >= INVENTORY_CHUNKS) return;
   const u8 *p = saved_inventory + chunk * INVENTORY_CHUNK_BYTES;
   *ga_reg_comstat1 = inventory_read_word(p);
@@ -105,7 +116,7 @@ static u16 write_scene(u16 scene, u16 has_position, u16 x, u16 y)
   int states[2], active, target;
   u8 received = staged_chunks;
   staged_chunks = 0;
-  if (received != (1 << INVENTORY_CHUNKS) - 1 ||
+  if (received != (1 << CAMPAIGN_CHUNKS) - 1 || staged_clock > CLOCK_START ||
       !inventory_decode(staged_inventory, &value->items)) return 0;
   if (scene > 255 || !checkpoint_screens((u8)scene) || has_position > 1 ||
       (has_position && !checkpoint_valid_position((u8)scene, x, y))) return 0;
@@ -113,6 +124,7 @@ static u16 write_scene(u16 scene, u16 has_position, u16 x, u16 y)
   active = active_slot(slot_records, states);
   target = active < 0 ? (states[0] == 0 ? 0 : 1) : 1 - active;
   if (states[target] == 2) return 0;
+  value->clock = staged_clock;
   value->scene = (u8)scene;
   value->has_position = (u8)has_position;
   value->x = has_position ? x : 0;
@@ -124,7 +136,7 @@ static u16 write_scene(u16 scene, u16 has_position, u16 x, u16 y)
   if (!bram_brmwrite(&scene_files[target], scene_data)) return 0;
   asm volatile("" ::: "a0", "a1", "memory");
   if (read_slot((u8)target, &verified_checkpoint) != 1 || verified->version != CHECKPOINT_VERSION ||
-      verified->sequence != value->sequence || verified->scene != value->scene ||
+      verified->clock != value->clock || verified->sequence != value->sequence || verified->scene != value->scene ||
       verified->has_position != value->has_position || verified->x != value->x || verified->y != value->y)
     return 0;
   for (u8 i = 0; i < INVENTORY_BYTES; ++i)
@@ -137,7 +149,7 @@ char const * const filenames[] = {
   "STAGE3A.MMD;1", "STAGE2C.MMD;1", "STAGE2A2.MMD;1", "STAGE2CG.MMD;1",
   "STAGE2CB.MMD;1", "STAGE4A.MMD;1", "STAGE1A.MMD;1", "STAGE4AX.MMD;1",
   "STORY06.MMD;1", "STORY07.MMD;1", "STORY08.MMD;1", "STORY09.MMD;1",
-  "STORY10.MMD;1", "STORY11.MMD;1", "STORY12.MMD;1", "STG2BOSS.MMD;1"};
+  "STORY10.MMD;1", "STORY11.MMD;1", "STORY12.MMD;1", "STG2BOSS.MMD;1", "PARTY.BIN;1"};
 
 extern const u8 city_sfx_data[];
 
@@ -162,12 +174,13 @@ static void prepare_city_sfx(void)
 
 static void play_city_sfx(u16 id)
 {
+  u16 pitch=(id==CITY_SFX_SWORD || id==CITY_SFX_WHIP || id==CITY_SFX_BOLT) ? 503 : 694;
+  if (id==CITY_SFX_DEFEAT) { id=CITY_SFX_HIT; pitch=925; }
   if (id >= CITY_SFX_COUNT) return;
-  const u16 pitch = 694; /* 11,025 Hz at the 32,552 Hz PCM clock. */
   u16 start = city_sfx_offsets[id];
   u16 loop = (u16)(start + city_sfx_lengths[id]);
   prepare_city_sfx();
-  *PCM_CDISABLE = 0xfc; /* channels 1 and 2 on; leave the rest disabled */
+  *PCM_CDISABLE = 0xfe; /* Restart channel 2 without stopping channel 1. */
   *PCM_CTRL = CHANNEL(2);
   *PCM_ENV = 0xff;
   *PCM_PAN = 0xff;

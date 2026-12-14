@@ -44,7 +44,9 @@ static const u16 *unpack(const u8 *src, u16 size)
     u16 literals = run_length(token >> 4, &src);
     while (literals--) *out++ = *src++;
     if (out == history + used) break;
-    u16 distance = src[0] | ((u16)src[1] << 8);
+    /* The LZ4 distance may be odd-aligned. A merged MOVE.W traps on 68000. */
+    const volatile u8 *bytes = src;
+    u16 distance = bytes[0] | ((u16)bytes[1] << 8);
     src += 2;
     u16 matches = 4 + run_length(token & 15, &src);
     const u8 *copy = out - distance;

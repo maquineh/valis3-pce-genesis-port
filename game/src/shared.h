@@ -17,6 +17,9 @@
 #define FILE_STAGE1A_MMD 11
 #define FILE_STAGE4A_ALT_MMD 12
 #define FILE_STAGE2_BOSS_MMD 20
+#define FILE_PARTY_BIN 21
+#define PARTY_RAM 0xff0800UL
+#define PARTY_BYTES 47104
 
 /* Story modules follow the existing save IDs. Only gameplay scenes go in BRAM. */
 #define FILE_STORY_FIRST 13
@@ -46,6 +49,10 @@
 #define CITY_SFX_JUMP 1
 #define CITY_SFX_HIT 2
 #define CITY_SFX_MAGIC 3
+#define CITY_SFX_HURT 4
+#define CITY_SFX_DEFEAT 7
+#define CITY_SFX_WHIP 5
+#define CITY_SFX_BOLT 6
 #define CITY_SFX_ITEM CITY_SFX_MAGIC
 
 /* Main CPU's otherwise unused command words carry transient module state. */

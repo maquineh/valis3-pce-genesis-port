@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pack the original-game sound effects used by the city and phase 2.
 
-The four attack/hit windows come from the PSG residual of the original PC
+The party attacks come from native 48 kHz replays with CD-DA muted.
+The generic hit and magic windows come from the PSG residual of the original PC
 Engine city recording (the known CD-DA music track was subtracted at its
 measured 0.49 gain and 52.8577 s offset).  The jump window comes from the
 original Japanese Genesis cartridge through Genesis Plus GX, PSG-only, as the
@@ -28,10 +29,13 @@ ALIGN = 256
 
 # name, source, start seconds, end seconds
 SOURCES = (
-    ('sword', 'pce_attack1.wav', 0.10, 0.40),
+    ('sword', 'yuko_attack.wav', 0, 0.125),
     ('jump', 'press_b_diff.wav', 0.58, 0.88),
-    ('hit', 'pce_attack2.wav', 0.10, 0.34),
+    ('hit', 'pce_attack2.wav', 0.10, 0.26),
     ('magic', 'pce_attack3.wav', 0.15, 0.38),
+    ('hurt', 'pce_hurt.wav', 0, 0.090),
+    ('whip', 'cham_attack.wav', 0, 0.188),
+    ('bolt', 'valna_attack.wav', 0, 0.125),
 )
 
 
@@ -43,7 +47,7 @@ def load_mono(path):
     return data.mean(axis=1)
 
 
-def trim(samples, start, end):
+def trim(samples, start, end, rate=RATE):
     start = round(start * 44100)
     end = round(end * 44100)
     chunk = samples[start:end].copy()
@@ -53,7 +57,7 @@ def trim(samples, start, end):
     fade = max(1, RATE // 500)
     chunk[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
     chunk[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
-    chunk = resample_poly(chunk, RATE, 44100)
+    chunk = resample_poly(chunk, rate, 44100)
     peak = np.abs(chunk).max()
     if peak < 1:
         raise ValueError('silent window')
@@ -69,6 +73,20 @@ def trim(samples, start, end):
     return encoded
 
 
+def extract_hurt(capture):
+    # STG1A $A763 stores HP, then unconditionally calls $7C3C with effect $0D.
+    # Native replay with CD-DA volume zero, 48000 Hz, signed stereo.
+    ram = np.fromfile(capture/'ram.raw', dtype=np.uint8).reshape(-1,8192)
+    assert tuple(ram[2233:2235,0x38d]) == (24,22)
+    pcm = np.fromfile(capture/'pcm.raw', dtype='<i2').reshape(-1,2)
+    start = round(2234.5 * len(pcm)/len(ram))
+    mono = pcm[start:start+5760].astype(float).mean(axis=1)
+    assert np.std(mono[:300]) < 100 and np.std(mono[1000:2000]) > 1000
+    with wave.open(str(SFX/'pce_hurt.wav'),'wb') as out:
+        out.setparams((1,2,44100,0,'NONE',''))
+        out.writeframes(resample_poly(mono,147,160).astype('<i2').tobytes())
+
+
 def main():
     bundle = bytearray()
     offsets = []
@@ -76,12 +94,13 @@ def main():
     for name, filename, start, end in SOURCES:
         while len(bundle) % ALIGN:
             bundle.append(0x80)
-        source = trim(load_mono(SFX / filename), start, end)
+        rate = 8000 if name in ("sword", "whip", "bolt") else RATE
+        source = trim(load_mono(SFX / filename), start, end, rate)
         offsets.append(len(bundle))
         lengths.append(len(source) - 2)
         bundle += source.tobytes()
         print('%-6s offset %5d  %5d bytes (%0.3f s at %d Hz)' %
-              (name, offsets[-1], len(source), (len(source) - 2) / RATE, RATE))
+              (name, offsets[-1], len(source), (len(source) - 2) / rate, rate))
     while len(bundle) % BANK:
         bundle.append(0x80)
     banks = len(bundle) // BANK

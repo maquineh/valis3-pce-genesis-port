@@ -24,10 +24,14 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--mode', choices=('progress', 'death'), required=True)
     parser.add_argument('--frames', type=int, help='default: 10000 for progress, 6500 for death')
+    parser.add_argument('--from-roof', action='store_true', help='start at STG1A and play through the handoff')
     args = parser.parse_args()
     if args.frames is None:
         # The full route returns from STAGE3A after frame 8000, including the boss intro.
         args.frames = 10000 if args.mode == 'progress' else 6500
+        if args.from_roof:
+            args.frames += 5000
+    expected = ([11, 19] if args.from_roof else []) + [3, 7, 4, 6, 20, 5, 3]
     args.output = args.output.resolve()
     if args.output.exists():
         parser.error('output must be a fresh directory (isolated backup RAM)')
@@ -37,6 +41,11 @@ def main():
     core.retro_get_memory_data.restype = ct.c_void_p
     modules = {3: 'stage2', 7: 'stage2a2', 4: 'stage2b',
                6: 'stage2c', 20: 'stg2boss', 5: 'stage3a'}
+    if args.from_roof:
+        from stg1a_roof_route import ROOF_EVENTS
+        route = list(map(harness.button_event, ROOF_EVENTS))
+        modules[11] = 'stage1a'
+        roof_health = []
     symbols = {}
     for scene, module in modules.items():
         text = (args.artifacts / 'build' / (module + '.mmd.elf.sym')).read_text()
@@ -44,6 +53,8 @@ def main():
         names = (('stage_player', 'boss_hp', 'boss_x', 'intro_tick',
                   'player_hp', 'boss_clear') if scene == 20 else
                  ('stage_player', 'stage_combat', 'stage_enemies'))
+        if scene == 11:
+            names = ('roof_arena', 'roof_boss', 'roof_clear')
         for name in names:
             match = re.search(r'^([0-9a-fA-F]+)\s+[bB]\s+' + name + r'\s*$', text, re.M)
             if not match or not 0xff0000 <= int(match[1], 16) < 0x1000000:
@@ -60,14 +71,33 @@ def main():
             return button in cache['buttons']
         cache['frame'] = frame
         keys = set()
-        if 600 <= frame < 604 or 2250 <= frame < 2254:
+        start = 2325 if args.from_roof else 2250
+        if 600 <= frame < 604 or start <= frame < start + 4:
             keys.add(3)
-        if 2100 <= frame < 2104: keys.add(7)  # Select STG2A after CITY.
+        if args.from_roof:
+            if any(t <= frame < t + 4 for t in (2230, 2255, 2280)):
+                keys.add(6)
+        elif 2100 <= frame < 2104:
+            keys.add(7)
         address = core.retro_get_memory_data(2)
         if address and frame >= 2350:
             raw = ct.string_at(address, 65536)
             scene = raw[0xf501]
-            if scene == 20:
+            if args.from_roof and scene == 11 and frame >= 2540:
+                if not sequence:
+                    sequence.append(scene)
+                keys.update(k for t, k, n in route if t <= frame < t + n)
+                s = symbols[11]
+                if frame > 4200 and struct.unpack_from('<H', raw, s['roof_arena'])[0]:
+                    hp = struct.unpack_from('<H', raw, s['roof_boss'] + 6)[0]
+                    clear = struct.unpack_from('<H', raw, s['roof_clear'])[0]
+                    roof_health.append((hp, clear))
+            elif args.from_roof and scene == 19:
+                if not sequence or sequence[-1] != scene:
+                    sequence.append(scene)
+                if frame % 30 == 0:
+                    keys.add(3)
+            elif scene == 20:
                 s = symbols[20]
                 x, y, vy, ground = struct.unpack_from('<HHhH', raw, s['stage_player'])
                 byte = lambda a: raw[a ^ 1]
@@ -119,7 +149,9 @@ def main():
                             keys.add(7)
                         elif x > 128:
                             keys.add(6)
-                elif sequence != [3, 7, 4, 6, 20, 5, 3]:
+                elif sequence != expected:
+                    if args.from_roof and scene in (3, 7) and x == 96:
+                        keys.add(8)  # Coast and waterfall crates.
                     live = [e for e in enemies if e[3]]
                     if live:
                         enemy = min(live, key=lambda e: abs(e[0] - x))
@@ -147,12 +179,12 @@ def main():
         (args.output / 'events.json').write_text(json.dumps(logs, indent=2))
         (args.output / 'sequence.json').write_text(json.dumps(sequence))
     if args.mode == 'progress':
-        assert sequence == [3, 7, 4, 6, 20, 5, 3], \
+        assert sequence == expected, \
             ('six transitions including the boss', sequence)
-        for scene in modules:
+        for scene in modules.keys() - {11}:
             assert any(e['scene'] == scene and all(not n[3] for n in e['enemies'])
                        for e in logs), ('enemies defeated', scene)
-        assert any(e['scene'] == 20 and e.get('boss_hp') == 0 for e in logs), \
+        assert any(e['scene'] == 20 and e.get('boss_hp') == 0 and e['player'][3] == 1 for e in logs), \
             'dungeon boss defeated'
         for scene, name in ((3, 'stage2_state'), (7, 'stage2a2_state'),
                             (4, 'stage2b_state'), (6, 'stage2c_state')):
@@ -162,6 +194,18 @@ def main():
             xs = [e['player'][0] for e in logs if e['scene'] == scene]
             assert xs and max(xs) >= (screens - 1) * 256, \
                 ('scene', scene, 'visited all packed screens', max(xs) if xs else None)
+        if args.from_roof:
+            assert (80, 0) in roof_health and (0, 1) in roof_health, 'STG1A boss defeat'
+            # Inspect the last periodic capture before STAGE3A, while
+            # the boss defeat animation still owns the campaign state.
+            clear_frame = next(e['frame'] for e in logs if e['scene'] == 20 and
+                               e['player'][3] == 1 and e.get('boss_hp') == 0)
+            sample = 2399 + ((clear_frame - 2399) // 150) * 150
+            ram = (args.output / f'ram_{sample:04d}.bin').read_bytes()
+            masks = struct.unpack_from('<21H', ram, 0xf508)
+            for scene in (11, 3, 7, 4, 6, 20):
+                assert (masks[scene] & 7) == (3 if scene == 11 else 7), ('pickup mask', scene, masks[scene])
+            print('PASS: all 17 fixed pickup flags set on the roof-to-boss route')
         bram = (args.output / 'scd_U.brm').read_bytes()
         records = [offset for offset, version in save_records(bram) if version >= 2]
         assert records, 'valid BRAM checkpoint CRC'

@@ -16,6 +16,10 @@ STEM = 'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48'
 PREFIX = 'stage2_state_'
 
 
+# Standing, two strides, attack, three more strides, rise and fall.
+PLAYER_POSES = (0x8636, 0x8651, 0x865c, 0x86c3, 0x8646, 0x8667, 0x8672, 0x867d, 0x868d)
+
+
 def load(path):
     return {key: value[2] for key, value in parse(decompress(str(path))).items()}
 
@@ -51,6 +55,17 @@ def pack_sprite(canvas):
 
 def components(vram, parts, width, height):
     return pack_sprite(component_pixels(vram, parts, width, height))
+
+
+def coast_height(x):
+    """Connect the two captured cliff heights across the prototype's empty spans."""
+    if x < 256:
+        return 176
+    if x < 512:
+        return 176 - (x - 256) // 4
+    if x < 768:
+        return 112
+    return 112 + (x - 768) // 4
 
 
 def generate():
@@ -109,27 +124,39 @@ def generate():
     for t, tile in enumerate(hud):
         line = int(costs[:,t].argmin())
         hud_map.append(entry([int(lookup[line][vi[v]]) for v in tile], line))
-    # Rows 17..21 are the fixed HUD. At screen y=40 the raster split
-    # displays BAT row 39. These offsets match the state's embedded preview.
+    # The saved BAT has only one grass lip and no support in the two
+    # intervening sea windows. Use that same lip and rock pattern along
+    # the continuous route. Collision and the art share the pixel profile.
+    heights = bytes(coast_height(x) for x in range(1024))
+    bat = np.array(words[:4096]).reshape(64, 64)
+    def source_rows(start, end):
+        strips = []
+        for row in bat[start:end, :32]:
+            assert all(word >> 12 == 0 for word in row)
+            patterns = [bg_tile_pixels(vram[int(word) * 32:int(word) * 32 + 32])
+                        for word in row]
+            strips.append(np.concatenate(patterns, axis=1))
+        return np.concatenate(strips, axis=0)
+
+    sea = source_rows(39, 54)
+    cliff = source_rows(54, 64)
     maps = []
     for screen in range(4):
-        for y in range(28):
-            for x in range(32):
-                if y < 5:
-                    maps.append(0)
-                    continue
-                sy = min(63, 34 + y + (8 if screen >= 2 else 0))
-                if screen % 2:
-                    sy = 39 + (y % 12)  # sea below the gap between platforms
-                word = words[sy*64+x]
-                assert word >> 12 == 0
-                addr = (word & 0xfff)*32
-                maps.append(entry([p for row in bg_tile_pixels(vram[addr:addr+32]) for p in row],0))
+        # Keep the sea in the original camera phase of each captured window.
+        yy, xx = np.indices((224, 256))
+        sky_row = (yy - 40 + (64 if screen >= 2 else 0)) % len(sea)
+        depth = yy - np.frombuffer(heights, np.uint8, 256, screen * 256) + 3
+        # Repeat just the vertical rock face below the grass cap.
+        rock_row = np.where(depth < len(cliff), depth, 48 + (depth - 48) % 32)
+        field = np.where(depth >= 0, cliff[rock_row.clip(min=0), xx], sea[sky_row, xx])
+        maps.extend([0] * (5 * 32))
+        for tile in field[40:].reshape(23, 8, 32, 8).transpose(0, 2, 1, 3).reshape(-1, 64):
+            maps.append(entry(tile.tolist(), 0))
 
     actors = bytearray()
     # Frame descriptors in this capture specify offsets relative to the feet.
-    # Idle, two strides and drawn sword. Keep the original component positions.
-    for ptr in [0x8636,0x8651,0x865c,0x86c3]:
+    # Keep the original component positions.
+    for ptr in PLAYER_POSES:
         c = first['CDRAM']
         parts = []
         for n in range(c[ptr]):
@@ -148,12 +175,13 @@ def generate():
         return struct.pack('>'+str(len(data))+'H',*data)
     write('tiles',b''.join(tiles))
     write('maps',words_be(maps))
+    write('floor',heights)
     write('hud',words_be(hud_map))
     write('pal',words_be(sum(palettes,[])))
     write('actors',actors)
     (OUT/'stage2_state.json').write_text(json.dumps(dict(screens=4, screen_rows=28,
         screen_cols=32, tiles=len(tiles), tiles_bytes=32*len(tiles),maps_bytes=2*len(maps),
-        pal_bytes=128, hud_rows=5, source=STEM+'.mc0', enemy_source='states/'+STEM+'.mc1'),indent=2)+'\n')
+        pal_bytes=128, hud_rows=5, floor_bytes=len(heights), source=STEM+'.mc0', enemy_source='states/'+STEM+'.mc1'),indent=2)+'\n')
     print(len(tiles),'tiles;',len(actors),'actor bytes; HUD palette error',score(bank))
 
 

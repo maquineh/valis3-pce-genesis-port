@@ -7,7 +7,7 @@
 #define SPAWN_Y 172
 #define ROOM_FLOOR 188
 #define FLOOR_LEFT 64
-#define DISPLAY_FLOOR 176
+#define DISPLAY_FLOOR 172
 #define ENEMY_X 196
 #define PATROL_LEFT 152
 #define PATROL_RIGHT 222

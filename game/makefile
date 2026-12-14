@@ -208,7 +208,10 @@ STORY_EXT := $(patsubst $(RES_PATH)/gfx/%,$(DISC_PATH)/%,$(wildcard $(RES_PATH)/
 
 .PHONY: story
 story: $(STORY_MODULES) $(STORY_EXT)
-$(PROJECT_ID).iso: $(STORY_MODULES) $(STORY_EXT)
+$(PROJECT_ID).iso: $(STORY_MODULES) $(STORY_EXT) $(DISC_PATH)/party.bin
+
+$(DISC_PATH)/party.bin: $(RES_PATH)/gfx/party.bin
+	@cp $< $@
 
 $(BUILD_PATH)/player.mmd: story_layout.s std_init.s story.c $(DISC_PATH)/ipx.mmd
 

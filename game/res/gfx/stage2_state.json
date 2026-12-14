@@ -2,11 +2,12 @@
   "screens": 4,
   "screen_rows": 28,
   "screen_cols": 32,
-  "tiles": 83,
-  "tiles_bytes": 2656,
+  "tiles": 168,
+  "tiles_bytes": 5376,
   "maps_bytes": 7168,
   "pal_bytes": 128,
   "hud_rows": 5,
+  "floor_bytes": 1024,
   "source": "Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc0",
   "enemy_source": "states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc1"
 }

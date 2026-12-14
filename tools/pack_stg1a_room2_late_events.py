@@ -15,8 +15,8 @@ from extract_stg1a_event_objects import (
     animation_sequence, decode_frame,
 )
 from pce2md import pce_color_to_md
-from pack_stage_state import load, pack_sprite
-from pack_stg1a_event_objects_md import GFX, frame_chunks
+from pack_stage_state import load
+from pack_stg1a_event_objects_md import GFX, pack_trimmed_layer
 from pack_state_window import used_colors_by_line
 from render_pce_state import word
 
@@ -26,6 +26,10 @@ ROOM2_EVENT_TILE_BASE = 1112
 PRELOADED_FRAME_BANKS = {(19, 50): 226, (19, 51): 630, (20, 52): 490}
 EARLY_TYPE20_FRAME_BANK = (1920, 8)
 VDP_BUFFER_BASES = {22: ROOM2_EVENT_TILE_BASE, 19: 1664, 20: 1920}
+NATIVE_VDP_BUFFER_BASES = {22: ROOM2_EVENT_TILE_BASE, 19: 1038, 20: 1097}
+# The same buffers hold the untrimmed pre-switch frames as well.
+EARLY_VDP_BUFFER_CAPACITIES = {22: 252, 19: 128, 20: 16}
+NATIVE_EARLY_VDP_BUFFER_CAPACITIES = {22: 150, 19: 32, 20: 8}
 RESERVED_VRAM_BYTE_RANGES = (
     ('SAT', 0xB800, 0xBA80),
     ('HScroll', 0xBC00, 0xBC04),
@@ -64,6 +68,41 @@ def late_background_slots():
         screens.append([(entry & 0x07FF, (entry >> 13) & 3)
                         for (entry,) in struct.iter_unpack('>H', data)])
     return used_colors_by_line(screens, tiles)
+
+
+def native_background_layout():
+    meta = json.loads((GFX / 'stage1a_room2_native.json').read_text())
+    data = (GFX / 'stage1a_room2_native_maps.bin').read_bytes()
+    updates = meta['updates']
+    index_size = len(updates) * 64 * 2
+    indexes = struct.unpack_from(f'>{len(updates) * 64}H', data)
+    maps = []
+    for map_index in range(len(updates)):
+        entries = []
+        for row in range(64):
+            offset = index_size + indexes[map_index * 64 + row] * 80
+            entries.extend(struct.unpack_from('>40H', data, offset))
+        maps.append(entries)
+    hud_data = (GFX / 'stage1a_room2_native_hud_maps.bin').read_bytes()
+    post_hud = struct.unpack_from('>240H', hud_data, 240 * 2)
+
+    tiles = bytearray(2048 * 32)
+    base = (GFX / 'stage1a_state_tiles.bin').read_bytes()
+    tiles[:len(base)] = base
+    native = (GFX / 'stage1a_room2_native_tiles.bin').read_bytes()
+    tiles[meta['tile_base'] * 32:meta['tile_base'] * 32 + len(native)] = native
+    hud = (GFX / 'stage1a_room2_native_hud_tiles.bin').read_bytes()
+    first_count = min(meta['hud_tile_count'], 44)
+    first = first_count * 32
+    tiles[meta['hud_base'] * 32:meta['hud_base'] * 32 + first] = hud[:first]
+    tiles[meta['hud_second_base'] * 32:meta['hud_second_base'] * 32 + len(hud) - first] = hud[first:]
+    switch = updates.index(meta.get('palette_switch_update', 608))
+    screens = [[(entry & 0x7ff, (entry >> 13) & 3) for entry in values]
+               for values in maps[switch:] + [post_hud]]
+    used_tiles = {entry & 0x7ff for values in maps for entry in values}
+    protected = {divmod(index, 16) for index in meta.get('dynamic_cram_indices', [])}
+    actor_slots = {divmod(index, 16) for index in meta.get('reserved_actor_cram_indices', [])}
+    return used_colors_by_line(screens, tiles), used_tiles, protected, actor_slots
 
 
 def source_frames(cdram, vram):
@@ -120,7 +159,10 @@ def source_palette_colors(cdram, palette_id):
         0xA464 + (palette_id * 16 + index) * 2)) for index in range(16)]
 
 
-def allocate_palette(cdram, frames, frame_counts, palette, background_used):
+def allocate_palette(cdram, frames, frame_counts, palette, background_used,
+                     protected=None, actor_slots=None):
+    protected = protected or set()
+    actor_slots = actor_slots or set()
     weights = {object_type: Counter() for object_type in OBJECTS}
     weights_by_palette = {0: Counter(), 5: Counter()}
     colors_for_palette = {}
@@ -139,16 +181,17 @@ def allocate_palette(cdram, frames, frame_counts, palette, background_used):
     updated_palette = palette[:]
     free_by_palette = {
         line: [slot for slot in range(1, 16)
-               if slot not in background_used[line]]
+               if slot not in background_used[line] and
+               (line, slot) not in protected and (line, slot) not in actor_slots]
         for line in range(4)
     }
     initial_free = {line: slots[:] for line, slots in free_by_palette.items()}
 
     def exact_slots(color):
         return [(line, slot) for line in range(4) for slot in range(1, 16)
-                if updated_palette[line * 16 + slot] == color]
+                if (line, slot) not in protected and updated_palette[line * 16 + slot] == color]
 
-    def claim(color, preferred_lines):
+    def claim(color, preferred_lines, free_lines):
         if color in allocated:
             return allocated[color]
         matches = exact_slots(color)
@@ -160,7 +203,7 @@ def allocate_palette(cdram, frames, frame_counts, palette, background_used):
             if slot in free_by_palette[line]:
                 free_by_palette[line].remove(slot)
             return allocated[color]
-        candidate = next(((line, slot) for line in preferred_lines
+        candidate = next(((line, slot) for line in free_lines
                           for slot in free_by_palette[line]), None)
         if candidate is None:
             candidate = next(((line, slot) for line in range(4)
@@ -176,7 +219,7 @@ def allocate_palette(cdram, frames, frame_counts, palette, background_used):
         allocated[color] = min(
             ((sum((a - b) ** 2 for a, b in zip(source_rgb,
                 md_rgb(updated_palette[line * 16 + slot]))), line, slot)
-             for line in range(4) for slot in range(1, 16)),
+             for line in range(4) for slot in range(1, 16) if (line, slot) not in protected),
             key=lambda item: item)
         _error, line, slot = allocated[color]
         allocated[color] = (line, slot)
@@ -186,8 +229,9 @@ def allocate_palette(cdram, frames, frame_counts, palette, background_used):
     # Type 19/20 palette by observed pixel exposure across both actors.
     for palette_id in (0, 5):
         preferred = ([1, 3, 0, 2] if palette_id == 0 else [3, 1, 0, 2])
+        free_lines = ([3, 1, 0, 2] if protected and palette_id == 0 else preferred)
         for color, _weight in weights_by_palette[palette_id].most_common():
-            claim(color, preferred)
+            claim(color, preferred, free_lines)
 
     mappings = {}
     for object_type, object_frames in frames.items():
@@ -231,13 +275,14 @@ def room2_map_tile_ids():
     return used
 
 
-def pack_frames(frames, mappings, palette):
+def pack_frames(frames, mappings, palette, used_tiles=None, native=False):
     blob = bytearray()
     frame_rows = []
     chunk_rows = []
     asset_rows = []
     frame_quality = []
-    capacities = {object_type: 0 for object_type in OBJECTS}
+    capacities = dict(NATIVE_EARLY_VDP_BUFFER_CAPACITIES if native else
+                      EARLY_VDP_BUFFER_CAPACITIES)
     for object_type in OBJECTS:
         for frame_id, frame in frames[object_type].items():
             indexed = frame['indexed']
@@ -254,16 +299,11 @@ def pack_frames(frames, mappings, palette):
                 remapped = [[mapping[value][1] if value and
                              mapping[value][0] == layer_line else 0
                              for value in row] for row in indexed]
-                packed = pack_sprite(remapped)
-                chunks, _count = frame_chunks(width, height, 0)
+                chunks, packed = pack_trimmed_layer(remapped, vdp_offset,
+                                                    layer_line)
                 for chunk in chunks:
-                    any_pixels = any(
-                        any(remapped[y][chunk['x']:chunk['x'] + chunk['width']])
-                        for y in range(chunk['y'], chunk['y'] + chunk['height']))
-                    if not any_pixels:
-                        continue
                     chunk_rows.append((
-                        vdp_offset + chunk['tile_base'], chunk['x'], chunk['y'],
+                        chunk['tile_base'], chunk['x'], chunk['y'],
                         chunk['width'], chunk['height'], layer_line))
                 for y, row in enumerate(indexed):
                     for x, source_index in enumerate(row):
@@ -282,7 +322,8 @@ def pack_frames(frames, mappings, palette):
                                frame['origin'][0], frame['origin'][1]))
             asset_rows.append((object_type, frame_id, rom_offset,
                                vdp_offset, -1))
-            capacities[object_type] = max(capacities[object_type], vdp_offset)
+            if not native or (object_type, frame_id) not in PRELOADED_FRAME_BANKS:
+                capacities[object_type] = max(capacities[object_type], vdp_offset)
             frame_quality.append({
                 'object_type': object_type,
                 'frame': frame_id,
@@ -293,7 +334,20 @@ def pack_frames(frames, mappings, palette):
                 'mean_absolute_rgb_error_8bit': round(error / (opaque * 3), 3),
             })
 
-    vdp_bases = dict(VDP_BUFFER_BASES)
+    vdp_bases = dict(NATIVE_VDP_BUFFER_BASES if native else VDP_BUFFER_BASES)
+    reserved_ranges = RESERVED_VRAM_BYTE_RANGES
+    if native:
+        meta = json.loads((GFX / 'stage1a_room2_native.json').read_text())
+        reserved_ranges = (
+            ('native background and intro', meta['tile_base'] * 32,
+             (meta['intro_base'] + meta['intro_tile_count']) * 32),
+            ('HUD tiles 1', meta['hud_base'] * 32, 0xB000),
+            ('window map', 0xB000, 0xB300),
+            ('HUD tiles 2', meta['hud_second_base'] * 32,
+             (meta['hud_second_base'] + max(0, meta['hud_tile_count'] - 44)) * 32),
+            ('SAT', 0xB800, 0xBA80), ('HScroll', 0xBC00, 0xBC04),
+            ('64-row planes', 0xC000, 0x10000),
+        )
     vdp_end = max(vdp_bases[object_type] + capacities[object_type]
                   for object_type in OBJECTS)
     buffers = []
@@ -302,7 +356,7 @@ def pack_frames(frames, mappings, palette):
         end = (vdp_bases[object_type] + capacities[object_type]) * 32
         if vdp_bases[object_type] < 0 or end > 0x10000:
             raise ValueError(f'Type {object_type} VDP buffer exceeds VRAM')
-        for name, table_start, table_end in RESERVED_VRAM_BYTE_RANGES:
+        for name, table_start, table_end in reserved_ranges:
             if start < table_end and table_start < end:
                 raise ValueError(
                     f'Type {object_type} VDP buffer overlaps {name}: '
@@ -316,8 +370,15 @@ def pack_frames(frames, mappings, palette):
                 f'Type {left[2]} and {right[2]} VDP buffers overlap')
     # Map-free pattern intervals keep the fast Type19 animation resident
     # before the palette switch, avoiding repeated large DMA uploads.
-    used_tiles = room2_map_tile_ids()
-    early_base, early_count = EARLY_TYPE20_FRAME_BANK
+    if used_tiles is None:
+        used_tiles = room2_map_tile_ids()
+    if native:
+        for object_type in OBJECTS:
+            base = vdp_bases[object_type]
+            end = base + capacities[object_type]
+            if any(tile in used_tiles for tile in range(base, end)):
+                raise ValueError(f'Type {object_type} buffer overlaps a native map tile')
+    early_base, early_count = (vdp_bases[20], capacities[20]) if native else EARLY_TYPE20_FRAME_BANK
     if any(tile in used_tiles for tile in range(early_base,
                                                  early_base + early_count)):
         raise ValueError('early Type20 bank overlaps a room-2 map tile')
@@ -402,6 +463,7 @@ def emit_header(path, tile_count, frame_rows, chunk_rows, asset_rows,
 
 
 def main():
+    global GFX
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--state', type=Path, default=ROOT / 'states' /
         'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1')
@@ -409,7 +471,14 @@ def main():
                         help='full PCE source update trace for room 2')
     parser.add_argument('--output-dir', type=Path,
                         default=ROOT / 'build/stg1a-room2-late-events')
+    parser.add_argument('--native', action='store_true',
+                        help='allocate colors against the native scrolling map and fixed HUD')
+    parser.add_argument('--gfx-dir', type=Path, default=GFX,
+                        help='graphics directory used for inputs and generated resources')
+    parser.add_argument('--header', type=Path,
+                        default=ROOT / 'game/src/stage1a_room2_late_event_assets.h')
     args = parser.parse_args()
+    GFX = args.gfx_dir
 
     state = load(args.state)
     cdram, vram = state['CDRAM'], state['VRAM']
@@ -427,31 +496,41 @@ def main():
         for frame_id in object_frames
     }):
         raise ValueError('PCE replay omitted a required preloaded actor frame')
-    palette_resource = (GFX / 'stage1a_room2_script_pal.bin').read_bytes()
+    palette_name = ('stage1a_room2_native_pal.bin' if args.native else
+                    'stage1a_room2_script_pal.bin')
+    palette_resource = (GFX / palette_name).read_bytes()
     if len(palette_resource) != 130:
         raise ValueError('room-2 script palette must contain 64 CRAM entries')
     palette = list(struct.unpack_from('>64H', palette_resource, 2))
-    background_used = late_background_slots()
+    if args.native:
+        background_used, used_tiles, protected, actor_slots = native_background_layout()
+    else:
+        background_used, used_tiles = late_background_slots(), None
+        protected = set()
+        actor_slots = set()
     late_palette, mappings, allocation_report = allocate_palette(
-        cdram, frames, frame_counts, palette, background_used)
+        cdram, frames, frame_counts, palette, background_used, protected, actor_slots)
     (blob, frame_rows, chunk_rows, asset_rows, capacities,
      vdp_bases, quality, preloaded_banks) = pack_frames(
-        frames, mappings, late_palette)
+        frames, mappings, late_palette, used_tiles, native=args.native)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    palette_path = GFX / 'stage1a_room2_script_pal_late.bin'
+    palette_path = GFX / ('stage1a_room2_native_pal_late.bin' if args.native else
+                          'stage1a_room2_script_pal_late.bin')
     palette_path.write_bytes(palette_resource[:2] +
                              struct.pack('>64H', *late_palette))
     tiles_path = GFX / 'stage1a_room2_late_event_tiles.bin'
-    tiles_path.write_bytes(blob)
-    header_path = ROOT / 'game/src/stage1a_room2_late_event_assets.h'
+    # Avoid rewriting a byte-identical atlas when only bank descriptors change.
+    if not tiles_path.is_file() or tiles_path.read_bytes() != blob:
+        tiles_path.write_bytes(blob)
+    header_path = args.header
     tile_count = len(blob) // 32
     emit_header(header_path, tile_count, frame_rows, chunk_rows, asset_rows,
                 capacities, vdp_bases)
     report = {
         'source_state': str(args.state),
         'source_trace': str(args.trace),
-        'script_palette_source': 'stage1a_room2_script_pal.bin',
+        'script_palette_source': palette_name,
         'palette_colors': 64,
         'late_background_and_hud_slots_preserved': True,
         'palette_allocation': allocation_report,

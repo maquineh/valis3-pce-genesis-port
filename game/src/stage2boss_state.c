@@ -1,4 +1,4 @@
-/* STG2C dungeon boss: the blue-robed figure and flame from the .mc3 capture.
+/* Stage 3, third area (internal STG2C): figure and flame from the .mc3 capture.
  *
  * The arena uses the corridor background. Its unused colors accommodate the
  * captured boss and fire palettes; line 3 belongs to the STG2A player.
@@ -54,6 +54,7 @@ static vdp_reg const stage_vdp_regs[] = {
     (VDP_REG_PL_SIZE & 0xFF00) | (VDP_PL_W64 | VDP_PL_H32),
     VDP_REG_MODE4,
     VDP_REG_MODE3 | 2,
+    VDP_REG_WIN_ADDR | (BIOS_VDP_DEFAULT_WINDOW >> 10),
     VDP_REG_WIN_HPOS,
     VDP_REG_WIN_VPOS | 2,
     0
@@ -89,7 +90,9 @@ static void draw_hud(void)
     if (i * 8 < player_hp) hud[i]=HEALTH_CELL;
   for (u8 i=0;i<BOSS_HP_MAX;++i)
     if (i < boss_hp) hud[16+i]=HEALTH_CELL;
-  bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW), (const u8 *)hud, 64);
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW) | VRAM_W;
+  for (u8 i = 0; i < 64; ++i) vdp_data_16 = hud[i];
   displayed_player_hp = player_hp;
   displayed_boss_hp = boss_hp;
 }
@@ -175,7 +178,7 @@ static void player_step(void)
     --attack;
   }
   if (attack_cd) --attack_cd;
-  if (player_hp < old_hp) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
+  if (player_hp < old_hp) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HURT);
 }
 
 static void boss_step(void)
@@ -221,9 +224,9 @@ static void draw(void)
   u8 flip = !facing;
   draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
              (s16)stage_player.x - (flip ? 40 : 8),
-             (s16)stage_player.y - (sliding ? 24 : 32),
+             (s16)stage_player.y - 32,
              64, 48, 3, flip,
-             !(invulnerable & 4) && !(hurt & 2), 11);
+             intro_tick < BOSS_VOICE_TICKS || (!(invulnerable & 4) && !(hurt & 2)), 11);
   /* Keep the wider pose centered on the existing 32-pixel combat body. */
   draw_actor(4, BOSS_TILE, boss_x - 8, boss_feet - 64 - boss_bob,
              48, 64, 1, boss_x > (s16)stage_player.x,
@@ -239,10 +242,12 @@ static void draw(void)
     bios_sprlist[slot].priority = 1;
     bios_sprlist[slot].h_flip = fire[i].dx > 0;
     bios_sprlist[slot].v_flip = 0;
-    bios_sprlist[slot].next = slot + 1;
+    /* Keep the link byte separate from the flip flags. A combined
+     * word at SAT offset 3 raises an address error on the 68000. */
+    __asm__ volatile ("" ::: "memory");
+    bios_sprlist[slot].next = slot == 11 ? 0 : slot + 1;
     if (!fire[i].life) { bios_sprlist[slot].pos_x = 0; bios_sprlist[slot].pos_y = 0; }
   }
-  bios_sprlist[11].next = 0;
   stage_items_draw(11, 0, 0, 0, 256);
   bios_copy_sprlist();
   draw_hud();

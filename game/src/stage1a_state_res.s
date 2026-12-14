@@ -8,28 +8,48 @@ GLABEL res_stage1a_state_tiles
 .incbin "../res/gfx/stage1a_state_tiles.bin"
 .align 2
 
-GLABEL res_stage1a_room2_script_maps
-.incbin "../res/gfx/stage1a_room2_script_maps.bin"
+GLABEL res_stage1a_clock_tiles
+.incbin "../res/gfx/stage1a_clock_tiles.bin"
 .align 2
 
-GLABEL res_stage1a_room2_script_tiles
-.incbin "../res/gfx/stage1a_room2_script_tiles.bin"
+GLABEL res_stage1a_room2_native_maps
+.incbin "../res/gfx/stage1a_room2_native_maps.bin"
 .align 2
 
-GLABEL res_stage1a_room2_script_sprites
-.incbin "../res/gfx/stage1a_room2_script_sprites.bin"
+GLABEL res_stage1a_room2_native_tiles
+.incbin "../res/gfx/stage1a_room2_native_tiles.bin"
+.align 2
+
+GLABEL res_stage1a_room2_native_intro
+.incbin "../res/gfx/stage1a_room2_native_intro.bin"
 .align 2
 
 GLABEL res_stage1a_room2_script_intro_pal
 .incbin "../res/gfx/stage1a_room2_script_intro_pal.bin"
 .align 2
 
-GLABEL res_stage1a_room2_script_pal
-.incbin "../res/gfx/stage1a_room2_script_pal.bin"
+GLABEL res_stage1a_room2_native_hud_tiles
+.incbin "../res/gfx/stage1a_room2_native_hud_tiles.bin"
 .align 2
 
-GLABEL res_stage1a_room2_script_pal_late
-.incbin "../res/gfx/stage1a_room2_script_pal_late.bin"
+GLABEL res_stage1a_room2_native_hud_maps
+.incbin "../res/gfx/stage1a_room2_native_hud_maps.bin"
+.align 2
+
+GLABEL res_stage1a_room2_native_scroll
+.incbin "../res/gfx/stage1a_room2_native_scroll.bin"
+.align 2
+
+GLABEL res_stage1a_room2_native_colors
+.incbin "../res/gfx/stage1a_room2_native_colors.bin"
+.align 2
+
+GLABEL res_stage1a_room2_native_pal_late
+.incbin "../res/gfx/stage1a_room2_native_pal_late.bin"
+.align 2
+
+GLABEL res_stage1a_room2_early_event_tiles
+.incbin "../res/gfx/stage1a_room2_early_event_tiles.bin"
 .align 2
 
 GLABEL res_stage1a_room1_event_tiles
@@ -64,37 +84,55 @@ GLABEL res_stage1a_room3_type2_pal
 .incbin "../res/gfx/stage1a_room3_type2_pal.bin"
 .align 2
 
-GLABEL res_stage1a_room0_map
-.incbin "../res/gfx/stage1a_room0_map.bin"
+/* Room zero always streams its map. */
 .align 2
 GLABEL res_stage1a_room1_map
 .incbin "../res/gfx/stage1a_room1_map.bin"
 .align 2
-GLABEL res_stage1a_room2_map
-.incbin "../res/gfx/stage1a_room2_map.bin"
-.align 2
-GLABEL res_stage1a_room3_map
-.incbin "../res/gfx/stage1a_room3_map.bin"
+GLABEL res_party_spells
+.incbin "../res/gfx/stage1a_party_spells.bin"
 .align 2
 
 GLABEL res_stage1a_room0_stream_map
 .incbin "../res/gfx/stage1a_room0_stream_map.bin"
 .align 2
-GLABEL res_stage1a_room3_stream_map
-.incbin "../res/gfx/stage1a_room3_stream_map.bin"
+GLABEL res_roof_poses
+.incbin "../res/gfx/stage1a_roof_poses.bin"
+.align 2
+GLABEL res_roof_motion
+.incbin "../res/gfx/stage1a_roof_motion.bin"
+.align 2
+GLABEL res_roof_walk
+.incbin "../res/gfx/stage1a_roof_walk.bin"
+.align 2
+GLABEL res_roof_pal
+.incbin "../res/gfx/stage1a_lit_pal.bin"
+.align 2
+GLABEL res_roof_map
+.incbin "../res/gfx/stage1a_lit_map.bin"
+.align 2
+GLABEL res_roof_floor
+.incbin "../res/gfx/stage1a_roof_floor.bin"
+.align 2
+GLABEL res_roof_tiles
+.incbin "../res/gfx/stage1a_lit_tiles.bin"
+.incbin "../res/gfx/stage1a_roof_tiles.bin",10816
+.align 2
+GLABEL res_roof_boss_pal
+.incbin "../res/gfx/stage1a_roof_boss_pal.bin"
 .align 2
 
 GLABEL res_stage1a_room0_hud
 .incbin "../res/gfx/stage1a_room0_hud.bin"
 .align 2
 GLABEL res_stage1a_room1_hud
-.incbin "../res/gfx/stage1a_room1_hud.bin"
+.incbin "../res/gfx/stage1a_room1_window.bin"
 .align 2
 GLABEL res_stage1a_room2_hud
 .incbin "../res/gfx/stage1a_room2_hud.bin"
 .align 2
 GLABEL res_stage1a_room3_hud
-.incbin "../res/gfx/stage1a_room3_hud.bin"
+.incbin "../res/gfx/stage1a_lit_hud.bin"
 .align 2
 
 GLABEL res_window_player
@@ -103,13 +141,20 @@ GLABEL res_window_player
 .align 2
 
 GLABEL res_stage1a_action_sprites
-.incbin "../res/gfx/stage1a_action_sprites.bin"
+.incbin "../res/gfx/stage1a_roof_actions.bin"
 .align 2
 
-GLABEL res_stage1a_type2_sprites
-.incbin "../res/gfx/stage1a_type2_sprites.bin"
+GLABEL res_roof_rescue
+.incbin "../res/gfx/stage1a_rescue.bin"
+.align 2
+GLABEL res_roof_bursts
+.incbin "../res/gfx/stage1a_roof_bursts.bin"
 .align 2
 
 GLABEL res_stage1a_room1_walk_tiles
 .incbin "../res/gfx/stage1a_room1_walk_tiles.bin"
 .align 2
+
+.align 2
+GLABEL res_roof_spells
+.incbin "../res/gfx/stage1a_roof_spells.bin"

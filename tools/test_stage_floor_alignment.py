@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Genesis Plus GX, US/NTSC. Check STG1A and start STG2A with full health for both plane wraps."""
+
+import argparse
+from pathlib import Path
+
+from PIL import Image
+from stg1a_roof_route import ROOF_EVENTS
+
+from test_stage_physics_integration import check, run_case, state, symbol
+
+
+def foot_line(image, centre, coast=False):
+    # Look for the lowest boot highlight. The coast uses a different palette.
+    for y in range(image.height - 1, 48, -1):
+        for x in range(centre - 18, centre + 18):
+            r, g, b = image.getpixel((x, y))
+            if coast:
+                if r > 180 and g > 170 and b < 74:
+                    return y + 1
+            elif r > 175 and 145 < g < 185 and 100 < b < 160:
+                return y + 1
+    raise AssertionError('no visible boot near x=%d' % centre)
+
+
+def grass_top(image, x):
+    # Ignore the sea, distant rocks and individual dark pixels.
+    run = 0
+    for y in range(80, 195):
+        r, g, b = image.getpixel((x, y))
+        run = run + 1 if r >= 32 and g < 135 and b < 64 else 0
+        if run == 5:
+            return y - 4
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('core', 'system', 'cue', 'artifacts', 'output'):
+        parser.add_argument('--' + name, required=True, type=Path)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=False)
+    roof = {2550: 40, 2570: 68, 2610: 132, 2910: 138, 3050: 58, 4250: 140}
+    # Both sides of the plane wrap, including the frame of the map upload.
+    coast = (2453, 2620, 2621, 2622, 2633, 2748, 2749, 2750, 2753)
+    # Combat changes how much HP survives the roof. Locate the life loss
+    # from campaign RAM instead of assuming one fixed lethal hit frame.
+    probes = range(8785, 8960, 8)
+    captures = run_case(args, 'route', args.output / 'save',
+                        ['600:start:4', '2230:left:4', '2255:left:4', '2280:left:4',
+                         '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680"],
+                        [*roof, 8625, *probes, 9100], 9305)
+    def lives(frame):
+        return (captures / f'ram_{frame}.bin').read_bytes()[0xf506]
+    initial = lives(8625)
+    respawn = next((f for f in probes if lives(f) == initial - 1), None)
+    check(respawn is not None, 'coast contact costs one life')
+    campaign = captures
+
+    for frame, centre in roof.items():
+        image = Image.open(captures / f'frame_{frame}.png').convert('RGB')
+        feet = foot_line(image, centre, coast=frame == 4250)
+        check(158 <= feet <= 170 if frame == 2610 else feet == 200,
+              f'STG1A frame {frame} boot line y={feet}')
+        r, g, b = image.getpixel((5, 200))
+        check((r > 125 and g < 50 and b < 50) if frame < 3000 else
+              (85 < r < 115 and 85 < g < 115 and 50 < b < 80),
+              f'STG1A frame {frame} roof edge at y=200')
+
+    captures = run_case(args, 'coast', args.output / 'coast-save',
+                        ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600'],
+                        coast, 3050)
+    heights = (Path(__file__).resolve().parents[1] /
+               'game/res/gfx/stage2_state_floor.bin').read_bytes()
+    offset = symbol(args.artifacts, 'stage2')
+    for frame in (*coast, 8625, respawn, 9100):
+        if frame >= 8625:
+            captures = campaign
+        image = Image.open(captures / f'frame_{frame}.png').convert('RGB')
+        x, y, vy, grounded = state(captures / f'ram_{frame}.bin', offset)
+        camera = min(max(x - 120, 0), 768)
+        check(grounded and not vy and y + 16 == heights[x + 8],
+              f'STG2A frame {frame} grounded at ({x}, {y})')
+        # Sample away from the player. Allow one frame of camera latency,
+        # the jagged grass cap, and occasional occlusion by a sprite.
+        matches = 0
+        for column in range(8, 104, 8):
+            top = grass_top(image, column)
+            if top is not None and abs(top + 3 - heights[camera + column]) <= 2:
+                matches += 1
+        check(matches >= 9, f'STG2A frame {frame} visible cliff matches collision')
+        if frame in (2453, 2633, 2753, 8625, respawn):
+            feet = foot_line(image, x + 8 - camera, coast=True)
+            check(abs(feet - y - 16) <= 2, f'STG2A frame {frame} boot line y={feet}')
+        if frame == respawn:
+            check(32 <= x < 100, 'respawn returns to the opening platform')
+        if frame == 9100:
+            check(x > 256, 'movement resumes across the first slope after death')
+
+
+if __name__ == '__main__':
+    main()

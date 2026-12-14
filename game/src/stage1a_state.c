@@ -5,31 +5,46 @@
 #include "stage1a_room1_walk.h"
 #include "stage1a_room2_actor_replay.h"
 #include "stage1a_room2_late_event_assets.h"
+#include "stage1a_room2_early_event_assets.h"
 #include "stage1a_action_assets.h"
 #include "stage1a_room2_script_assets.h"
 #include "stage1a_room2_script_sprites.h"
+#include "stage1a_room2_native_assets.h"
 #include "stage1a_type2_assets.h"
 #include "stage1a_combat.h"
 
 extern u8 next_module;
+
+/* Freestanding m68k builds may lower short structure copies to memcpy. */
+void *memcpy(void *dst,const void *src,__SIZE_TYPE__ n)
+{
+  volatile u8 *out=dst;
+  const u8 *in=src;
+  while (n--) *out++=*in++;
+  return dst;
+}
 extern u8 res_stage1a_state_tiles[], res_window_player[];
-extern u8 res_stage1a_room2_script_maps[], res_stage1a_room2_script_tiles[];
-extern u8 res_stage1a_room2_script_sprites[], res_stage1a_room2_script_pal[];
+extern u8 res_stage1a_room2_native_maps[], res_stage1a_room2_native_tiles[];
+extern u8 res_stage1a_room2_native_intro[], res_stage1a_room2_native_scroll[];
+extern u8 res_stage1a_room2_native_colors[], res_stage1a_clock_tiles[];
+extern u8 res_stage1a_room2_native_hud_tiles[], res_stage1a_room2_native_hud_maps[];
 extern u8 res_stage1a_room2_script_intro_pal[];
-extern u8 res_stage1a_room2_script_pal_late[];
+extern u8 res_stage1a_room2_native_pal_late[];
 extern u8 res_stage1a_room1_event_tiles[];
 extern const u8 res_stage1a_room1_walk_tiles[];
 extern const u8 res_stage1a_room1_type18_pal[];
 extern u8 res_stage1a_room2_event_tiles[];
+extern u8 res_stage1a_room2_early_event_tiles[];
 extern u8 res_stage1a_room2_late_event_tiles[];
 extern u8 res_stage1a_action_sprites[];
-extern u8 res_stage1a_type2_sprites[];
-extern u8 res_stage1a_room0_stream_map[], res_stage1a_room3_stream_map[];
+extern u8 res_roof_bursts[];
+extern u8 res_stage1a_room0_stream_map[];
 extern u8 res_stage1a_room0_pal[], res_stage1a_room1_pal[];
 extern u8 res_stage1a_room2_pal[], res_stage1a_room3_pal[];
 extern u8 res_stage1a_room3_type2_pal[];
-extern u8 res_stage1a_room0_map[], res_stage1a_room1_map[];
-extern u8 res_stage1a_room2_map[], res_stage1a_room3_map[];
+extern u8 res_stage1a_room1_map[];
+_Static_assert(STAGE1A_ROOM0_STREAM_COLS>0,"Opening map requires streaming");
+
 extern u8 res_stage1a_room0_hud[], res_stage1a_room1_hud[];
 extern u8 res_stage1a_room2_hud[], res_stage1a_room3_hud[];
 
@@ -40,8 +55,8 @@ static u8 *room_palettes[STAGE1A_ROOM_COUNT] = {
   res_stage1a_room2_pal, res_stage1a_room3_pal
 };
 static u8 *room_maps[STAGE1A_ROOM_COUNT] = {
-  res_stage1a_room0_map, res_stage1a_room1_map,
-  res_stage1a_room2_map, res_stage1a_room3_map
+  0, res_stage1a_room1_map,
+  0, 0 /* Native room 2 and streamed room 3 bypass bios_load_map. */
 };
 static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
   res_stage1a_room0_hud, res_stage1a_room1_hud,
@@ -49,6 +64,17 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 };
 #define STAGE1A_H40_SAT_ADDR 0xB800
 #define STAGE1A_HSCROLL_ADDR 0xBC00
+#define STAGE1A_ROOM2_WINDOW_ADDR 0xB000
+/* With 32-row planes the upper half of Plane B's 8 KiB bank is free. */
+#define STAGE1A_WINDOW_ADDR 0xF000
+#define STAGE1A_CLOCK_BASE 1452
+#if STAGE1A_ROOM2_NATIVE_HUD_SECOND_BASE + STAGE1A_ROOM2_NATIVE_HUD_TILE_COUNT - STAGE1A_ROOM2_NATIVE_HUD_FIRST_COUNT > STAGE1A_CLOCK_BASE || \
+    STAGE1A_TYPE2_TILE_BASE + STAGE1A_TYPE2_TILE_COUNT > STAGE1A_CLOCK_BASE || \
+    (STAGE1A_CLOCK_BASE + 20) * 32 > STAGE1A_H40_SAT_ADDR
+#error "STG1A TIME tiles overlap the HUD, sprites or SAT"
+#endif
+/* The megadev VDP_PL_H64 macro sets bit 3; register 16 uses bits 4-5. */
+#define STAGE1A_VDP_PL_H64 0x10
 #define STAGE1A_ROOM1_WALK_TILE_BASE (STAGE1A_EVENT_TILE_BASE + STAGE1A_ROOM1_EVENT_TILE_COUNT)
 #define STAGE1A_ROOM3_WALK_TILE_BASE STAGE1A_EVENT_TILE_BASE
 
@@ -57,8 +83,9 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #if STAGE1A_EVENT_TILE_BASE < STAGE1A_STATE_TILE_COUNT + 4 * 48 + 1
 #error "STG1A area 2 event tiles overlap the base patterns"
 #endif
-#if (STAGE1A_ROOM1_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT) * 32 > STAGE1A_H40_SAT_ADDR
-#error "STG1A area 2 sprite tiles overlap the VDP tables"
+#if STAGE1A_ROOM1_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT > STAGE1A_ROOM1_HUD_BASE || \
+    STAGE1A_ROOM1_HUD_BASE + STAGE1A_ROOM1_HUD_COUNT > STAGE1A_CLOCK_BASE
+#error "STG1A area 2 HUD overlaps the walk or clock tiles"
 #endif
 #if STAGE1A_ROOM3_WALK_TILE_BASE + STAGE1A_ROOM1_WALK_TILE_COUNT > STAGE1A_ACTION_TILE_BASE
 #error "STG1A area 4 player tiles overlap the action bank"
@@ -80,12 +107,10 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM1_TYPE18_HIDE_UPDATE 283
 #define STAGE1A_ROOM1_TYPE18_STOP_UPDATE 334
 #define STAGE1A_ROOM0_CAMERA_MAX 512
-#define STAGE1A_ROOM3_WALL_X 248
+#define STAGE1A_ROOM3_WALL_X 2032
 #define STAGE1A_ROOM3_CAMERA_LEFT 112
 #define STAGE1A_ROOM3_CAMERA_RIGHT 143
-#define STAGE1A_ROOM3_CAMERA_MAX 105
-#define STAGE1A_ROOM3_EXIT_START_X 242
-#define STAGE1A_ROOM3_EXIT_DELAY 95
+#define STAGE1A_ROOM3_CAMERA_MAX 1728
 #define STAGE1A_ROOM3_WALK_FIRST_TICK 23
 #define STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET 8
 #define STAGE1A_PCE_JUMP_HOLD_MAX 19
@@ -110,7 +135,7 @@ static u8 stage1a_room2_early_type20_frame;
 static u16 stage1a_room1_event_tick;
 static u8 stage1a_room1_event_triggered;
 static Stage1AFlyer stage1a_type2;
-static Stage1AWave stage1a_wave;
+static Stage1AWave stage1a_wave, previous_wave;
 
 typedef struct {
   s16 type19_y, type20_y, type22_y;
@@ -132,38 +157,6 @@ static void stage1a_room2_actor_replay_get(u16 update,
   actor->flags = packed->flags;
 }
 
-static void stage1a_draw_type2(u16 camera, u8 *next_slot)
-{
-  if (!stage1a_type2.active || !stage1a_type2.hp ||
-      (stage1a_type2.hit_timer & 2)) return;
-  const Stage1AType2Frame *frame =
-    &stage1a_type2_frames[stage1a_type2.frame_index];
-  s16 left = (stage1a_type2.x_q4 >> 4) + frame->origin_x - camera;
-  s16 top = (stage1a_type2.y_q4 >> 4) + frame->origin_y -
-            STAGE1A_ROOM3_TYPE2_DRAW_Y_OFFSET;
-  if (left >= 320 || left + frame->width <= 0 ||
-      top >= STAGE1A_ACTIVE_HEIGHT || top + frame->height <= 0)
-    return;
-
-  for (u8 i = 0; i < frame->layer_count; ++i) {
-    if (*next_slot >= 80) return;
-    const Stage1AType2Layer *layer =
-      &stage1a_type2_layers[frame->first_layer + i];
-    u8 slot = (*next_slot)++;
-    if (slot) bios_sprlist[slot - 1].next = slot;
-    bios_sprlist[slot].pos_x = 128 + left;
-    bios_sprlist[slot].pos_y = 128 + top;
-    bios_sprlist[slot].width = frame->width / 8 - 1;
-    bios_sprlist[slot].height = frame->height / 8 - 1;
-    bios_sprlist[slot].tile = STAGE1A_TYPE2_TILE_BASE + layer->tile_offset;
-    bios_sprlist[slot].palette = layer->palette;
-    bios_sprlist[slot].priority = 1;
-    /* The packed descriptor is mirrored relative to the active path. */
-    bios_sprlist[slot].h_flip = 1;
-    bios_sprlist[slot].v_flip = 0;
-    bios_sprlist[slot].next = slot + 1;
-  }
-}
 static const u16 stage1a_player_spawn_x[STAGE1A_ROOM_COUNT] = {
   32, 32, 160, 32
 };
@@ -375,6 +368,8 @@ static void stage1a_update_event_objects(u8 room)
 
 static const Stage1ARoom2LateAsset *stage1a_room2_late_asset(
   u8 object_type, u8 frame_id);
+static const Stage1ARoom2LateAsset *stage1a_room2_early_asset(
+  u8 object_type, u8 frame_id);
 static void stage1a_upload_word_ram_tiles(u16 tile_base, const u8 *tiles,
                                           u16 tile_count);
 
@@ -390,13 +385,18 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
   u16 first_chunk, chunk_count;
   u8 frame_width, frame_flip;
   s16 frame_origin_x, frame_origin_y;
-  u16 tile_base, tile_offset_base = 0;
+  u16 tile_base;
 
-  if (room == 2 && stage1a_room2_script_tick >=
-                   STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
-    for (u8 i = 0; i < STAGE1A_ROOM2_LATE_FRAME_COUNT; ++i) {
-      const Stage1ARoom2LateFrame *candidate =
-        &stage1a_room2_late_frames[i];
+  if (room == 2) {
+    u8 late = stage1a_room2_script_tick >=
+              STAGE1A_ROOM2_SCRIPT_SPRITE_PALETTE_RESTORE_UPDATE;
+    const Stage1ARoom2LateFrame *frames = late ?
+      stage1a_room2_late_frames : stage1a_room2_early_frames;
+    u8 frame_count = late ? STAGE1A_ROOM2_LATE_FRAME_COUNT :
+                            STAGE1A_ROOM2_EARLY_FRAME_COUNT;
+    late_chunks = late ? stage1a_room2_late_chunks : stage1a_room2_early_chunks;
+    for (u8 i = 0; i < frame_count; ++i) {
+      const Stage1ARoom2LateFrame *candidate = &frames[i];
       if (candidate->object_type == object_type &&
           candidate->frame == frame_id) {
         late_frame = candidate;
@@ -410,10 +410,11 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     frame_flip = late_frame->horizontal_flip;
     frame_origin_x = late_frame->origin_x;
     frame_origin_y = late_frame->origin_y;
-    const Stage1ARoom2LateAsset *late_asset =
-      stage1a_room2_late_asset(object_type, frame_id);
-    if (!late_asset) return;
-    tile_base = late_asset->vdp_tile_base;
+    const Stage1ARoom2LateAsset *asset = late ?
+      stage1a_room2_late_asset(object_type, frame_id) :
+      stage1a_room2_early_asset(object_type, frame_id);
+    if (!asset) return;
+    tile_base = asset->vdp_tile_base;
   } else {
     base_frame = stage1a_event_frame(room, object_type, frame_id);
     if (!base_frame) return;
@@ -423,16 +424,7 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     frame_flip = base_frame->horizontal_flip;
     frame_origin_x = base_frame->origin_x;
     frame_origin_y = base_frame->origin_y;
-    if (room == 2) {
-      if (object_type == 22)
-        tile_base = STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE;
-      else if (object_type == 19)
-        tile_base = STAGE1A_ROOM2_LATE_TYPE19_VDP_BASE;
-      else
-        tile_base = STAGE1A_ROOM2_LATE_TYPE20_VDP_BASE;
-      tile_offset_base = base_chunks[first_chunk].tile_offset;
-    } else
-      tile_base = STAGE1A_EVENT_TILE_BASE;
+    tile_base = STAGE1A_EVENT_TILE_BASE;
   }
 
   for (u16 n = 0; n < chunk_count; ++n) {
@@ -459,7 +451,6 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
       chunk_height = chunk->height;
       palette_line = chunk->palette;
     }
-    if (tile_offset_base) tile_offset -= tile_offset_base;
     s16 chunk_screen_x = frame_flip
       ? frame_width - chunk_x - chunk_width : chunk_x;
     s16 origin_x = frame_flip
@@ -497,6 +488,17 @@ static const Stage1ARoom2LateAsset *stage1a_room2_late_asset(
   return (const Stage1ARoom2LateAsset *)0;
 }
 
+static const Stage1ARoom2LateAsset *stage1a_room2_early_asset(
+  u8 object_type, u8 frame_id)
+{
+  for (u8 i = 0; i < STAGE1A_ROOM2_EARLY_ASSET_COUNT; ++i) {
+    const Stage1ARoom2LateAsset *asset = &stage1a_room2_early_assets[i];
+    if (asset->object_type == object_type && asset->frame == frame_id)
+      return asset;
+  }
+  return (const Stage1ARoom2LateAsset *)0;
+}
+
 static void stage1a_load_room2_late_asset(u8 object_type, u8 frame_id)
 {
   const Stage1ARoom2LateAsset *asset =
@@ -511,37 +513,12 @@ static void stage1a_load_room2_late_asset(u8 object_type, u8 frame_id)
 static void stage1a_load_room2_early_event_frame(u8 object_type,
                                                  u8 frame_id)
 {
-  const Stage1AEventFrame *frame =
-    stage1a_event_frame(2, object_type, frame_id);
-  if (!frame) return;
-  const Stage1AEventChunk *chunk = &stage1a_event_chunks[frame->first_chunk];
-  u16 vdp_tile_base, tile_capacity;
-  if (object_type == 22) {
-    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE22_VDP_BASE;
-    tile_capacity = STAGE1A_ROOM2_LATE_TYPE22_VDP_CAPACITY;
-  } else if (object_type == 19) {
-    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE19_VDP_BASE;
-    tile_capacity = STAGE1A_ROOM2_LATE_TYPE19_VDP_CAPACITY;
-  } else if (object_type == 20) {
-    vdp_tile_base = STAGE1A_ROOM2_LATE_TYPE20_VDP_BASE;
-    tile_capacity = STAGE1A_ROOM2_LATE_TYPE20_VDP_CAPACITY;
-  } else {
-    return;
-  }
-  u8 palette_mask = 0;
-  for (u8 n = 0; n < frame->chunk_count; ++n)
-    palette_mask |= 1 << stage1a_event_chunks[frame->first_chunk + n].palette;
-  u8 palette_layers = 0;
-  for (u8 line = 0; line < 4; ++line)
-    if (palette_mask & (1 << line)) ++palette_layers;
-  u16 tile_count = (((u16)frame->width * frame->height) >> 6) *
-                   palette_layers;
-  if (!tile_count || tile_count > tile_capacity ||
-      chunk->tile_offset + tile_count > STAGE1A_ROOM2_EVENT_TILE_COUNT)
-    return;
-  stage1a_upload_word_ram_tiles(vdp_tile_base,
-    res_stage1a_room2_event_tiles + (u32)chunk->tile_offset * 32,
-    tile_count);
+  const Stage1ARoom2LateAsset *asset =
+    stage1a_room2_early_asset(object_type, frame_id);
+  if (!asset) return;
+  stage1a_upload_word_ram_tiles(asset->vdp_tile_base,
+    res_stage1a_room2_early_event_tiles + (u32)asset->rom_tile_offset * 32,
+    asset->tile_count);
   if (object_type == 19)
     stage1a_room2_early_type19_frame = frame_id;
   else if (object_type == 20)
@@ -555,7 +532,7 @@ static void stage1a_commit_room2_actor_tiles(void)
   Stage1ARoom2ActorReplay actor;
   stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &actor);
   if (stage1a_room2_script_tick <
-      STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_UPDATE) {
+      STAGE1A_ROOM2_SCRIPT_SPRITE_PALETTE_RESTORE_UPDATE) {
     if (actor.type19_frame &&
         actor.type19_frame != stage1a_room2_early_type19_frame)
       stage1a_load_room2_early_event_frame(19, actor.type19_frame);
@@ -588,12 +565,13 @@ static void stage1a_draw_room2_actor_replay(u8 *next_slot)
   Stage1ARoom2ActorReplay replay;
   stage1a_room2_actor_replay_get(stage1a_room2_script_tick, &replay);
   const Stage1ARoom2ActorReplay *actor = &replay;
-  if (actor->type19_frame)
-    stage1a_draw_event_frame(2, 19, actor->type19_frame,
-      STAGE1A_ROOM2_TYPE19_SCREEN_X, actor->type19_y, next_slot);
+  /* Source SAT priority: Type 20, then Type 19, then Type 22. */
   if (actor->flags & STAGE1A_ROOM2_ACTOR_REPLAY_TYPE20_ACTIVE)
     stage1a_draw_event_frame(2, 20, actor->type20_frame,
       STAGE1A_ROOM2_TYPE20_SCREEN_X, actor->type20_y, next_slot);
+  if (actor->type19_frame)
+    stage1a_draw_event_frame(2, 19, actor->type19_frame,
+      STAGE1A_ROOM2_TYPE19_SCREEN_X, actor->type19_y, next_slot);
   if (actor->type19_frame)
     stage1a_draw_event_frame(2, 22, 125,
       STAGE1A_ROOM2_TYPE22_SCREEN_X, actor->type22_y, next_slot);
@@ -619,7 +597,8 @@ static void stage1a_draw_event_sprites(u8 room, u8 *next_slot)
 }
 
 enum { STG1A_WAVE_LOWER_ASSET = 0, STG1A_WAVE_UPPER_ASSET = 1 };
-enum { STAGE1A_ROOM3_PCE_VDC_SCROLL_Y = 56 };
+/* The packed playfield starts below the six HUD rows. */
+enum { STAGE1A_FIELD_TOP = 6 * 8 };
 
 static void stage1a_draw_sprite(u16 tile, s16 left, s16 top, u8 width, u8 height,
                                 u8 palette, u8 flip, u8 *next_slot)
@@ -673,39 +652,108 @@ static void stage1a_draw_action_sprites(u8 frame, u16 x, u16 y, u16 camera_x,
       &stage1a_action_assets[item->sprite_id];
     s16 left = (s16)x - (s16)camera_x +
       (flip ? -item->x - asset->width : item->x);
-    stage1a_draw_action_piece(asset, left, (s16)y + item->y, flip, next_slot);
+    /* Hurt poses 18/19 mirror slide frames 13/12. */
+    if (item->sprite_id == 18 || item->sprite_id == 19) {
+      asset = &stage1a_action_assets[31-item->sprite_id];
+      stage1a_draw_action_piece(asset, left, (s16)y + item->y, !flip, next_slot);
+    } else if (item->sprite_id >= 21) {
+      /* Item tiles 1216..1228 overlap hurt frames. Reuse the same
+       * transformed walking patterns, mirrored like the native hurt SAT. */
+      static const u8 walk_offset[] = {32,40,56,64};
+      stage1a_draw_sprite(STAGE1A_ROOM3_WALK_TILE_BASE+walk_offset[item->sprite_id-21],
+                          left, (s16)y+item->y, asset->width, asset->height,3,!flip,next_slot);
+    } else stage1a_draw_action_piece(asset, left, (s16)y + item->y, flip, next_slot);
   }
 }
 
-static void stage1a_draw_wave(u16 camera, u8 *next_slot)
+static void stage1a_draw_wave(const Stage1AWave *shot,u16 camera, u8 *next_slot)
 {
-  if (!stage1a_wave.ticks) return;
-  s16 left = stage1a_wave.x - (s16)camera - 8;
-  u8 flip = stage1a_wave.dx < 0;
+  if (!shot->ticks) return;
+  s16 left = shot->x - (s16)camera - 8;
+  u8 flip = shot->dx < 0;
+  if (shot->low) {
+    stage1a_draw_sprite(1271, left, shot->y-16, 16, 32, 3, flip, next_slot);
+    return;
+  }
   stage1a_draw_action_piece(&stage1a_action_assets[STG1A_WAVE_LOWER_ASSET], left,
-                            stage1a_wave.y, flip, next_slot);
+                            shot->y, flip, next_slot);
   stage1a_draw_action_piece(&stage1a_action_assets[STG1A_WAVE_UPPER_ASSET], left,
-                            stage1a_wave.y - 32, flip, next_slot);
+                            shot->y - 32, flip, next_slot);
 }
 
-static void stage1a_draw_room3_static_sprite(u16 camera_x, u8 *next_slot)
+#include "stage1a_roof.h"
+
+static void stage1a_draw_type2(u16 camera, u8 *slot)
 {
-  if (*next_slot >= 80) return;
-  const Stage1AActionAsset *asset =
-    &stage1a_action_assets[STAGE1A_AREA4_STATIC_SPRITE_ID];
-  u8 slot = *next_slot;
-  if (slot) bios_sprlist[slot - 1].next = slot;
-  bios_sprlist[slot].pos_x = 128 + STAGE1A_AREA4_STATIC_SPRITE_X - camera_x;
-  bios_sprlist[slot].pos_y = 128 + STAGE1A_AREA4_STATIC_SPRITE_Y;
-  bios_sprlist[slot].width = asset->width / 8 - 1;
-  bios_sprlist[slot].height = asset->height / 8 - 1;
-  bios_sprlist[slot].tile = STAGE1A_ACTION_TILE_BASE + asset->tile_offset;
-  bios_sprlist[slot].palette = asset->palette;
-  bios_sprlist[slot].priority = 1;
-  bios_sprlist[slot].h_flip = 0;
-  bios_sprlist[slot].v_flip = 0;
-  bios_sprlist[slot].next = slot + 1;
-  ++*next_slot;
+  Stage1AFlyer *e=&stage1a_type2;
+  if (!e->active || !e->hp || (e->hit_timer&2)) return;
+  s16 x=(e->x_q4>>4)-camera-16, y=(e->y_q4>>4)-40;
+  u8 flip=e->motion.vx>0;
+  switch (e->frame_index) {
+    case 0: roof_piece_facing(ROOF_BAT_LAND,x,y,flip,slot); break;
+    case 1: roof_piece_facing(ROOF_BAT,x,y,flip,slot); break;
+    case 2: roof_piece_facing(ROOF_BAT_STEP,x,y,flip,slot); break;
+    case 3: roof_piece_facing(ROOF_RISE,x,y,flip,slot); break;
+    default: roof_piece_facing(ROOF_DIVE,x,y,flip,slot); break;
+  }
+}
+#include "stage1a_magic.h"
+
+/* Native capture descent27, death at 5511, fall from 5805 until
+ * 6093, then Yuko approaches and crouches before the story cut. */
+extern const u8 res_roof_rescue[];
+static void roof_rescue(s16 x,s16 y)
+{
+  hero=YUKO;
+  hero_pending=255;
+  roof_invul=roof_hurt=0;
+  fire_age=cast_frame=0;
+  stage1a_wave.ticks=previous_wave.ticks=0;
+  for (u16 t=1;t<=778;t++) {
+    bios_vblank_wait_default();
+    if (bios_joy1_hit&PAD_START) break;
+    roof_lights();
+    if (t==1) party_vblank();
+    if (t==2) stage1a_upload_word_ram_tiles(644,res_roof_rescue,40);
+    if (t==3) {
+      vdp_ctrl_32=to_vdp_addr(32)|CRAM_W;
+      const u16 *colors=(const u16 *)(res_roof_rescue+1280);
+      for (u8 i=0;i<16;i++) vdp_data_16=colors[i];
+    }
+    if (t>=4 && t<=6)
+      stage1a_upload_word_ram_tiles(1280+32*(t-4),res_roof_bursts+1024*(t-4),32);
+    u8 slot=0;
+    s16 goal=t<582?1888:1984;
+    u8 left=x>goal,walk=x!=goal;
+    if (walk && (t<294 || t>=582)) {
+      s16 speed=1+(t&1);
+      if (x-goal<=speed && goal-x<=speed) x=goal;
+      else x+=left?-speed:speed;
+    }
+    if (y<208) y=y<205?y+3:208;
+    if (t>=658)
+      stage1a_draw_sprite(668,x-1728-16,168,32,32,3,0,&slot);
+    else
+      stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,x-1728,y,
+        walk?stage1a_room1_walk_ticks[1+(t%44)]:0,left,&slot);
+    if (t>=7 && t<294) {
+      static const s8 dx[]={-12,8,16,-8,0,-16,12,0};
+      for (u8 j=0;j<3;j++) {
+        u16 phase=t+8*j;
+        stage1a_draw_sprite(1280+16*((phase%24)/4),
+          roof_boss.x-1728-16+dx[(phase/24)&7],roof_boss.y-32-16*j,32,32,3,0,&slot);
+      }
+    } else if (t>=294 && t<582) {
+      s16 top=8+((t-293)>>1);
+      if (top>=48) stage1a_draw_sprite(644,272,top,16,32,1,0,&slot);
+      if (top>=16) stage1a_draw_sprite(652,272,top+32,16,16,1,0,&slot);
+    } else if (t>=582) {
+      stage1a_draw_sprite(656,256,184,16,16,1,0,&slot);
+      stage1a_draw_sprite(660,272,184,32,16,1,0,&slot);
+    }
+    bios_sprlist[slot-1].next=0;
+    bios_copy_sprlist();
+  }
 }
 
 static void stage1a_write_stream_column(const u8 *map, u16 columns,
@@ -723,19 +771,17 @@ static void stage1a_write_stream_column(const u8 *map, u16 columns,
   }
 }
 
-static void stage1a_update_room0_stream(u16 camera_x, u16 blank)
+static void stage1a_update_stream(u16 camera_x, u16 blank, const u8 *map, u16 cols, u16 rows)
 {
   u16 camera_column = camera_x >> 3;
   while (stage1a_stream_base_column < camera_column) {
-    stage1a_write_stream_column(res_stage1a_room0_stream_map,
-      STAGE1A_ROOM0_STREAM_COLS, STAGE1A_ROOM0_STREAM_ROWS,
+    stage1a_write_stream_column(map, cols, rows,
       stage1a_stream_base_column + 64, blank);
     ++stage1a_stream_base_column;
   }
   while (stage1a_stream_base_column > camera_column) {
     --stage1a_stream_base_column;
-    stage1a_write_stream_column(res_stage1a_room0_stream_map,
-      STAGE1A_ROOM0_STREAM_COLS, STAGE1A_ROOM0_STREAM_ROWS,
+    stage1a_write_stream_column(map, cols, rows,
       stage1a_stream_base_column, blank);
   }
 }
@@ -743,14 +789,14 @@ static void stage1a_update_room0_stream(u16 camera_x, u16 blank)
 static u16 stage1a_camera_for_room0(u16 world_x)
 {
   if (world_x <= 143) return 0;
-  u16 camera = ((world_x - 143) >> 4) << 4;
+  u16 camera = world_x - 143;
   return camera > STAGE1A_ROOM0_CAMERA_MAX ?
     STAGE1A_ROOM0_CAMERA_MAX : camera;
 }
 
 static u16 stage1a_camera_for_room3(u16 world_x, u16 camera_x)
 {
-  /* The PCE trace keeps Valis in a 112–143 pixel horizontal dead zone. */
+  /* The PCE trace keeps Valis in a 112-143 pixel horizontal dead zone. */
   u16 screen_x = world_x > camera_x ? world_x - camera_x : 0;
   if (screen_x > STAGE1A_ROOM3_CAMERA_RIGHT)
     camera_x = world_x - STAGE1A_ROOM3_CAMERA_RIGHT;
@@ -784,20 +830,84 @@ static void stage1a_set_vertical_scroll(s16 scroll_y)
 {
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = VSRAM_W;
+  vdp_data_16 = (u16)scroll_y; /* Plane A carries the playfield. */
   vdp_data_16 = 0;
-  vdp_data_16 = (u16)scroll_y;
 }
 
-static void stage1a_write_room2_script_map(u8 map_index, u16 map_base)
+static void stage1a_write_room2_script_map(u8 map_index, u16 map_base,
+                                           u8 previous_index)
 {
-  const u32 *map = (const u32 *)(res_stage1a_room2_script_maps +
-    (u32)map_index * STAGE1A_ROOM2_SCRIPT_MAP_BYTES);
+  const u16 *indexes = (const u16 *)res_stage1a_room2_native_maps +
+    (u16)map_index * 64;
+  const u16 *previous = (const u16 *)res_stage1a_room2_native_maps +
+    (u16)(previous_index == 0xFF ? 0 : previous_index) * 64;
+  const u8 *rows = res_stage1a_room2_native_maps +
+    STAGE1A_ROOM2_NATIVE_ROW_INDEX_BYTES;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
-  for (u8 row = 0; row < STAGE1A_ROOM_ROWS; ++row) {
+  for (u8 row = 0; row < 64; ++row) {
+    if (previous_index != 0xFF && indexes[row] == previous[row]) continue;
+    const u32 *map = (const u32 *)(rows + (u32)indexes[row] * 80);
     vdp_ctrl_32 = to_vdp_addr(map_base +
       VDP_PLANE_POS(0, row, Width64)) | VRAM_W;
     for (u8 column = 0; column < STAGE1A_ROOM_COLS / 2; ++column)
       vdp_data_32 = *map++;
+  }
+}
+
+/* The Window takes over the HUD during the script. Preload both digit
+ * banks so switching palettes requires only three name table writes. */
+static u16 clock_displayed;
+
+static void stage1a_draw_clock(u8 room, u8 late)
+{
+  u16 seconds = (u16)(campaign_clock + CLOCK_HZ - 1) / CLOCK_HZ;
+  u16 base = STAGE1A_CLOCK_BASE + (late ? 10 : 0);
+  u16 line = (u16)stage1a_clock_lines[late ? 4 : room] << 13;
+  u16 addr = room == 2 ? STAGE1A_ROOM2_WINDOW_ADDR : STAGE1A_WINDOW_ADDR;
+  clock_displayed = seconds;
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = to_vdp_addr(addr + VDP_PLANE_POS(27, 4, Width64)) | VRAM_W;
+  vdp_data_16 = line | (base + seconds / 100);
+  vdp_data_16 = line | (base + seconds / 10 % 10);
+  vdp_data_16 = line | (base + seconds % 10);
+}
+
+static void stage1a_write_room2_native_hud(u8 late)
+{
+  const u32 *map = (const u32 *)(res_stage1a_room2_native_hud_maps +
+                                 (late ? 6 * 40 * 2 : 0));
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  for (u8 row = 0; row < 6; ++row) {
+    vdp_ctrl_32 = to_vdp_addr(STAGE1A_ROOM2_WINDOW_ADDR +
+      VDP_PLANE_POS(0, row, Width64)) | VRAM_W;
+    for (u8 column = 0; column < 20; ++column)
+      vdp_data_32 = *map++;
+  }
+  stage1a_draw_clock(2, late);
+}
+
+static void stage1a_set_room2_native_scroll(u16 tick)
+{
+  u16 scroll = ((const u16 *)res_stage1a_room2_native_scroll)[tick];
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = VSRAM_W;
+  vdp_data_16 = scroll;
+  vdp_data_16 = scroll;
+}
+
+static void stage1a_set_room2_native_colors(u16 tick)
+{
+  u8 intro = tick < STAGE1A_ROOM2_SCRIPT_SPRITE_PALETTE_RESTORE_UPDATE;
+  const u16 *colors = (const u16 *)(res_stage1a_room2_native_colors + STAGE1A_ROOM2_SCRIPT_DURATION + 1) +
+                      res_stage1a_room2_native_colors[tick] * STAGE1A_ROOM2_NATIVE_COLOR_COUNT;
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  u8 count = intro ? sizeof(stage1a_room2_intro_color_slots) : STAGE1A_ROOM2_NATIVE_COLOR_COUNT;
+  for (u8 i = 0; i < count; ++i) {
+    u8 slot = intro ? stage1a_room2_intro_color_slots[i] : stage1a_room2_native_color_slots[i];
+    u16 word = colors[intro ? (i & 1) : i];
+    bios_palette[slot] = word;
+    vdp_ctrl_32 = to_vdp_addr(slot * 2) | CRAM_W;
+    vdp_data_16 = word;
   }
 }
 
@@ -825,7 +935,7 @@ static void stage1a_commit_room2_script_map(void)
   if (pending_map_index == 0xFF ||
       pending_map_index != stage1a_room2_script_map_index + 1 ||
       stage1a_room2_script_tick + 1 <
-        stage1a_room2_script_updates[pending_map_index])
+        stage1a_room2_native_updates[pending_map_index])
     return;
 
   /* Run immediately after VBlank wait, before visible lines are scanned. */
@@ -835,50 +945,53 @@ static void stage1a_commit_room2_script_map(void)
     stage1a_room2_script_pending_map_base;
   stage1a_room2_script_map_index = pending_map_index;
   stage1a_room2_script_pending_map_index = 0xFF;
+  if (pending_map_index == STAGE1A_ROOM2_NATIVE_PALETTE_SWITCH_MAP)
+    stage1a_write_room2_native_hud(1);
 }
 
 static void stage1a_update_room2_script(void)
 {
   if (stage1a_room2_script_tick < STAGE1A_ROOM2_SCRIPT_DURATION)
     ++stage1a_room2_script_tick;
-  if (stage1a_room2_script_tick ==
-      STAGE1A_ROOM2_SCRIPT_SPRITE_PALETTE_RESTORE_UPDATE)
-    bios_load_pal_update((Palette *)room_palettes[2]);
   u8 next_map_index = stage1a_room2_script_map_index + 1;
-  if (next_map_index < STAGE1A_ROOM2_SCRIPT_MAP_COUNT) {
+  if (next_map_index < STAGE1A_ROOM2_NATIVE_MAP_COUNT) {
     u16 next_map_update =
-      stage1a_room2_script_updates[next_map_index];
+      stage1a_room2_native_updates[next_map_index];
     if (stage1a_room2_script_pending_map_index == 0xFF &&
         stage1a_room2_script_tick + 1 >= next_map_update) {
       u16 inactive_map_base = stage1a_room2_script_active_map_base ==
         BIOS_VDP_DEFAULT_PLANEA ? BIOS_VDP_DEFAULT_PLANEB :
                                   BIOS_VDP_DEFAULT_PLANEA;
       /* Keep both planes on the current map while the next map is uploaded. */
-      stage1a_set_vertical_scroll(0);
       stage1a_set_plane_b_base(stage1a_room2_script_active_map_base);
-      stage1a_write_room2_script_map(next_map_index, inactive_map_base);
+      /* The inactive plane still contains the preceding inactive map. */
+      u8 inactive_index = stage1a_room2_script_map_index ?
+        stage1a_room2_script_map_index - 1 : 0;
+      stage1a_write_room2_script_map(next_map_index, inactive_map_base,
+                                     inactive_index);
       stage1a_room2_script_pending_map_index = next_map_index;
       stage1a_room2_script_pending_map_base = inactive_map_base;
-      if (next_map_index == STAGE1A_ROOM2_SCRIPT_PALETTE_SWITCH_MAP)
-        bios_load_pal_update((Palette *)res_stage1a_room2_script_pal_late);
+      if (next_map_index == STAGE1A_ROOM2_NATIVE_PALETTE_SWITCH_MAP ||
+          next_map_index == STAGE1A_ROOM2_NATIVE_PALETTE_REFRESH_MAP)
+        bios_load_pal_update((Palette *)res_stage1a_room2_native_pal_late);
     }
   }
 }
 
 static void stage1a_draw_room2_script_sprites(u8 *next_slot)
 {
-  for (u8 i = 0; i < STAGE1A_ROOM2_SCRIPT_SPRITE_COUNT; ++i) {
-    const Stage1ARoom2ScriptSprite *frame =
-      &stage1a_room2_script_sprites[i];
+  for (u8 i = 0; i < STAGE1A_ROOM2_NATIVE_INTRO_COUNT; ++i) {
+    const Stage1ARoom2NativeIntroSprite *frame =
+      &stage1a_room2_native_intro[i];
     if (frame->update != stage1a_room2_script_tick) continue;
     if (*next_slot >= 80) return;
     u8 slot = *next_slot;
     if (slot) bios_sprlist[slot - 1].next = slot;
     bios_sprlist[slot].pos_x = 128 + frame->x;
     bios_sprlist[slot].pos_y = 128 + frame->y;
-    bios_sprlist[slot].width = 3;
-    bios_sprlist[slot].height = 3;
-    bios_sprlist[slot].tile = STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_BASE +
+    bios_sprlist[slot].width = frame->width / 8 - 1;
+    bios_sprlist[slot].height = frame->height / 8 - 1;
+    bios_sprlist[slot].tile = STAGE1A_ROOM2_NATIVE_INTRO_TILE_BASE +
                               frame->tile_offset;
     bios_sprlist[slot].palette = 3;
     bios_sprlist[slot].priority = 1;
@@ -891,7 +1004,11 @@ static void stage1a_draw_room2_script_sprites(u8 *next_slot)
 
 static u16 stage1a_floor_y(u8 room, u16 x)
 {
-  if (room == 0 || room == 3) return 208;
+  if (room == 0) return 208;
+  if (room == 3) {
+    u16 top = res_roof_floor[(x & 2047) >> 3];
+    return top ? top : 0xFFFF;
+  }
   if (room == 1 && (x <= 132 || x >= 256)) return 208;
   return 0xFFFF;
 }
@@ -911,15 +1028,24 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     0x0010, 0x0020, 0x0040, 0x0080, 0x0100, 0x0180
   };
   u16 previous_x = *x;
-  /* Area 2 still applies the four-unit step when reversing near a stop. */
-  if ((pad & PAD_RIGHT) && !(pad & PAD_LEFT)) {
+  /* Respond on the first update and stop on release. Preserve the
+   * recorded acceleration for the scripted ledge in area 2. */
+  if (room != 1) {
+    u16 direction = pad & (PAD_LEFT | PAD_RIGHT);
+    if (direction == PAD_LEFT || direction == PAD_RIGHT) {
+      *flip = direction == PAD_LEFT;
+      *x_speed = *flip ? -20 : 20;
+    } else {
+      *x_speed = 0;
+    }
+  } else if ((pad & PAD_RIGHT) && !(pad & PAD_LEFT)) {
     *flip = 0;
-    if (*x_speed < (room == 1 ? -4 : 0)) *x_speed = 20;
+    if (*x_speed < -4) *x_speed = 20;
     else if (*x_speed < 20) *x_speed += 4;
     if (*x_speed > 20) *x_speed = 20;
   } else if ((pad & PAD_LEFT) && !(pad & PAD_RIGHT)) {
     *flip = 1;
-    if (*x_speed >= (room == 1 ? 4 : 1)) *x_speed = -20;
+    if (*x_speed >= 4) *x_speed = -20;
     else if (*x_speed > -20) *x_speed -= 4;
     if (*x_speed < -20) *x_speed = -20;
   } else if (*x_speed > 0) {
@@ -956,11 +1082,23 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     *x = STAGE1A_ROOM1_WALL_X;
     *x_fraction = 0;
   }
-  if (room == 3 && (*x > STAGE1A_ROOM3_WALL_X ||
-      (previous_x == STAGE1A_ROOM3_WALL_X && *x_speed > 0))) {
-    *x = STAGE1A_ROOM3_WALL_X;
-    *x_fraction = 0;
-    *x_speed = 0;
+  if (room == 3) {
+    u16 limit = STAGE1A_ROOM3_WALL_X;
+    if (roof_arena && *x < 1808) *x = 1808;
+    /* The player has an eight-pixel half width. Step up by jumping.
+     * The two elevated signs leave clearance for a ground slide. */
+    if (*x > previous_x) {
+      if (previous_x <= 1528 && *x > 1528) limit = 1528;
+      if (previous_x <= 1656 && *x > 1656) limit = 1656;
+    }
+    if (*x > limit) *x = limit;
+    if (*x != previous_x) {
+      u16 edge = *x > previous_x ? *x + 7 : (*x >= 8 ? *x - 8 : 0);
+      u16 support = stage1a_floor_y(3, edge);
+      if (*y > support && stage1a_floor_y(3, previous_x) != support)
+        *x = previous_x;
+    }
+    if (previous_x == *x) *x_fraction = 0;
   }
 
   /* Area 2 samples support at the position entering the source update. */
@@ -1067,42 +1205,47 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_early_type20_frame = 0xFF;
   }
   bios_vdp_disp_disable();
+  vdp_ctrl_16 = VDP_REG_WIN_VPOS;
+  vdp_ctrl_16 = VDP_REG_WIN_HPOS;
+  vdp_ctrl_16 = VDP_REG_PL_SIZE | VDP_PL_W64 |
+                (room == 2 ? STAGE1A_VDP_PL_H64 : VDP_PL_H32);
   if (room == 3 && stage1a_room2_script_tick == STAGE1A_ROOM2_SCRIPT_DURATION)
     stage1a_upload_base_tiles(); /* Area 3 temporarily reuses base patterns. */
-  if (room == 2)
-    bios_load_pal_update((Palette *)res_stage1a_room2_script_intro_pal);
-  else if (room != 3)
-    bios_load_pal_update((Palette *)room_palettes[room]);
   if (room == 1) {
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM1_HUD_BASE,
+      res_stage1a_room1_hud + STAGE1A_STATE_HUD_COLS * STAGE1A_STATE_HUD_ROWS * 2,
+      STAGE1A_ROOM1_HUD_COUNT);
     stage1a_upload_word_ram_tiles(STAGE1A_EVENT_TILE_BASE, res_stage1a_room1_event_tiles,
                                  STAGE1A_ROOM1_EVENT_TILE_COUNT);
     stage1a_upload_word_ram_tiles(STAGE1A_ROOM1_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
   }
-  if (room == 3)
-    stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, res_stage1a_room1_walk_tiles,
+  if (room == 0 || room == 3)
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM3_WALK_TILE_BASE, room == 3 ? res_roof_walk : res_stage1a_room1_walk_tiles,
                                  STAGE1A_ROOM1_WALK_TILE_COUNT);
-  if (room == 2 && STAGE1A_ROOM2_SCRIPT_TILE_COUNT)
-    bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             STAGE1A_ROOM2_SCRIPT_TILE_BASE)),
-                           res_stage1a_room2_script_tiles,
-                           STAGE1A_ROOM2_SCRIPT_TILE_COUNT * 16);
-  if (room == 2 && STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_COUNT)
-    bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_BASE)),
-                           res_stage1a_room2_script_sprites,
-                           STAGE1A_ROOM2_SCRIPT_SPRITE_TILE_COUNT * 16);
+  if (room == 2 && STAGE1A_ROOM2_NATIVE_TILE_COUNT)
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM2_NATIVE_TILE_BASE,
+      res_stage1a_room2_native_tiles, STAGE1A_ROOM2_NATIVE_TILE_COUNT);
+  if (room == 2 && STAGE1A_ROOM2_NATIVE_INTRO_TILE_COUNT)
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM2_NATIVE_INTRO_TILE_BASE,
+      res_stage1a_room2_native_intro, STAGE1A_ROOM2_NATIVE_INTRO_TILE_COUNT);
+  if (room == 2) {
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM2_NATIVE_HUD_TILE_BASE,
+      res_stage1a_room2_native_hud_tiles, STAGE1A_ROOM2_NATIVE_HUD_FIRST_COUNT);
+    stage1a_upload_word_ram_tiles(STAGE1A_ROOM2_NATIVE_HUD_SECOND_BASE,
+      res_stage1a_room2_native_hud_tiles + STAGE1A_ROOM2_NATIVE_HUD_FIRST_COUNT * 32,
+      STAGE1A_ROOM2_NATIVE_HUD_TILE_COUNT - STAGE1A_ROOM2_NATIVE_HUD_FIRST_COUNT);
+  }
   /* PCE II maps to source $22=$02; this action sequence is area 4 only. */
   if (room == 3 && STAGE1A_ACTION_TILE_COUNT)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
                              STAGE1A_ACTION_TILE_BASE)),
                            res_stage1a_action_sprites,
                            STAGE1A_ACTION_TILE_COUNT * 16);
-  if (room == 3 && STAGE1A_TYPE2_TILE_COUNT)
-    bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
-                             STAGE1A_TYPE2_TILE_BASE)),
-                           res_stage1a_type2_sprites,
-                           STAGE1A_TYPE2_TILE_COUNT * 16);
+  if (room == 3) stage1a_upload_word_ram_tiles(1280,res_roof_bursts,120);
+  stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE, res_stage1a_clock_tiles + room * 320, 10);
+  if (room == 2)
+    stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE + 10, res_stage1a_clock_tiles + 4 * 320, 10);
   stage1a_restore_default_plane_bases();
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
                   63, 31, blank);
@@ -1113,8 +1256,11 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_script_map_index = 0;
     stage1a_room2_script_pending_map_index = 0xFF;
     stage1a_room2_script_active_map_base = BIOS_VDP_DEFAULT_PLANEA;
-    stage1a_write_room2_script_map(0,
-                                   stage1a_room2_script_active_map_base);
+    stage1a_write_room2_script_map(0, BIOS_VDP_DEFAULT_PLANEA, 0xFF);
+    stage1a_write_room2_script_map(0, BIOS_VDP_DEFAULT_PLANEB, 0xFF);
+    stage1a_write_room2_native_hud(0);
+    vdp_ctrl_16 = VDP_REG_WIN_ADDR | (STAGE1A_ROOM2_WINDOW_ADDR >> 10);
+    vdp_ctrl_16 = VDP_REG_WIN_VPOS | 6;
     stage1a_load_room2_early_event_frame(22, 125);
     stage1a_load_room2_early_event_frame(19, 50);
     stage1a_load_room2_early_event_frame(20, 52);
@@ -1129,43 +1275,75 @@ static void stage1a_load_room(u8 room, u16 blank)
       stage1a_write_stream_column(res_stage1a_room0_stream_map,
         STAGE1A_ROOM0_STREAM_COLS, STAGE1A_ROOM0_STREAM_ROWS,
         column, blank);
-  } else if (room == 3 && STAGE1A_ROOM3_STREAM_COLS) {
+  } else if (room == 3) {
+    roof_reset();
+    roof_pointer = roof_freeze = magic_fx = 0;
+    stage1a_upload_word_ram_tiles(812, res_roof_poses, 24);
+    stage1a_upload_word_ram_tiles(1253, res_roof_poses+24*32, 16);
+    stage1a_upload_word_ram_tiles(1271, res_roof_poses+40*32, 8);
+    stage1a_upload_word_ram_tiles(615,res_stage1a_room3_hud+320,25);
+    stage1a_upload_word_ram_tiles(STAGE1A_ACTION_TILE_BASE+36,res_stage1a_room3_hud+1120,4);
+    roof_meter_tiles();
+    roof_spell_tiles();
+    stage1a_upload_word_ram_tiles(0, res_roof_tiles, ROOF_FIRST);
+    stage1a_upload_word_ram_tiles(644, res_roof_tiles + ROOF_FIRST * 32, ROOF_SECOND);
+    stage1a_upload_word_ram_tiles(644, res_roof_motion, 144);
+    stage1a_stream_base_column = 0;
     for (u16 column = 0; column < 64; ++column)
-      stage1a_write_stream_column(res_stage1a_room3_stream_map,
-        STAGE1A_ROOM3_STREAM_COLS, STAGE1A_ROOM3_STREAM_ROWS,
-        column, blank);
+      stage1a_write_stream_column(res_roof_map, 256, 22, column, blank);
   } else {
     bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
                   STAGE1A_ROOM_COLS - 1, STAGE1A_ROOM_ROWS - 1,
                   room_maps[room]);
   }
-  if (room != 2)
-    bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
+  if (room != 2) {
+    /* Plane A is opaque here. Keep TIME and its label above the scenery
+     * and independent of horizontal scrolling. */
+    bios_plane_fill(to_vdp_addr(STAGE1A_WINDOW_ADDR) | VRAM_W, 63, 1, blank);
+    bios_load_map(to_vdp_addr(STAGE1A_WINDOW_ADDR + 2 * 128) | VRAM_W,
                   STAGE1A_STATE_HUD_COLS - 1, STAGE1A_STATE_HUD_ROWS - 1,
                   room_huds[room]);
-  stage1a_set_vertical_scroll(room == 3 ? 0 : -16);
+    stage1a_draw_clock(room, 0);
+    vdp_ctrl_16 = VDP_REG_WIN_ADDR | (STAGE1A_WINDOW_ADDR >> 10);
+    vdp_ctrl_16 = VDP_REG_WIN_VPOS | 6;
+  }
+  if (room == 2) stage1a_set_room2_native_scroll(0);
+  else stage1a_set_vertical_scroll(-STAGE1A_FIELD_TOP);
   stage1a_set_scroll(0);
-  if (room == 0 || room == 3) stage_items_upload();
+  if (room == 0) stage_items_upload();
   if (room == 3) {
     stage1a_type2 = (Stage1AFlyer){0};
-    stage1a_wave = (Stage1AWave){0};
+    stage1a_wave = previous_wave = (Stage1AWave){0};
     /* Queue CRAM only after the tile and map writes have finished. */
-    bios_load_pal_update((Palette *)res_stage1a_room3_type2_pal);
+    bios_load_pal_update((Palette *)res_roof_pal);
     /* The main loop reveals the room after the first SAT has been published. */
     return;
   }
-  if (room == 2) {
-    /* Publish an empty SAT before revealing the new map and palette together. */
-    stage1a_hide_sprites();
-    bios_copy_sprlist();
-    bios_vblank_wait_default();
-  }
+  /* Queue the palette after the VRAM writes. Otherwise a VBlank during
+   * the map transfer can redirect its last words into CRAM. */
+  bios_load_pal_update((Palette *)(room == 2 ? res_stage1a_room2_script_intro_pal
+                                               : room_palettes[room]));
+  stage1a_hide_sprites();
+  bios_copy_sprlist();
+  bios_vblank_wait_default();
   bios_vdp_disp_enable();
 }
 
+static void stage1a_leave(void)
+{
+  /* The next module can reuse the VDP without resetting VSRAM. */
+  bios_vdp_disp_disable();
+  vdp_ctrl_16 = VDP_REG_WIN_VPOS;
+  stage1a_restore_default_plane_bases();
+  stage1a_set_vertical_scroll(0);
+  stage1a_set_scroll(0);
+}
+
+#include "stage1a_dialogue.h"
+
 void main(void)
 {
-  u8 room = 0, flip = 0;
+  u8 room = 0, flip = 0, voice_done = 0;
   u16 x = 32, y = 208;
   u16 saved_x = 0, saved_y = 0;
   u16 blank = STAGE1A_STATE_TILE_COUNT + 4 * 48;
@@ -1176,17 +1354,14 @@ void main(void)
   enum { ROOM3_DRAW_FIRST_SAT, ROOM3_WAIT_FOR_VBLANK, ROOM3_VISIBLE };
   u8 room3_reveal = ROOM3_DRAW_FIRST_SAT;
   u8 player_hp;
-  u8 action_charge = 0, run_down_window = 0;
+  u8 action_charge = 0, run_down_window = 0, low_attack = 0;
   s8 x_speed = 0, y_speed = 0;
   u16 camera_x = 0;
-  u16 room3_exit_ticks = 0;
 
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(stage1a_display_registers);
   bios_vdp_disp_disable();
   stage1a_upload_base_tiles();
-  /* Static room BATs begin at PCE row 7; area 4's stream is viewport-relative. */
-  stage1a_set_vertical_scroll(-16);
 
   if (engine_resume_position(FILE_STAGE1A_MMD, &saved_x, &saved_y)) {
     if (saved_x & STAGE1A_SAVE_MARK) {
@@ -1199,32 +1374,80 @@ void main(void)
     }
     if (room >= STAGE1A_ROOM_COUNT) room = 0;
     y = saved_y;
-    grounded = ((room < 2 || room == 3) &&
-                stage1a_floor_y(room, x) == y);
+    u16 floor = stage1a_floor_y(room, x);
+    grounded = floor != 0xFFFF && y >= floor;
+    if (grounded) y = floor;
   }
+  hero=YUKO;
+  party_reset();
+  hero_loaded=hero_pending=hero_portrait=255;
+  hero_swap=0;
+  story_skip=0;
   stage_items_begin(FILE_STAGE1A_MMD, &player_hp);
+  /* Disc track 22 is PCE track 38. Keep it running across room changes. */
+  engine_repeat_cdda(22);
   stage1a_load_room(room, blank);
   if (room == 3) camera_x = stage1a_camera_for_room3(x, camera_x);
 
   for (;;)
   {
     bios_vblank_wait_default();
+    if (room == 3) { party_vblank(); roof_hud(player_hp, action_charge); roof_reward_upload(); }
     if (room == 3 && room3_reveal == ROOM3_WAIT_FOR_VBLANK) {
       bios_vdp_disp_enable();
       room3_reveal = ROOM3_VISIBLE;
     }
     if (room == 2) {
       stage1a_commit_room2_script_map();
+      stage1a_set_room2_native_scroll(stage1a_room2_script_tick);
+      stage1a_set_room2_native_colors(stage1a_room2_script_tick);
       /* The BIOS just copied the SAT from the previous iteration. Upload
        * the tiles for that same script tick before advancing the actors. */
       stage1a_commit_room2_actor_tiles();
+    } else if (room != 1 && (campaign_clock > clock_displayed * CLOCK_HZ ||
+               campaign_clock + CLOCK_HZ <= clock_displayed * CLOCK_HZ)) {
+      stage1a_draw_clock(room, 0);
     }
-    u16 previous_x = x, previous_y = y;
     u16 pad = bios_joy1_hold;
-    u8 cast = stage_spell_input() && campaign_items.mana >= item_spell_cost(campaign_items.magic);
-    u8 weapon_edge = !cast && (bios_joy1_hit & (PAD_A | PAD_C));
+    /* A+C cycles the party on the rooftops. Keep Start for checkpoints. */
+    u8 change=room==3 && (pad&(PAD_A|PAD_C))==(PAD_A|PAD_C);
+    if (change && (bios_joy1_hit&(PAD_A|PAD_C)) && grounded &&
+        !cast_frame && !action_tick && !run_down_window && !roof_clear && !hero_swap) {
+      hero_swap=128;
+      stage1a_wave.ticks=previous_wave.ticks=0;
+      party_reset();
+      room3_walk_tick=0;
+    }
+    if (hero_swap) {
+      --hero_swap;
+      if (hero_swap==64) {
+        hero=hero==VALNA?YUKO:hero+1;
+        hero_pending=hero? (hero-1)*32 : 255;
+        u8 end=0;
+        if (hero) party_draw(x-camera_x,y,flip,&end,0,1,0,0,0,0,0,0);
+        else stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,
+                                        x-camera_x,y,0,flip,&end);
+        roof_draw_magic(camera_x,&end);
+        stage1a_draw_type2(camera_x,&end);
+        roof_draw(camera_x,x,&end);
+        if (end) bios_sprlist[end-1].next=0;
+      }
+      /* Blink only the player's SAT entries during the transformation. */
+      u16 saved[10];
+      u8 count=hero ? party_pose(hero_pending)[0] : stage1a_room1_walk_frames[0].count;
+      for (u8 i=0;i<count;i++) {
+        saved[i]=bios_sprlist[i].pos_y;
+        if (hero_swap&4) bios_sprlist[i].pos_y=0;
+      }
+      bios_copy_sprlist();
+      for (u8 i=0;i<count;i++) bios_sprlist[i].pos_y=saved[i];
+      continue;
+    }
+    u8 cast = room == 3 && !change && stage_spell_input();
+    if (room == 3 && cast_frame) pad = 0;
+    u8 weapon_edge = !change && !(room == 3 && cast_frame) && !cast && (bios_joy1_hit & (PAD_A | PAD_C));
     u8 run_down_combo = room == 3 &&
-      (bios_joy1_hit & PAD_START) && (pad & PAD_DOWN);
+      (bios_joy1_hit & (PAD_START | PAD_B)) && (pad & PAD_DOWN) && grounded;
     u8 source_updates = 1;
 #ifdef VALIS3_PAL
     source_phase += 6;
@@ -1237,10 +1460,17 @@ void main(void)
     for (u8 update = 0; update < source_updates; ++update) {
       /* Source PCE II writes $02 to the new-press field tested at $487C. */
       u8 dash_this_update = 0;
+      u16 before_dash = x;
+      /* TIME pauses through the transformation and the scripted descent. */
+      if ((room == 0 || room == 3) && campaign_clock) --campaign_clock;
       if (room == 3) {
         if (!run_down_window && action_charge < STG1A_ACTION_CHARGE_MAX)
           ++action_charge;
         if (run_down_window) {
+          /* Keep the final low pose until the whole body clears the sign. */
+          if (run_down_window == 1 && ((x > 1528 && x < 1592) ||
+                                      (x > 1656 && x < 1720)))
+            run_down_window = 2;
           if (run_down_window > 1) {
             --run_down_window;
             stage1a_run_down_step(&x, flip);
@@ -1249,9 +1479,11 @@ void main(void)
             /* Source update 77 returns to normal movement and friction. */
             run_down_window = 0;
           }
-        } else if (update == 0 && run_down_combo &&
-                   action_charge == STG1A_ACTION_CHARGE_MAX) {
-          run_down_window = 32;
+        } else if (update == 0 && run_down_combo) {
+          if (hero==CHAM) stage1a_wave.ticks = 0;
+          if (pad & PAD_LEFT) flip = 1;
+          else if (pad & PAD_RIGHT) flip = 0;
+          run_down_window = STAGE1A_ACTION_RUNDOWN_FRAME_COUNT;
           action_charge = 0;
           action_tick = 0;
           x_speed = flip ? -24 : 24;
@@ -1259,24 +1491,52 @@ void main(void)
           stage1a_run_down_step(&x, flip);
           dash_this_update = 1;
         } else if (action_tick) {
-          /* The source pose sequence occupies updates 1–23 after PCE II. */
-          if (action_tick < STAGE1A_ACTION_PCE2_FRAME_COUNT)
+          /* The source pose sequence occupies updates 1-23 after PCE II. */
+          if (action_tick < STAGE1A_ACTION_PCE2_FRAME_COUNT + (hero==CHAM && (low_attack || !grounded) ? 2 : 0))
             ++action_tick;
           else
             action_tick = 0;
-        } else if (update == 0 && !run_down_combo && grounded && weapon_edge) {
+        } else if (update == 0 && !run_down_combo && weapon_edge) {
+          if (pad & PAD_LEFT) flip = 1;
+          else if (pad & PAD_RIGHT) flip = 0;
+          low_attack = grounded && (pad & PAD_DOWN);
           action_tick = 1;
+          if (!hero && stage1a_wave.ticks) previous_wave=stage1a_wave;
           stage1a_wave_start(&stage1a_wave, x, y, flip,
-                             action_charge == STG1A_ACTION_CHARGE_MAX);
+                             action_charge == STG1A_ACTION_CHARGE_MAX,campaign_items.power);
+          stage1a_wave.low = low_attack;
+          party_charged=action_charge==STG1A_ACTION_CHARGE_MAX;
           action_charge = 0;
-          engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+          if (hero) stage1a_wave.ticks=0;
+          if (hero!=CHAM) engine_audio_command(CMD_PLAY_SFX,hero==VALNA?CITY_SFX_BOLT:CITY_SFX_SWORD);
+        }
+      }
+      if (room==3 && hero==VALNA && action_tick==1)
+        party_attack(action_tick,x,y,flip,low_attack,grounded);
+      /* Sliding off an edge must return control to gravity. */
+      if (dash_this_update) {
+        if (roof_arena && x < 1808) x = 1808;
+        u16 support = stage1a_floor_y(3, x);
+        if (support != y) {
+          if (support < y) x = before_dash;
+          run_down_window = 0;
+          dash_this_update = 0;
         }
       }
       u8 was_grounded = grounded;
-      if ((room < 2 || room == 3) && !action_tick && !dash_this_update)
+      u8 attack_flip = flip;
+      if (room == 3 && grounded && (pad & PAD_DOWN) && !dash_this_update && !action_tick) {
+        if (pad & PAD_LEFT) flip = 1;
+        else if (pad & PAD_RIGHT) flip = 0;
+        pad &= ~(PAD_LEFT | PAD_RIGHT);
+      }
+      if (!(room==1 && !story_skip && stage1a_room1_event_tick>=35 &&
+            stage1a_room1_event_tick<282) &&
+          !(room == 3 && cast_frame && grounded) && (room < 2 || room == 3) && (!action_tick || !grounded) && !dash_this_update)
         stage1a_source_step(room, &x, &y, &x_fraction, &x_speed, &y_speed,
                            &grounded, &jump_hold_updates, pad,
-                           update == 0 && (bios_joy1_hit & PAD_B), &flip);
+                           update == 0 && !run_down_combo && (bios_joy1_hit & PAD_B), &flip);
+      if (room == 3 && action_tick) flip = attack_flip;
       if (room == 1) {
         /* A subpixel step can leave X unchanged while the walk still advances. */
         if (grounded) {
@@ -1290,39 +1550,78 @@ void main(void)
           room1_air_pose = STAGE1A_ROOM1_FALL_FRAME;
         }
       }
+      if (room == 0) {
+        if (!grounded || !x_speed || !x) room1_walk_tick = 0;
+        else if (++room1_walk_tick > STAGE1A_ROOM1_WALK_TICKS) room1_walk_tick = 1;
+      }
       if (room == 3) {
         if (!grounded || !x_speed)
           room3_walk_tick = 0;
         else if (!action_tick && !dash_this_update) {
           if (!room3_walk_tick)
-            room3_walk_tick = STAGE1A_ROOM3_WALK_FIRST_TICK;
+            room3_walk_tick = hero ? 1 : STAGE1A_ROOM3_WALK_FIRST_TICK;
           else if (++room3_walk_tick > STAGE1A_ROOM1_WALK_TICKS)
             room3_walk_tick = 1;
         }
-        stage1a_flyer_step(&stage1a_type2, &x);
-        u8 impact = stage1a_flyer_contact(&stage1a_type2, x, y,
-                                         grounded && (pad & PAD_DOWN),
+        if (x < 690 && !roof_arena) {
+          if (ice_ticks[ROOF_COUNT+1]) {
+            --ice_ticks[ROOF_COUNT+1];
+            if (stage1a_type2.hit_timer) --stage1a_type2.hit_timer;
+            if (stage1a_type2.player_hit_timer) --stage1a_type2.player_hit_timer;
+          } else if (!roof_freeze) stage1a_flyer_step(&stage1a_type2, &x);
+        }
+        else {
+          stage1a_type2.active = 0;
+          stage1a_type2.player_hit_timer = 0;
+        }
+        u8 crouch = grounded && (action_tick ? low_attack : (pad & PAD_DOWN));
+        u8 old_hp=player_hp, flyer_hp=stage1a_type2.hp;
+        u8 impact = roof_invul && !dash_this_update ? 0 : stage1a_flyer_contact(&stage1a_type2, x, y,
+                                         crouch,
                                          dash_this_update, flip, &player_hp);
-        impact |= stage1a_wave_step(&stage1a_wave, &stage1a_type2);
-        if (impact)
-          engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
+        if (player_hp<old_hp) roof_invul=STG1A_PLAYER_HURT_TICKS+1;
+        if (hero==CHAM && action_tick) party_attack(action_tick,x,y,flip,low_attack,grounded);
+        impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2);
+        if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2);
+        if (!roof_freeze || roof_clear)
+          impact |= roof_step(x, y, dash_this_update, crouch, &player_hp);
+        u8 hurt=player_hp<old_hp;
+        roof_stars_step(camera_x,x,y,&player_hp);
+        roof_magic_step(x,y,camera_x,flip,cast && !update && !dash_this_update && !action_tick);
+        u8 killed=roof_deaths(flyer_hp);
+        if (hurt || killed || impact)
+          engine_audio_command(CMD_PLAY_SFX, hurt ? CITY_SFX_HURT :
+                               killed ? CITY_SFX_DEFEAT : CITY_SFX_HIT);
+        if (y > 272) player_hp = 0;
         if (!player_hp) {
           campaign_items.hp = player_hp;
           campaign_lose_life();
           player_hp = campaign_items.hp;
-          if (stage_items_game_over()) return;
-          x = stage1a_player_spawn_x[room];
+          if (stage_items_game_over()) {
+            stage1a_leave();
+            return;
+          }
+          x = roof_arena ? 1833 : stage1a_player_spawn_x[room];
           y = stage1a_player_spawn_y[room];
-          camera_x = 0;
+          camera_x = roof_arena ? STAGE1A_ROOM3_CAMERA_MAX : 0;
+          if (!roof_arena) roof_reset();
+          for (u8 i=0;i<ROOF_COUNT+2;i++) ice_ticks[i]=0;
+          cast_frame = fire_age = magic_fx = roof_freeze = 0;
+          /* A new life resets both the contents and the open-star mask. */
+          roof_open = roof_pointer = 0;
+          party_reset();
+          campaign_items.collected[FILE_STAGE1A_MMD] &= 7;
+          roof_invul = 90;
+          roof_hurt = 0;
           flip = action_tick = action_charge = run_down_window = 0;
           x_fraction = jump_hold_updates = 0;
           x_speed = y_speed = 0;
           room3_walk_tick = 0;
           grounded = 1;
           stage1a_type2 = (Stage1AFlyer){0};
-          stage1a_wave = (Stage1AWave){0};
+          stage1a_wave = previous_wave = (Stage1AWave){0};
         }
-        room3_exit_ticks = x >= STAGE1A_ROOM3_EXIT_START_X ? room3_exit_ticks + 1 : 0;
+
       }
       stage1a_update_event_objects(room);
       if (room == 2) stage1a_update_room2_script();
@@ -1344,6 +1643,7 @@ void main(void)
     } else if ((room == 0 && x >= STAGE1A_ROOM0_EXIT_X) ||
         (room == 1 && y >= STAGE1A_ROOM1_EXIT_Y)) {
       ++room;
+      room1_walk_tick = room1_air_pose = 0;
       x = stage1a_player_spawn_x[room];
       y = stage1a_player_spawn_y[room];
       x_fraction = jump_hold_updates = 0;
@@ -1354,10 +1654,11 @@ void main(void)
       stage1a_load_room(room, blank);
     }
 
-    if (room == 3 && room3_exit_ticks > STAGE1A_ROOM3_EXIT_DELAY) {
+    if (room == 3 && roof_clear) {
+      roof_rescue(x,y);
       bios_vblank_wait_default(); /* Let the preceding SAT finish its frame. */
-      bios_vdp_disp_disable();
-      engine_transition_scene(FILE_STAGE2_MMD, FILE_STAGE2_MMD, 32, 160,
+      stage1a_leave();
+      engine_transition_scene(FILE_STAGE2_MMD, FILE_STORY_LAST, 32, 160,
                               &next_module);
       return;
     }
@@ -1366,16 +1667,16 @@ void main(void)
     if (room == 0) {
       camera_x = stage1a_camera_for_room0(x);
       camera = camera_x;
-      stage1a_update_room0_stream(camera, blank);
+      stage1a_update_stream(camera, blank, res_stage1a_room0_stream_map,
+                            STAGE1A_ROOM0_STREAM_COLS, STAGE1A_ROOM0_STREAM_ROWS);
       stage1a_set_scroll(camera);
     } else if (room == 3) {
-      camera_x = stage1a_camera_for_room3(x, camera_x);
+      camera_x = roof_arena ? STAGE1A_ROOM3_CAMERA_MAX : stage1a_camera_for_room3(x, camera_x);
       camera = camera_x;
-      stage1a_set_scroll(0);
+      stage1a_update_stream(camera, blank, res_roof_map, 256, 22);
+      stage1a_set_scroll(camera);
     }
 
-    u8 pose = !grounded ? 3 :
-      ((x == previous_x && y == previous_y) ? 0 : 1 + ((x >> 4) & 1));
     if (room == 2) {
       u8 sprite_end = 0;
       stage1a_draw_room2_script_sprites(&sprite_end);
@@ -1384,17 +1685,24 @@ void main(void)
       else stage1a_hide_sprites();
     } else {
       u8 items_active = room == 0 || room == 3;
-      if (items_active && cast && !magic_fx) stage_items_cast(x, y - 24);
       stage_items_tick(room, x, y, &player_hp, items_active, !flip, weapon_edge);
       u8 sprite_end = 0;
       u8 hurt_age = STG1A_PLAYER_HURT_TICKS -
                     stage1a_type2.player_hit_timer;
-      u8 hurt_animation = room == 3 && hurt_age &&
+      if (room == 3 && roof_hurt && !action_tick && !run_down_window)
+        hurt_age = STAGE1A_ACTION_HURT_FRAME_COUNT + 1 - roof_hurt;
+      u8 hurt_animation = room == 3 && !action_tick && !run_down_window && hurt_age &&
                           hurt_age <= STAGE1A_ACTION_HURT_FRAME_COUNT;
       if (room == 1) {
         u8 room_pose = room1_air_pose ? room1_air_pose : stage1a_room1_walk_ticks[room1_walk_tick];
         stage1a_draw_player_pieces(STAGE1A_ROOM1_WALK_TILE_BASE, x, y,
                                   room_pose, flip, &sprite_end);
+      } else if (room==3 && hero) {
+        party_draw(x-camera,y,flip,&sprite_end,room3_walk_tick,grounded,y_speed,
+                   action_tick?low_attack:!!(pad&PAD_DOWN),action_tick,run_down_window,
+                   hurt_animation,cast_frame);
+      } else if (room == 3 && cast_frame) {
+        roof_cast_pose(x-camera,y,flip,&sprite_end);
       } else if (hurt_animation) {
         stage1a_draw_action_sprites(
           STAGE1A_ACTION_HURT_FRAME_FIRST + hurt_age - 1,
@@ -1404,37 +1712,69 @@ void main(void)
           STAGE1A_ACTION_RUNDOWN_FRAME_COUNT - run_down_window;
         stage1a_draw_action_sprites(frame, x, y, camera, flip,
                                     &sprite_end);
+      } else if (room == 3 && action_tick && (!grounded || low_attack)) {
+        u8 pose = !grounded ? (action_tick<=6?0:action_tick<=9?1:action_tick<=13?2:3) :
+                  action_tick <= 4 ? 0 : action_tick <= 8 ? 1 : action_tick <= 12 ? 2 : 3;
+        roof_draw_pose(pose + (grounded ? 0 : 4), x-camera, y, flip, &sprite_end);
+      } else if (room == 3 && !action_tick && grounded && (pad & PAD_DOWN)) {
+        roof_draw_pose(0, x-camera, y, flip, &sprite_end);
       } else if (action_tick) {
         stage1a_draw_action_sprites(action_tick - 1, x, y, camera, flip,
                                     &sprite_end);
-      } else if (room == 3 && grounded) {
-        stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,
-                                  (s16)x - (s16)camera, y,
-                                  stage1a_room1_walk_ticks[room3_walk_tick],
-                                  flip, &sprite_end);
       } else {
-        s16 origin_x = flip ? 40 : 8;
-        s16 origin_y = room == 3 ? STAGE1A_ROOM3_PCE_VDC_SCROLL_Y : 32;
-        draw_actor(0, STAGE1A_STATE_TILE_COUNT + pose * 48,
-                   (s16)x - (s16)camera - origin_x, (s16)y - origin_y,
-                   64, 48, 3, flip, 1, 3);
-        sprite_end = 4;
+        u8 tick = room == 3 ? room3_walk_tick : room1_walk_tick;
+        u8 pose = grounded ? stage1a_room1_walk_ticks[tick] :
+          (y_speed < 0 ? STAGE1A_ROOM1_JUMP_FRAME : STAGE1A_ROOM1_FALL_FRAME);
+        stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,
+                                  (s16)x - (s16)camera, y, pose, flip, &sprite_end);
       }
       if (room == 3) {
-        if (!hurt_animation && (stage1a_type2.player_hit_timer & 4))
+        if (!hurt_animation && !action_tick && !run_down_window && ((stage1a_type2.player_hit_timer | roof_invul) & 4))
           for (u8 i = 0; i < sprite_end; ++i) bios_sprlist[i].pos_y = 0;
-        stage1a_draw_wave(camera, &sprite_end);
-        stage1a_draw_room3_static_sprite(camera, &sprite_end);
+        if (hero==YUKO) {
+          stage1a_draw_wave(&stage1a_wave,camera,&sprite_end);
+          stage1a_draw_wave(&previous_wave,camera,&sprite_end);
+        }
+        else if (hero==VALNA) {
+          for (u8 i=0;i<6;i++) party_bolt(bolts+i,camera,&sprite_end);
+        }
+        roof_draw_magic(camera, &sprite_end);
+        u8 first=sprite_end;
         stage1a_draw_type2(camera, &sprite_end);
+        roof_ice_palette(first,sprite_end,ice_ticks[ROOF_COUNT+1]);
+        roof_draw(camera, x, &sprite_end);
       }
       stage1a_draw_event_sprites(room, &sprite_end);
       if (sprite_end) bios_sprlist[sprite_end - 1].next = 0;
       if (sprite_end && items_active) stage_items_draw(sprite_end - 1, room, camera, 0, 320);
     }
     bios_copy_sprlist();
+    if ((room==1 || room==2) && !story_skip) {
+      story_dialogue(room);
+      if (story_skip) continue;
+    }
+    if (room==3 && roof_arena && roof_boss.age>=10 && roof_boss.age<=11 && !voice_done) {
+      voice_done=1;
+      if (!(bios_joy1_hold&PAD_UP)) {
+        engine_audio_command(CMD_PLAY_ONCE,23);
+        /* Original track 39 lasts 17.04 seconds. */
+#ifdef VALIS3_PAL
+        const u16 voice_ticks=852;
+#else
+        const u16 voice_ticks=1022;
+#endif
+        for (u16 t=0;t<voice_ticks;t++) {
+          bios_vblank_wait_default();
+          if (bios_joy1_hit&PAD_START) break;
+        }
+        engine_repeat_cdda(27);
+      } else engine_audio_command(CMD_PLAY_ONCE,27);
+      continue;
+    }
     if (room == 3 && room3_reveal == ROOM3_DRAW_FIRST_SAT)
       room3_reveal = ROOM3_WAIT_FOR_VBLANK;
     if ((bios_joy1_hit & PAD_START) && !run_down_combo) {
+      stage1a_leave();
       engine_save_position(FILE_STAGE1A_MMD,
                            STAGE1A_SAVE_MARK | ((u16)room << 11) |
                              (x & 0x07FF), y);

@@ -209,8 +209,7 @@ def main():
           roof[-1][1] == 50 and roof[-1][3] == 1,
           '2C jump rises and lands on the continuous floor')
 
-    # In 2A the first captured platform ends at x=255. Holding RIGHT across
-    # its edge makes the character fall out of the visible window and respawn.
+    # The flat opening ends at x=255. Walk onto the first uphill slope.
     fall = run_case(args, 'fall-2a', args.output / 'fall-save',
                     ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:160'],
                     [2559, 2609], 2650)
@@ -220,6 +219,11 @@ def main():
     print('fall 2A', edge, after_fall, flush=True)
     check(edge[0] > 200 and after_fall[0] > 256 and after_fall[0] > edge[0],
           '2A crosses the old one-screen edge without respawning')
+
+    heights = (HARNESS.parents[1] / 'game/res/gfx/stage2_state_floor.bin').read_bytes()
+    check(after_fall[3] and after_fall[1] < edge[1] and
+          after_fall[1] + 16 == heights[after_fall[0] + 8],
+          '2A follows the visible slope at the centre of the collision box')
 
     # DOWN + B performs the PCE slide: no jump, a lowered body and 3 px/frame
     # for 18 frames. The stage is entered with the same menu sequence as above.
@@ -263,16 +267,20 @@ def main():
               int.from_bytes(data[offset + 8:offset + 10], 'big') == expected_air[1]
               for offset, version in save_records(data)),
           'START during jump records the exact current x/y')
+    # A cold US boot can reveal the stage at 2318. Include the full fall
+    # after display enable, as well as the initial position during loading.
+    air_frames = range(2260, 2341)
     airborne = run_case(args, 'air-continue', air_save,
                         ['600:start:4', '2200:down:4', '2240:start:4'],
-                        list(range(2260, 2321)), 2322)
+                        air_frames, air_frames.stop + 1)
     trajectory = [state(airborne / ('ram_%04d.bin' % frame), fall_offset)
-                  for frame in range(2260, 2321)]
+                  for frame in air_frames]
     exact = next((i for i, p in enumerate(trajectory)
                   if p[:2] == expected_air[:2] and p[2:] == (0, 0)), None)
     check(exact is not None, 'CONTINUE restores the exact airborne x/y with velocity reset')
     check(any(p[0] == expected_air[0] and p[1] > expected_air[1] for p in trajectory[exact + 1:])
-          and any(p[0] == expected_air[0] and p[3] == 1 for p in trajectory[exact + 1:]),
+          and any(p == (expected_air[0], heights[expected_air[0] + 8] - 16, 0, 1)
+                  for p in trajectory[exact + 1:]),
           'gravity resumes and the character lands after an airborne CONTINUE')
     print('All stage movement, jump, collision and position checks passed.')
 

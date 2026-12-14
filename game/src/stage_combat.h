@@ -21,6 +21,14 @@ typedef struct {
   unsigned char damage, cooldown, reach, contact_damage, sweep, freeze;
 } StageAttackStyle;
 
+/* game_over and death_timer start at offset 5. Merging the stores into
+ * one word would trigger a 68000 address error on death or respawn. */
+static void stage_combat_set_dead(volatile StageCombat *c, unsigned char dead)
+{
+  c->game_over = dead;
+  c->death_timer = dead ? 45 : 0;
+}
+
 /* The 68000 requires word and long writes at even addresses. Keep the
  * initialization of adjacent byte fields as separate stores when inlined. */
 static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
@@ -28,7 +36,8 @@ static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
                               short x2, short y2, short l2, short r2)
 {
   c->hp = STAGE_PLAYER_HP; c->invulnerable = 0; c->attack_cooldown = 0;
-  c->facing = 1; c->attack_flash = 0; c->game_over = 0; c->death_timer = 0;
+  c->facing = 1; c->attack_flash = 0;
+  stage_combat_set_dead(c, 0);
   e[0].x=x1; e[0].y=y1; e[0].left=l1; e[0].right=r1;
   e[0].hp=2; e[0].alive=1; e[0].direction=1; e[0].hit_flash=0;
   e[1].x=x2; e[1].y=y2; e[1].left=l2; e[1].right=r2;
@@ -78,7 +87,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
         (short)px < ex+16 && (short)px+16 > ex) {
       c->hp = c->hp > style.contact_damage ? c->hp - style.contact_damage : 0;
       c->invulnerable=60;
-      if (!c->hp) { c->game_over=1; c->death_timer=45; return 0; }
+      if (!c->hp) { stage_combat_set_dead(c, 1); return 0; }
     }
   }
   (void)spawn_x; (void)spawn_y;
@@ -145,7 +154,8 @@ static void stage_combat_respawn(StageCombat *c, StageEnemy *e,
                                  unsigned short spawn_x, unsigned short spawn_y)
 {
   unsigned char i;
-  c->hp=STAGE_PLAYER_HP; c->invulnerable=60; c->game_over=0; c->death_timer=0;
+  c->hp=STAGE_PLAYER_HP; c->invulnerable=60;
+  stage_combat_set_dead(c, 0);
   for (i=0; i<STAGE_ENEMY_MAX; ++i) {
     e[i].alive=1; e[i].hp=2; e[i].hit_flash=0;
     if (e[i].x < spawn_x) e[i].direction=1;

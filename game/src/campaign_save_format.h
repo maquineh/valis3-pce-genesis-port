@@ -5,7 +5,8 @@
 #include "campaign_items.h"
 
 enum { INVENTORY_BYTES = 48, INVENTORY_CHUNK_BYTES = 8,
-       INVENTORY_CHUNKS = INVENTORY_BYTES / INVENTORY_CHUNK_BYTES };
+       INVENTORY_CHUNKS = INVENTORY_BYTES / INVENTORY_CHUNK_BYTES,
+       CLOCK_CHUNK = INVENTORY_CHUNKS, CAMPAIGN_CHUNKS = CLOCK_CHUNK + 1 };
 
 static inline unsigned short inventory_read_word(const unsigned char *p)
 {

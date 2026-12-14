@@ -1,11 +1,11 @@
 #ifndef VALIS_STAGE1A_COMBAT_H
 #define VALIS_STAGE1A_COMBAT_H
 
+#include "stage1a_beetle.h"
+
 enum {
   STG1A_FLYER_SPAWN_AT = 239,
   STG1A_FLYER_WALL_X = 248,
-  STG1A_FLYER_DIVE_DISTANCE = 80,
-  STG1A_FLYER_DIVE_START = 289 - STAGE1A_TYPE2_TRACE_FIRST_UPDATE,
   STG1A_FLYER_HP = 2,
   STG1A_CONTACT_DAMAGE = 2,
   STG1A_DASH_DAMAGE = 3,
@@ -22,24 +22,27 @@ typedef struct {
   u8 active, frame_index, contact_active, hp;
   u8 hit_timer, player_hit_timer, path_started;
   s8 player_knockback_direction;
-  s16 path_offset_x_q4, path_offset_y_q4;
+  BeetleMotion motion;
 } Stage1AFlyer;
 
 typedef struct {
   s16 x, y;
   s8 dx;
-  u8 ticks, damage, hit_flyer;
+  u8 ticks, damage, hit_flyer, low;
 } Stage1AWave;
 
-static void stage1a_wave_start(Stage1AWave *wave, u16 x, u16 feet, u8 flip, u8 charged)
+static void stage1a_wave_start(Stage1AWave *wave, u16 x, u16 feet, u8 flip, u8 charged, u8 power)
 {
+  static const u8 strength[]={2,3,3,4,4,6};
   *wave = (Stage1AWave){(s16)x + (flip ? -16 : 16), (s16)feet - 20,
-                       flip ? -2 : 2, charged ? 24 : 8, charged ? 3 : 2, 0};
+                       flip ? -2 : 2, (charged?24:8)+8*(power-1), strength[(power-1)*2+charged], 0, 0};
 }
 
 static void stage1a_flyer_damage(Stage1AFlyer *enemy, u8 damage)
 {
-  enemy->hp = enemy->hp > damage ? enemy->hp - damage : 0;
+  /* hp starts at byte 9. A merged clr.w of hp and hit_timer at that
+   * address faults on a 68000 when an attack kills the flyer. */
+  *(volatile u8 *)&enemy->hp = enemy->hp > damage ? enemy->hp - damage : 0;
   enemy->hit_timer = enemy->hp ? STG1A_FLYER_HURT_TICKS : 0;
 }
 
@@ -59,27 +62,6 @@ static u8 stage1a_wave_step(Stage1AWave *wave, Stage1AFlyer *enemy)
   wave->hit_flyer = 1;
   stage1a_flyer_damage(enemy, wave->damage);
   return STG1A_FLYER_HIT;
-}
-
-static void stage1a_flyer_apply_trace(Stage1AFlyer *enemy)
-{
-  const Stage1AType2Trace *step =
-    &stage1a_type2_trace[enemy->trace_index];
-  if (!step->active) {
-    enemy->active = 0;
-    enemy->contact_active = 0;
-    enemy->path_offset_x_q4 = 0;
-    enemy->path_offset_y_q4 = 0;
-    return;
-  }
-  if (!enemy->active) enemy->hp = step->hp;
-  enemy->active = 1;
-  enemy->x_q4 = step->x_q4 + enemy->path_offset_x_q4;
-  enemy->y_q4 = step->y_q4 + enemy->path_offset_y_q4;
-  /* Keep this byte store separate from contact_active, which follows an
-   * odd address in the 68000 layout. */
-  *(volatile u8 *)&enemy->frame_index = step->frame_index;
-  enemy->contact_active = step->contact_active;
 }
 
 static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
@@ -102,28 +84,21 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x)
   }
   if (!enemy->path_started) {
     if (*player_x < STG1A_FLYER_SPAWN_AT) return;
-    enemy->path_started = 1;
-    enemy->trace_index = 0;
-    stage1a_flyer_apply_trace(enemy);
+    enemy->path_started=enemy->active=1;
+    enemy->motion.vx=-1;
+    enemy->hp=STG1A_FLYER_HP;
+    enemy->x_q4=392*16;
+    enemy->y_q4=192*16;
     return;
   }
-  if (!enemy->hp) return;
-  s16 approach_q4 = enemy->x_q4 - (s16)(*player_x * 16);
-  if (*player_x == STG1A_FLYER_WALL_X &&
-      approach_q4 >= 0 && approach_q4 < STG1A_FLYER_DIVE_DISTANCE * 16 &&
-      enemy->trace_index + 1 < STG1A_FLYER_DIVE_START) {
-    /* Reuse the relative dive motion from the current approach position. */
-    const Stage1AType2Trace *lead_in =
-      &stage1a_type2_trace[STG1A_FLYER_DIVE_START - 1];
-    enemy->path_offset_x_q4 = enemy->x_q4 - lead_in->x_q4;
-    enemy->path_offset_y_q4 = enemy->y_q4 - lead_in->y_q4;
-    enemy->trace_index = STG1A_FLYER_DIVE_START;
-  } else if (enemy->trace_index + 1 < STAGE1A_TYPE2_TRACE_COUNT) {
-    ++enemy->trace_index;
-  } else {
-    enemy->trace_index = STAGE1A_TYPE2_TRACE_LOOP_INDEX;
-  }
-  stage1a_flyer_apply_trace(enemy);
+  if (!enemy->active || !enemy->hp || enemy->hit_timer) return;
+  s16 x=enemy->x_q4>>4, y=enemy->y_q4>>4;
+  ++enemy->trace_index;
+  beetle_step(*player_x,&x,&y,&enemy->motion);
+  enemy->x_q4=x*16;
+  enemy->y_q4=y*16;
+  if (y>=320 || x<0) enemy->active=0;
+  enemy->frame_index=beetle_pose(enemy->motion.air,enemy->trace_index);
 }
 
 /* Type 2's source centre is 12 px above its anchor. Whole-pixel overlap

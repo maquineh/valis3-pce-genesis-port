@@ -46,7 +46,7 @@ static void hit_player(s16 enemy_x)
   recoil = enemy_x < (s16)xpos ? 2 : -2;
   facing = recoil < 0;
   attack = attack_buffer = jump_buffer = 0;
-  engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+  engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HURT);
 }
 
 static void start_wave(u8 life, u8 damage)

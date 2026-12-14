@@ -191,7 +191,7 @@ static void stage_input(void)
   if (attack && !stage_player.slide_timer)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
-    engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
+    engine_audio_command(CMD_PLAY_SFX, stage_combat.hp < old_hp ? CITY_SFX_HURT : CITY_SFX_HIT);
   if (bios_joy1_hold & (PAD_LEFT | PAD_RIGHT)) ++walk_tick;
   else walk_tick = 0;
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;

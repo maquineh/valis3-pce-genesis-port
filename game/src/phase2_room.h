@@ -8,6 +8,7 @@
 #include "resource.h"
 #include "engine.h"
 #include "phase2_video.h"
+#include "phase2_motion.h"
 #include <main/bios.h>
 #include <main/io.def.h>
 #include <main/memmap.h>
@@ -66,6 +67,7 @@ static void room_input(void)
   u8 attack = bios_joy1_hit & (PAD_A | PAD_C);
   u8 old_hp = stage_combat.hp;
   stage_combat_face(&stage_combat, pad & PAD_LEFT, pad & PAD_RIGHT);
+  u16 previous_x = stage_player.x;
   u8 slide_started = 0;
   if (!stage_player.slide_timer && (pad & PAD_DOWN) &&
       (bios_joy1_hit & PAD_B) && stage_player.grounded) {
@@ -74,6 +76,7 @@ static void room_input(void)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   }
   u8 jumped = !slide_started && (bios_joy1_hit & PAD_B) && stage_player.grounded;
+  phase2_jump(&stage_player, jumped, bios_joy1_hold & PAD_B);
   stage_physics_step(&stage_player, &floor, 1, &ground, 1, WORLD_WIDTH,
                      (pad & PAD_LEFT) && stage_player.x > 0, pad & PAD_RIGHT,
                      bios_joy1_hit & PAD_B, SPAWN_X, SPAWN_Y);
@@ -82,8 +85,9 @@ static void room_input(void)
     encounter_init();
     screen_no = (u8)(room_left >> 8);
   }
-  if (pad & (PAD_LEFT | PAD_RIGHT)) ++walk_tick;
-  else walk_tick = 0;
+  if (!stage_player.grounded || stage_player.slide_timer || stage_player.x == previous_x)
+    walk_tick = 0;
+  else if (++walk_tick > 48) walk_tick = 1;
   ++enemy_tick;
   u8 hit = stage_items_attack(&stage_combat, stage_enemies,
                                 attack && !stage_player.slide_timer,
@@ -96,13 +100,12 @@ static void room_input(void)
   if (attack && !stage_player.slide_timer)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
-    engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
+    engine_audio_command(CMD_PLAY_SFX, stage_combat.hp < old_hp ? CITY_SFX_HURT : CITY_SFX_HIT);
 }
 
 static void room_draw(void)
 {
-  u8 sliding = stage_player.slide_timer != 0;
-  u8 frame = sliding ? 3 : stage_combat.attack_flash ? 3 : walk_tick ? 1 + ((walk_tick >> 3) & 1) : 0;
+  u8 frame = phase2_pose(&stage_player, stage_combat.attack_flash, walk_tick);
   u8 flip = !stage_combat.facing;
   if (screen_no != displayed_screen) {
     const u16 *source = screen_map();
@@ -113,7 +116,7 @@ static void room_draw(void)
   }
   s16 dy = DISPLAY_FLOOR - (s16)original_floor;
   draw_actor(0, STAGE_TILES + 48 * frame, (s16)(stage_player.x - room_left) - (flip ? 40 : 8),
-             stage_player.y + dy - (sliding ? 24 : 32), 64, 48, 3, flip,
+             stage_player.y + dy - 32, 64, 48, 3, flip,
              !stage_combat.game_over && !(stage_combat.invulnerable & 4), 7);
   StageEnemy *e = &stage_enemies[0];
 #if LEGACY_COAST
@@ -124,7 +127,7 @@ static void room_draw(void)
   static const u8 strides[] = {0, 1, 2, 1};
   u8 pose = strides[(enemy_tick >> 3) & 3];
 #endif
-  draw_actor(4, STAGE_TILES + 48 * (4 + pose), e->x - (s16)room_left - 16,
+  draw_actor(4, STAGE_TILES + 48 * (PHASE2_PLAYER_FRAMES + pose), e->x - (s16)room_left - 16,
              DISPLAY_FLOOR - 64, 48, 64, 2, e->direction, e->alive && !(e->hit_flash & 1), 7);
   stage_items_draw(7, 0, room_left, dy, 256);
   bios_copy_sprlist();
@@ -147,7 +150,7 @@ void main(void)
   bios_vdp_disp_disable();
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(0)), room_tiles, STAGE_TILES * 16);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(STAGE_TILES)),
-                         room_actors, (4 + ENEMY_FRAMES) * 48 * 16);
+                         room_actors, (PHASE2_PLAYER_FRAMES + ENEMY_FRAMES) * 48 * 16);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 63, 31, 0);
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 63, 31, 0);
   phase2_scroll(0);

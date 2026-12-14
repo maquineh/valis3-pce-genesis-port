@@ -37,6 +37,20 @@ void main(void)
 
   for (;;)
   {
+    /* STG1A executes from Word RAM. Cache the two extra sprite sets in
+     * unused main RAM below its BSS ($FFC000) before loading that module. */
+    if (next_module == FILE_STAGE1A_MMD) {
+      grant_2m();
+      *ga_reg_comcmd1 = FILE_PARTY_BIN;
+      *ga_reg_comcmd0 = CMD_LOAD_FILE;
+      while (!*ga_reg_comstat0) asm("nop");
+      *ga_reg_comcmd0 = 0;
+      while (*ga_reg_comstat0) asm("nop");
+      wait_2m();
+      const volatile u16 *src=(const volatile u16 *)WORD_RAM;
+      volatile u16 *dst=(volatile u16 *)PARTY_RAM;
+      for (u16 i=0;i<PARTY_BYTES/2;++i) dst[i]=src[i];
+    }
     /* give the Sub CPU Word RAM so it can read our module */
     grant_2m();
 

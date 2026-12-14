@@ -8,7 +8,7 @@ static void phase2_scroll(u16 camera)
 {
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL) | VRAM_W;
-  vdp_data_16 = -(camera & 255);
+  vdp_data_16 = -(camera & 511); /* 64 tiles, both halves of plane A. */
   vdp_data_16 = 0; /* The HUD on plane B is fixed. */
 }
 

@@ -34,7 +34,12 @@ static inline void engine_restore_campaign(void)
     inventory_write_word(p + 6, *ga_reg_comstat4);
     checkpoint_end_command();
   }
-  if (!inventory_decode(data, &campaign_items)) campaign_items_reset();
+  *ga_reg_comcmd1 = CLOCK_CHUNK;
+  checkpoint_begin_command(CMD_READ_INVENTORY);
+  campaign_clock = *ga_reg_comstat1;
+  checkpoint_end_command();
+  if (campaign_clock > CLOCK_START || !inventory_decode(data, &campaign_items))
+    campaign_items_reset();
 }
 
 /* The title marks CONTINUE in command word 4; START clears it. Consume the
@@ -73,6 +78,10 @@ static inline int engine_write_checkpoint(u16 command, u16 scene, u16 x, u16 y)
     checkpoint_begin_command(CMD_STAGE_INVENTORY);
     checkpoint_end_command();
   }
+  *ga_reg_comcmd1 = CLOCK_CHUNK;
+  *ga_reg_comcmd2 = campaign_clock;
+  checkpoint_begin_command(CMD_STAGE_INVENTORY);
+  checkpoint_end_command();
   *ga_reg_comcmd1 = scene;
   *ga_reg_comcmd2 = x;
   *ga_reg_comcmd3 = y;

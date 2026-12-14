@@ -10,10 +10,15 @@ sound code: every byte comes from a capture of the commercial game.
 
 | Bank | Effect | Source window | Length |
 |---:|---|---|---:|
-| 0 | sword | PCE city PSG residual, 11.00–11.40 s | 3,308 bytes |
+| 0 | Yuko sword | party23a0 | 1,000 bytes |
 | 1 | jump | Genesis Plus GX PSG-only B-button difference | 3,308 bytes |
-| 2 | hit | PCE city PSG residual, 15.95–16.40 s | 2,646 bytes |
+| 2 | hit | PCE city PSG residual, 15.95–16.40 s (trimmed) | 1,764 bytes |
 | 3 | magic | PCE city PSG residual, 19.95–20.40 s | 2,536 bytes |
+| 4 | player hurt | STG1A replay, HP drops at frame 2234 | 993 bytes |
+| 5 | Cham whip | party23a1 | 1,505 bytes |
+| 6 | Valna spell | party23a2 | 1,000 bytes |
+
+For samples 0, 5 and 6, run tools/pack_stg1a_party.py first. They use 8 kHz pitch 503. For sample 4, run pack_city_sfx.extract_hurt on the sound21b capture directory before packing. The native replay uses 48 kHz stereo with CD-DA volume zero. The shared damage routine at $A763 stores HP and calls $7C3C with ID $0D.
 
 The PCE residual is the original city recording (`build/city-audio/pce.wav`)
 minus the known CD-DA track 38.  The measured alignment is 52.8577 s with a
@@ -24,11 +29,11 @@ muted, as the difference against a neutral run from the same save state.
 
 The packer emits 8-bit sign-magnitude data (0x80 = +0, 0x01..0x7f negative,
 0x80..0xfe positive, 0xff loop marker), 256-byte aligned.  Each sample ends in
-`0x80 0xff`; the loop registers point at the silent `0x80` byte.  The four
+`0x80 0xff`; the loop registers point at the silent `0x80` byte.  The seven
 samples occupy three 4 KiB PCM banks.
 
 The Sub CPU uploads those banks once (`prepare_city_sfx`), then
-`CMD_PLAY_SFX` starts channel 2 with the 11,025 Hz pitch (register value 694).
+`CMD_PLAY_SFX` starts channel 2 with the default 11,025 Hz pitch (register value 694).
 The player voice starts at bank 3 and remains on channel 1, so dialogue and
 effects can overlap.  The Main CPU requests an effect from the same command
 gateway for jumps, sword swings, damage, magic and item pickup.

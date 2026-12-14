@@ -15,6 +15,10 @@ GLABEL res_stage2_state_maps
 .incbin "../res/gfx/stage2_state_maps.bin"
 .align 2
 
+GLABEL res_stage2_floor
+.incbin "../res/gfx/stage2_state_floor.bin"
+.align 2
+
 GLABEL res_stage2_actors
 .incbin "../res/gfx/stage2_state_actors.bin"
 .align 2
