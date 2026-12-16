@@ -1,4 +1,4 @@
-"""US Genesis Plus GX integration check for party ranges and beetle pursuit."""
+"""Genesis Plus GX integration check for party ranges and beetle pursuit."""
 import argparse
 import ctypes as ct
 from pathlib import Path
@@ -9,12 +9,59 @@ import test_megacd_libretro as retro
 
 
 
+def check_reverse(args, addresses):
+    """Walk left until beetle 2 exits to the right, then approach again."""
+    pal = args.reverse == 'pal'
+    turn, back, jump = (4729, 4854, 4991) if pal else (4758, 4908, 5072)
+    events = ['600:start:4', '2230:left:4', '2255:left:4', '2280:left:4',
+              '2325:start:4', '2540:right:1260' if pal else '2540:right:1550',
+              '2790:up:400', '2580:a:1', '2600:b:10']
+    for t in ((4010, 4190) if pal else (4240, 4410))[:args.actor]:
+        events.extend([f'{t}:a:3', f'{t}:y:3'])
+    events.extend([f'4580:right:{turn-4580}', '4702:b:16' if pal else '4726:b:19',
+                   f'{turn}:left:{back-turn}', f'{back}:right:{192 if pal else 230}',
+                   f'{jump}:b:{16 if pal else 19}'])
+    states = []
+    def before(core, frame):
+        if frame < 4580:
+            return
+        base = core.retro_get_memory_data(2)
+        hero = ct.c_ubyte.from_address(base + (addresses['hero'] ^ 1)).value
+        assert hero == args.actor, (frame, hero)
+        actor = ct.string_at(base + addresses['roof_actors'], 8)
+        x, y, age, hp = struct.unpack('<hhHH', actor)
+        if not states or bool(hp) != bool(states[-1][-1]):
+            states.append((frame, x, y, age, hp))
+        if len(states) == 4 and frame == states[-1][0] + 1:
+            assert x < states[-1][1] and y == 192, (frame, x, y)
+
+    sys.argv = ['test', '--core', str(args.core), '--system', str(args.system),
+                '--cue', str(args.cue), '--output', str(args.output), '--frames', '5170',
+                '--script-only', '--no-audio-file', '--expect-video', args.reverse]
+    for event in events:
+        sys.argv.extend(['--event', event])
+    retro.main(before_frame=before)
+    assert [v[-1] for v in states] == [0, 2, 0, 2], states
+    _, first, exit_frame, returned = states
+    assert first[0] == turn and turn < exit_frame[0] < back, states
+    assert 320 <= exit_frame[1] <= 335 and exit_frame[2:4] == (192, 0), states
+    assert back < returned[0] < 5168 and returned[2] == 192, states
+    # A PAL video frame can include one extra source update at walking speed.
+    assert 1 <= returned[3] <= (2 if pal else 1) and returned[1]+returned[3] == 441, states
+    # PCE back30j first activation at 2215, return at 2567.
+    if not pal:
+        assert returned[0]-first[0] == 352, states
+    print('PASS: reverse and re-entry', args.reverse, args.actor, states)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+name, required=True, type=Path)
     parser.add_argument('--actor',type=int,choices=[0,1,2],required=True)
-    parser.add_argument('--guard',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--guard',action='store_true')
+    mode.add_argument('--reverse',choices=('ntsc','pal'),help='Check lateral exit and re-entry')
     args = parser.parse_args()
     if args.output.exists():
         parser.error('Use a fresh output directory')
@@ -22,6 +69,8 @@ def main():
 
     addresses = {p[2]: int(p[0],16) & 65535 for line in syms.read_text().splitlines()
                  if len(p := line.split()) == 3 and p[1] == 'b'}
+    if args.reverse:
+        return check_reverse(args, addresses)
     events=['600:start:4','2230:left:4','2255:left:4','2280:left:4','2340:start:4',
             '2540:right:1550','2790:up:400','2580:a:1','2600:b:10',
             '4580:right:108','4690:down:35','4695:a:1',

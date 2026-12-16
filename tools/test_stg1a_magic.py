@@ -20,14 +20,12 @@ def main():
     ptr = RoofPointer(syms)
     addresses = {p[2]: int(p[0],16) & 65535 for line in syms.read_text().splitlines()
                  if len(p := line.split()) == 3 and p[1] == 'b'}
-    from stg1a_roof_route import ROOF_EVENTS
-    events = ['600:start:4','2230:left:4','2255:left:4','2280:left:4','2325:start:4'] + [
-        e.replace('5268:', '5298:').replace('5378:', '5408:').replace('2893','2923')
-        for e in ROOF_EVENTS if int(e.split(':')[0]) < 5442]
+    from stg1a_roof_route import approach
+    events = ['600:start:4','2230:left:4','2255:left:4','2280:left:4','2325:start:4'] + approach(pickups=True, stop=5492)
     # Jump through the opened stars, then slide under the second sign.
-    events.extend(['4415:b:18','4634:b:15','5006:b:19','5079:b:19','5143:b:19',
-                   '5233:b:19','5460:down:1200'])
-    for n in (5452,5500,5700,5930,6150,6370,6590):
+    events.extend(['4444:b:18','4663:b:15','5035:b:19','5108:b:19','5172:b:19',
+                   '5262:b:19','5489:down:1200'])
+    for n in (5481,5529,5729,5959,6179,6399,6619):
         events.extend([f'{n}:up:1',f'{n}:a:1'])
     positions = {}
     boss = {}
@@ -63,7 +61,7 @@ def main():
                 '--script-only','--no-audio-file']
     for event in events:
         sys.argv.extend(['--event',event])
-    for frame in (4390,4430,4700,5255,5451,5454,5459,5466,5491,5507,5523,5900,6200,6750,7080,7180,7280,7340,7410,7470):
+    for frame in (4390,4459,4729,5284,5480,5483,5488,5495,5520,5536,5552,5929,6229,6779,7080,7180,7280,7340,7410,7470):
         sys.argv.extend(['--capture',str(frame)])
     retro.main(before_frame=before)
     assert len(clicks) == 12
@@ -71,7 +69,7 @@ def main():
         bit = 8 << i
         assert positions[frame+4][1] & bit
         assert not samples[frame+4][5] & bit, ('remote pickup', i)
-        collected = next(n for n in range(frame+5,5400) if samples[n][5] & bit)
+        collected = next(n for n in range(frame+5,5429) if samples[n][5] & bit)
         before, after = samples[collected-1], samples[collected]
         if i in (1,9):
             assert after[3] == before[3]+1
@@ -83,10 +81,10 @@ def main():
             assert after[4] == before[4]+1
         else:
             assert after[0] == min(24, before[0]+(8 if i in (5,8) else 2))
-    assert samples[5400][3:6] == (3,4,32763)
-    assert samples[5505][-2:] == (53,0) and samples[5506][-2:] == (54,1)
-    assert samples[5452][0] == 24 and samples[5507][0] == 20
-    changes = [h for n,h in boss.items() if 5452<n<=6800 and h!=boss[n-1]]
+    assert samples[5429][3:6] == (3,4,32763)
+    assert samples[5534][-2:] == (53,0) and samples[5535][-2:] == (54,1)
+    assert samples[5481][0] == 24 and samples[5536][0] == 20
+    changes = [h for n,h in boss.items() if 5481<n<=6829 and h!=boss[n-1]]
     assert changes == list(range(76,-1,-4)), changes
     returns=[n for n in hidden if n-1 not in hidden]
     assert returns

@@ -3,8 +3,8 @@
 
 The script follows the same early city route used by test_city_cdda.py,
 serializes the emulator state during the abduction scene, and searches the
-Mega CD PCM RAM for the checked-in city_cham.pcm bytes.  The voice source is
-track 19 at 7.98-11.60 s, extracted by tools/pack_cham_voice.py.
+Mega CD PCM RAM for both clips in city_cham.pcm. The source is track 19
+at 7.98-11.60 s and 52.36-52.94 s, extracted by tools/pack_cham_voice.py.
 """
 import argparse
 import ctypes as ct
@@ -44,7 +44,7 @@ def main():
     state = state_path.read_bytes()
     voice = Path('game/res/audio/city_cham.pcm').read_bytes()
     assert len(state) > 65536, 'emulator state was captured'
-    assert voice[:128] in state, 'Cham voice bank is present in Mega CD PCM RAM'
+    assert voice in state, 'Both voice clips are present in Mega CD PCM RAM'
     print('state %d bytes; Cham voice sample found in PCM RAM' % len(state))
     print('PASS: the original Cham voice is uploaded for the meeting scene')
 

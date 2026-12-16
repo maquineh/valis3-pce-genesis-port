@@ -116,12 +116,17 @@ def pack_room1_window():
     indices = distance.argmin(axis=2)
     error = distance.min(axis=2)
     patterns, entries = {}, []
-    for word in screen:
+    for cell, word in enumerate(screen):
         offset = (word & 2047) * 32
         colors = [(word >> 13 & 3) * 16 + i for b in tiles[offset:offset + 32]
                   for i in (b >> 4, b & 15)]
         line = int(error[colors].sum(axis=0).argmin())
         pixels = indices[colors, line].tolist()
+        # The captor and sword pass behind TIME, the portrait and lives.
+        # Zero pixels still show sprites even on high-priority HUD tiles.
+        if 22 <= cell % 40 <= 25 or not any(pixels):
+            line = 1
+            pixels = [idx or 5 for idx in indices[colors, line].tolist()]
         packed = bytes(a << 4 | b for a, b in zip(pixels[::2], pixels[1::2]))
         tile = patterns.setdefault(packed, ROOM1_HUD_BASE + len(patterns))
         entries.append(line << 13 | tile)

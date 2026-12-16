@@ -276,7 +276,7 @@ void main()
         break;
 
       case CMD_CHAM_VOICE:
-        play_city_voice();
+        play_city_voice(param1);
         break;
 
       case CMD_PLAY_SFX:

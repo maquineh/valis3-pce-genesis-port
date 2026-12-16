@@ -104,8 +104,8 @@ static u8 *room_huds[STAGE1A_ROOM_COUNT] = {
 #define STAGE1A_ROOM1_WALL_Y 248
 #define STAGE1A_ROOM1_TYPE17_SWAP_UPDATE 87
 #define STAGE1A_ROOM1_TYPE18_START_UPDATE 216
-#define STAGE1A_ROOM1_TYPE18_HIDE_UPDATE 283
-#define STAGE1A_ROOM1_TYPE18_STOP_UPDATE 334
+#define STAGE1A_ROOM1_TYPE18_HIDE_UPDATE 302
+#define STAGE1A_ROOM1_TYPE18_STOP_UPDATE 412
 #define STAGE1A_ROOM0_CAMERA_MAX 512
 #define STAGE1A_ROOM3_WALL_X 2032
 #define STAGE1A_ROOM3_CAMERA_LEFT 112
@@ -457,8 +457,8 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
       ? -frame_origin_x - frame_width : frame_origin_x;
     s16 x = anchor_x + origin_x + chunk_screen_x;
     s16 y = anchor_y + frame_origin_y + chunk_y;
-    if (x >= 320 || x + chunk_width <= 0 ||
-        y >= STAGE1A_ACTIVE_HEIGHT || y + chunk_height <= 0)
+    if (x >= 256 || x + chunk_width <= 0 ||
+        y >= STAGE1A_ACTIVE_HEIGHT || y + chunk_height <= 48)
       continue;
 
     u8 slot = *next_slot;
@@ -469,7 +469,7 @@ static void stage1a_draw_event_frame(u8 room, u8 object_type, u8 frame_id,
     bios_sprlist[slot].height = chunk_height / 8 - 1;
     bios_sprlist[slot].tile = tile_base + tile_offset;
     bios_sprlist[slot].palette = palette_line;
-    bios_sprlist[slot].priority = 1;
+    bios_sprlist[slot].priority = y>=48;
     bios_sprlist[slot].h_flip = frame_flip;
     bios_sprlist[slot].v_flip = 0;
     bios_sprlist[slot].next = slot + 1;
@@ -862,11 +862,11 @@ static void stage1a_draw_clock(u8 room, u8 late)
 {
   u16 seconds = (u16)(campaign_clock + CLOCK_HZ - 1) / CLOCK_HZ;
   u16 base = STAGE1A_CLOCK_BASE + (late ? 10 : 0);
-  u16 line = (u16)stage1a_clock_lines[late ? 4 : room] << 13;
+  u16 line = 0x8000 | (u16)stage1a_clock_lines[late ? 4 : room] << 13;
   u16 addr = room == 2 ? STAGE1A_ROOM2_WINDOW_ADDR : STAGE1A_WINDOW_ADDR;
   clock_displayed = seconds;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
-  vdp_ctrl_32 = to_vdp_addr(addr + VDP_PLANE_POS(27, 4, Width64)) | VRAM_W;
+  vdp_ctrl_32 = to_vdp_addr(addr + 54 + ((room==1 || room==2)?256:512)) | VRAM_W;
   vdp_data_16 = line | (base + seconds / 100);
   vdp_data_16 = line | (base + seconds / 10 % 10);
   vdp_data_16 = line | (base + seconds % 10);
@@ -878,10 +878,10 @@ static void stage1a_write_room2_native_hud(u8 late)
                                  (late ? 6 * 40 * 2 : 0));
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   for (u8 row = 0; row < 6; ++row) {
-    vdp_ctrl_32 = to_vdp_addr(STAGE1A_ROOM2_WINDOW_ADDR +
-      VDP_PLANE_POS(0, row, Width64)) | VRAM_W;
-    for (u8 column = 0; column < 20; ++column)
-      vdp_data_32 = *map++;
+    vdp_ctrl_32 = to_vdp_addr(STAGE1A_ROOM2_WINDOW_ADDR + row*64) | VRAM_W;
+    for (u8 column = 0; column < 16; ++column)
+      vdp_data_32 = *map++|0x80008000UL;
+    map+=4;
   }
   stage1a_draw_clock(2, late);
 }
@@ -1205,6 +1205,8 @@ static void stage1a_load_room(u8 room, u16 blank)
     stage1a_room2_early_type20_frame = 0xFF;
   }
   bios_vdp_disp_disable();
+  /* The meeting and fall are composed for a 256-pixel screen. */
+  vdp_ctrl_16=VDP_REG_MODE4|((room==1 || room==2)?0:VDP_MASK_WIDTH_40CELL);
   vdp_ctrl_16 = VDP_REG_WIN_VPOS;
   vdp_ctrl_16 = VDP_REG_WIN_HPOS;
   vdp_ctrl_16 = VDP_REG_PL_SIZE | VDP_PL_W64 |
@@ -1243,7 +1245,18 @@ static void stage1a_load_room(u8 room, u16 blank)
                            res_stage1a_action_sprites,
                            STAGE1A_ACTION_TILE_COUNT * 16);
   if (room == 3) stage1a_upload_word_ram_tiles(1280,res_roof_bursts,120);
-  stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE, res_stage1a_clock_tiles + room * 320, 10);
+  if (room==1) {
+    /* Make the clock opaque over the captor's vertical exit. Palette
+     * one uses index 5 for solid black, unlike transparent index 0. */
+    vdp_ctrl_16=VDP_REG_AUTOINC|2;
+    vdp_ctrl_32=to_vdp_addr(STAGE1A_CLOCK_BASE*32)|VRAM_W;
+    for (u16 i=0;i<320;i+=2) {
+      u16 pixels=*(const u16 *)(res_stage1a_clock_tiles+320+i);
+      for (u8 shift=0;shift<16;shift+=4)
+        if (!(pixels&(15u<<shift))) pixels|=5u<<shift;
+      vdp_data_16=pixels;
+    }
+  } else stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE, res_stage1a_clock_tiles + room * 320, 10);
   if (room == 2)
     stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE + 10, res_stage1a_clock_tiles + 4 * 320, 10);
   stage1a_restore_default_plane_bases();
@@ -1300,9 +1313,18 @@ static void stage1a_load_room(u8 room, u16 blank)
     /* Plane A is opaque here. Keep TIME and its label above the scenery
      * and independent of horizontal scrolling. */
     bios_plane_fill(to_vdp_addr(STAGE1A_WINDOW_ADDR) | VRAM_W, 63, 1, blank);
-    bios_load_map(to_vdp_addr(STAGE1A_WINDOW_ADDR + 2 * 128) | VRAM_W,
-                  STAGE1A_STATE_HUD_COLS - 1, STAGE1A_STATE_HUD_ROWS - 1,
-                  room_huds[room]);
+    if (room==1) {
+      const u16 *cells=(const u16 *)res_stage1a_room1_hud;
+      bios_plane_fill(to_vdp_addr(STAGE1A_WINDOW_ADDR)|VRAM_W,63,0,cells[0]|0x8000);
+      for (u8 row=0;row<STAGE1A_STATE_HUD_ROWS;++row) {
+        vdp_ctrl_32=to_vdp_addr(STAGE1A_WINDOW_ADDR+(row+2)*64)|VRAM_W;
+        for (u8 col=0;col<32;++col) vdp_data_16=cells[row*40+col]|0x8000;
+      }
+    } else {
+      bios_load_map(to_vdp_addr(STAGE1A_WINDOW_ADDR + 2 * 128) | VRAM_W,
+                    STAGE1A_STATE_HUD_COLS - 1, STAGE1A_STATE_HUD_ROWS - 1,
+                    room_huds[room]);
+    }
     stage1a_draw_clock(room, 0);
     vdp_ctrl_16 = VDP_REG_WIN_ADDR | (STAGE1A_WINDOW_ADDR >> 10);
     vdp_ctrl_16 = VDP_REG_WIN_VPOS | 6;
@@ -1363,7 +1385,13 @@ void main(void)
   bios_vdp_disp_disable();
   stage1a_upload_base_tiles();
 
-  if (engine_resume_position(FILE_STAGE1A_MMD, &saved_x, &saved_y)) {
+  if (*ga_reg_comcmd4 == CITY_MEETING_MARKER) {
+    *ga_reg_comcmd4 = 0;
+    room = 1;
+    x = stage1a_player_spawn_x[room];
+    y = stage1a_player_spawn_y[room];
+    grounded = 0;
+  } else if (engine_resume_position(FILE_STAGE1A_MMD, &saved_x, &saved_y)) {
     if (saved_x & STAGE1A_SAVE_MARK) {
       room = (u8)((saved_x >> 11) & 3);
       x = saved_x & 0x07FF;
@@ -1387,11 +1415,24 @@ void main(void)
   /* Disc track 22 is PCE track 38. Keep it running across room changes. */
   engine_repeat_cdda(22);
   stage1a_load_room(room, blank);
+  /* Entering from CITY (or a save) skips the end-of-loop draw normally
+   * done on leaving room 0. Queue both actors before the first VBlank. */
+  if (room == 1) {
+    u8 end = 0;
+    x=32; y=208;
+    stage1a_draw_player_pieces(STAGE1A_ROOM1_WALK_TILE_BASE, x, y,
+                              stage1a_room1_walk_ticks[0], flip, &end);
+    stage1a_draw_event_sprites(room, &end);
+    if (end) bios_sprlist[end - 1].next = 0;
+    bios_copy_sprlist();
+    story_dialogue(1);
+  }
   if (room == 3) camera_x = stage1a_camera_for_room3(x, camera_x);
 
   for (;;)
   {
     bios_vblank_wait_default();
+    if (room==1 && !story_skip) meeting_lights();
     if (room == 3) { party_vblank(); roof_hud(player_hp, action_charge); roof_reward_upload(); }
     if (room == 3 && room3_reveal == ROOM3_WAIT_FOR_VBLANK) {
       bios_vdp_disp_enable();
@@ -1523,33 +1564,22 @@ void main(void)
           dash_this_update = 0;
         }
       }
-      u8 was_grounded = grounded;
       u8 attack_flip = flip;
       if (room == 3 && grounded && (pad & PAD_DOWN) && !dash_this_update && !action_tick) {
         if (pad & PAD_LEFT) flip = 1;
         else if (pad & PAD_RIGHT) flip = 0;
         pad &= ~(PAD_LEFT | PAD_RIGHT);
       }
-      if (!(room==1 && !story_skip && stage1a_room1_event_tick>=35 &&
-            stage1a_room1_event_tick<282) &&
-          !(room == 3 && cast_frame && grounded) && (room < 2 || room == 3) && (!action_tick || !grounded) && !dash_this_update)
+      /* PCE back30j 2396..2426: the first beetle's recoil replaces
+       * horizontal walking until the 31st update, even with Right held. */
+      u16 motion_pad = pad;
+      if (room==3 && stage1a_type2.player_hit_timer > STG1A_PLAYER_HURT_TICKS-31)
+        motion_pad &= ~(PAD_LEFT | PAD_RIGHT);
+      if (!(room == 3 && cast_frame && grounded) && (room == 0 || room == 3) && (!action_tick || !grounded) && !dash_this_update)
         stage1a_source_step(room, &x, &y, &x_fraction, &x_speed, &y_speed,
-                           &grounded, &jump_hold_updates, pad,
+                           &grounded, &jump_hold_updates, motion_pad,
                            update == 0 && !run_down_combo && (bios_joy1_hit & PAD_B), &flip);
       if (room == 3 && action_tick) flip = attack_flip;
-      if (room == 1) {
-        /* A subpixel step can leave X unchanged while the walk still advances. */
-        if (grounded) {
-          room1_air_pose = 0;
-          if (!x_speed) room1_walk_tick = 0;
-          else if (++room1_walk_tick > STAGE1A_ROOM1_WALK_TICKS) room1_walk_tick = 1;
-        } else if (was_grounded && y_speed < 0) {
-          room1_walk_tick = 0;
-          room1_air_pose = STAGE1A_ROOM1_JUMP_FRAME;
-        } else if (y_speed >= 16 || (room1_air_pose == STAGE1A_ROOM1_JUMP_FRAME && y_speed >= 2)) {
-          room1_air_pose = STAGE1A_ROOM1_FALL_FRAME;
-        }
-      }
       if (room == 0) {
         if (!grounded || !x_speed || !x) room1_walk_tick = 0;
         else if (++room1_walk_tick > STAGE1A_ROOM1_WALK_TICKS) room1_walk_tick = 1;
@@ -1564,12 +1594,12 @@ void main(void)
             room3_walk_tick = 1;
         }
         u16 beetle_camera=stage1a_camera_for_room3(x,camera_x);
-        if (x < 690 && !roof_arena) {
+        if (!roof_arena) {
           if (ice_ticks[ROOF_COUNT+1]) {
             --ice_ticks[ROOF_COUNT+1];
             if (stage1a_type2.hit_timer) --stage1a_type2.hit_timer;
             if (stage1a_type2.player_hit_timer) --stage1a_type2.player_hit_timer;
-          } else if (!roof_freeze) stage1a_flyer_step(&stage1a_type2, &x, beetle_camera);
+          } else if (!roof_freeze) stage1a_flyer_step(&stage1a_type2, &x, beetle_camera, motion_pad);
         }
         else {
           stage1a_type2.active = 0;
@@ -1625,11 +1655,19 @@ void main(void)
 
       }
       stage1a_update_event_objects(room);
+      if (room==1) {
+        u16 t=stage1a_room1_event_tick;
+        meeting_pose(t,&x,&y,&room1_walk_tick,&room1_air_pose);
+        /* Do not step past a page on a double-update PAL frame. */
+        if (t==87 || t==188 || t==216 || t==282) break;
+      }
       if (room == 2) stage1a_update_room2_script();
+      if (room==2 && stage1a_room2_script_tick==705) break;
     }
 
     if (room == 2 && stage1a_room2_script_tick >=
                      STAGE1A_ROOM2_SCRIPT_DURATION) {
+      if (!story_skip) story_fade(32);
       room = 3;
       x = stage1a_player_spawn_x[room];
       y = stage1a_player_spawn_y[room];
@@ -1642,7 +1680,8 @@ void main(void)
       action_charge = run_down_window = 0;
       stage1a_load_room(room, blank);
     } else if ((room == 0 && x >= STAGE1A_ROOM0_EXIT_X) ||
-        (room == 1 && y >= STAGE1A_ROOM1_EXIT_Y)) {
+        (room == 1 && y >= (story_skip?280:STAGE1A_ROOM1_EXIT_Y))) {
+      if (room==1 && !story_skip) story_fade(52);
       ++room;
       room1_walk_tick = room1_air_pose = 0;
       x = stage1a_player_spawn_x[room];
@@ -1774,7 +1813,9 @@ void main(void)
     }
     if (room == 3 && room3_reveal == ROOM3_DRAW_FIRST_SAT)
       room3_reveal = ROOM3_WAIT_FOR_VBLANK;
-    if ((bios_joy1_hit & PAD_START) && !run_down_combo) {
+    if ((bios_joy1_hit & PAD_START) && (room==1 || room==2)) {
+      story_skip=1;
+    } else if ((bios_joy1_hit & PAD_START) && !run_down_combo) {
       stage1a_leave();
       engine_save_position(FILE_STAGE1A_MMD,
                            STAGE1A_SAVE_MARK | ((u16)room << 11) |

@@ -45,11 +45,16 @@ def main():
     coast = (2453, 2620, 2621, 2622, 2633, 2748, 2749, 2750, 2753)
     # Combat changes how much HP survives the roof. Locate the life loss
     # from campaign RAM instead of assuming one fixed lethal hit frame.
-    probes = range(8785, 8960, 8)
+    # The subtitled rescue movie can add 44 frames before the coast.
+    # Allow that load time, then leave a full slope's walk after respawn.
+    # Sample every four frames so we catch the first visible pose before
+    # invulnerability starts blinking the player off for four frames.
+    probes = range(8785, 9024, 4)
+    after_respawn = 9160
     captures = run_case(args, 'route', args.output / 'save',
                         ['600:start:4', '2230:left:4', '2255:left:4', '2280:left:4',
                          '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680"],
-                        [*roof, 8625, *probes, 9100], 9305)
+                        [*roof, 8625, *probes, after_respawn], 9305)
     def lives(frame):
         return (captures / f'ram_{frame}.bin').read_bytes()[0xf506]
     initial = lives(8625)
@@ -62,10 +67,16 @@ def main():
         feet = foot_line(image, centre, coast=frame == 4250)
         check(158 <= feet <= 170 if frame == 2610 else feet == 200,
               f'STG1A frame {frame} boot line y={feet}')
-        r, g, b = image.getpixel((5, 200))
-        check((r > 125 and g < 50 and b < 50) if frame < 3000 else
-              (85 < r < 115 and 85 < g < 115 and 50 < b < 80),
-              f'STG1A frame {frame} roof edge at y=200')
+        if frame < 3000:
+            r, g, b = image.getpixel((5, 200))
+            edge = r > 125 and g < 50 and b < 50
+        else:
+            # Two repeats of the roof cap. A single sample can land on a
+            # black seam when the camera advances by one extra update.
+            cap = [85 < r < 115 and 85 < g < 115 and 50 < b < 80
+                   for r, g, b in (image.getpixel((x, 200)) for x in range(4, 12))]
+            edge = cap[:4] == cap[4:] and sum(cap) == 6
+        check(edge, f'STG1A frame {frame} roof edge at y=200')
 
     captures = run_case(args, 'coast', args.output / 'coast-save',
                         ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600'],
@@ -73,7 +84,7 @@ def main():
     heights = (Path(__file__).resolve().parents[1] /
                'game/res/gfx/stage2_state_floor.bin').read_bytes()
     offset = symbol(args.artifacts, 'stage2')
-    for frame in (*coast, 8625, respawn, 9100):
+    for frame in (*coast, 8625, respawn, after_respawn):
         if frame >= 8625:
             captures = campaign
         image = Image.open(captures / f'frame_{frame}.png').convert('RGB')
@@ -94,7 +105,7 @@ def main():
             check(abs(feet - y - 16) <= 2, f'STG2A frame {frame} boot line y={feet}')
         if frame == respawn:
             check(32 <= x < 100, 'respawn returns to the opening platform')
-        if frame == 9100:
+        if frame == after_respawn:
             check(x > 256, 'movement resumes across the first slope after death')
 
 

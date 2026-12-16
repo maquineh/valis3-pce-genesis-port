@@ -32,6 +32,7 @@ static Leaper enemies[2];
 #include "city_combat.h"
 #include "city_late.h"
 #include "city_cinema.h"
+#include "stage1a_text.h"
 
 static u16 column_offset(u16 x)
 {
@@ -377,7 +378,7 @@ void main(void)
     VDP_REG_MODE3|2,VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS|4,0};
   u16 x=32,y=160;
   enum Room start=STREET;
-  engine_resume_position(FILE_STAGE1_MMD,&x,&y);
+  u8 resumed=engine_resume_position(FILE_STAGE1_MMD,&x,&y);
   if (x>=CITY_MOVIE_FALL) {
     resume_movie_tick=x-CITY_MOVIE_FALL; start=FALL; x=origins[FALL]+192;
   } else if (x>=CITY_MOVIE_MEETING) {
@@ -398,6 +399,11 @@ void main(void)
   /* PCE city playback repeats LBA 112021..122668 (track 38).
    * The mixed-mode Mega CD image places that recording on track 22. */
   engine_repeat_cdda(start==BOSS ? 27 : 22);
+  if (start==STREET && !resumed) {
+    draw();
+    dialogue_box(BIOS_VDP_DEFAULT_PLANEA+7*128+4,0xe000|700,0xf761,
+                 "YUKO:\nSomeone stole my Sword\nof Valis. I have to\nget it back!",151,0);
+  }
   for (;;) {
     bios_vblank_wait_default();
     ++scene_tick; ++cloud_tick;
@@ -418,7 +424,16 @@ void main(void)
         player_step();
         if (room==ROOF || room==LATE) collect_city_items();
       }
-      if (room==STREET && xpos>=744) load_room(MEETING,24,168);
+      if (room==STREET && xpos>=744) {
+        /* Keep the Genesis street, then use the same meeting, fall and
+         * rooftops as the direct STG1A route. Old city saves still load. */
+        bios_vdp_disp_disable();
+        reset_scroll();
+        save_city_items();
+        *ga_reg_comcmd4 = CITY_MEETING_MARKER;
+        next_module = FILE_STAGE1A_MMD;
+        return;
+      }
       else if (room==ROOF) {
         update_enemies();
         if ((!hp || feet>224) && !retry_city_room()) return;

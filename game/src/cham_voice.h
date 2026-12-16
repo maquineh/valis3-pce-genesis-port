@@ -20,12 +20,13 @@ static void prepare_city_voice(void)
   uploaded=1;
 }
 
-static void play_city_voice(void)
+static void play_city_voice(u16 reaction)
 {
-  /* 32,552 Hz PCM clock, 11 fractional pitch bits, 11,025 Hz recording. */
-  const u16 pitch=694;
+  /* 32,552 Hz clock. Request at 8820 Hz and reaction at 11025 Hz. */
+  const u16 pitch=reaction?694:555;
   const u16 base=(u16)(CITY_SFX_BANKS*CITY_SFX_BANK_BYTES);
-  const u16 silence=(u16)(base+city_cham_voice_end-city_cham_voice-2);
+  const u16 start=base+(reaction?32000:0);
+  const u16 silence=base+(reaction?city_cham_voice_end-city_cham_voice:32000)-2;
   *PCM_CDISABLE=0xff;
   *PCM_CTRL=CHANNEL(1);
   *PCM_ENV=0xff;
@@ -34,6 +35,6 @@ static void play_city_voice(void)
   *PCM_FDH=pitch>>8;
   *PCM_LSL=(u8)silence;
   *PCM_LSH=silence>>8;
-  *PCM_ST=base>>8;
+  *PCM_ST=start>>8;
   *PCM_CDISABLE=0xfc;
 }

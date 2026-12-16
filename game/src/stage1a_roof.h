@@ -310,9 +310,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
       const RoofSpawn *s = &roof_spawn[i];
       RoofActor *e = &roof_actors[i];
       if (!e->age) {
-        if (!s->guard && e->y>=320) {
-          if (!beetle_return(s->x,camera)) continue;
-        } else if (x < s->trigger) continue;
+        if (s->guard ? x < s->trigger : !beetle_return(s->x,camera)) continue;
         e->x = s->x;
         roof_dir[i] = -1;
         roof_motion[i]=(BeetleMotion){.vx=x<s->x?-1:1};
@@ -340,10 +338,9 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
         }
       } else if (!e->hit) {
         if (e->age>1) beetle_step(x,&e->x,&e->y,&roof_motion[i]);
-        if (e->y>=320 || e->x<0 || e->x>=2048) {
-          /* A fall may activate the original spawn again behind the player.
-           * Defeated beetles stay dead. */
-          if (e->y>=320) e->age=0;
+        if (beetle_outside(e->x,e->y,camera)) {
+          /* Only leaving the playfield resets age. A kill keeps it set. */
+          e->age=0;
           e->hp=0;
           continue;
         }

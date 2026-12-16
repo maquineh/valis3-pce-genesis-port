@@ -8,12 +8,20 @@ typedef struct {
   u8 half,phase,delay,air;
 } BeetleMotion;
 
-/* Recheck fallen spawns as the PCE camera scrolls. Edge bands inferred
- * from the rooftop traces, including boss1 frames 2586 and 3189. */
+/* PCE $55F4 checks spawn columns -3,-2 and 17,18 relative to the
+ * camera tile. All four beetle anchors are at tile centre (+8). */
 static u8 beetle_return(s16 spawn,s16 camera)
 {
   s16 offset=spawn-camera;
   return (offset>=-55 && offset<=-24) || (offset>=265 && offset<=296);
+}
+
+/* $5BF7 releases the spawn even if the beetle is still falling.
+ * Check after motion, independently of the spawn column. */
+static u8 beetle_outside(s16 x,s16 y,s16 camera)
+{
+  s16 offset=x-camera;
+  return offset < -64 || offset >= 320 || y < -64 || y >= 320;
 }
 
 /* PCE $8150. Move with the previous velocity before choosing the

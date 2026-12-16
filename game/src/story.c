@@ -2,6 +2,8 @@
 #include <main/bios.h>
 #include <main/io.def.h>
 #include <main/vdp.h>
+#include "story_english.h"
+#include "story_font.h"
 
 extern u8 next_module;
 
@@ -10,6 +12,71 @@ static u16 history_words[48128 / 2];
 static u16 used;
 static u16 last_timer;
 static u32 elapsed;
+
+/* The movie uses tiles 0..1279 and plane A at $C000. The H32 window
+ * has its own map, so clearing a caption reveals the latest frame. */
+#define CAPTION_TILE 1280
+#define CAPTION_MAP 0xb000
+#define TENTH_TICKS 3255UL
+/* CD-DA starts about 0.4 s after the play command on Genesis Plus GX. */
+#define CD_LEAD_IN (4 * TENTH_TICKS)
+
+static void caption_init(void)
+{
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_16 = VDP_REG_WIN_ADDR | (CAPTION_MAP >> 10);
+  vdp_ctrl_32 = to_vdp_addr(CAPTION_TILE * 32) | VRAM_W;
+  for (u16 i = 0; i < sizeof(caption_font) / 8; ++i) {
+    for (u16 y = 0; y < 8; ++y) {
+      u8 row = caption_font[i][y];
+      u32 pixels = 0;
+      for (u8 mask = 16; mask; mask >>= 1)
+        pixels = (pixels << 4) | ((row & mask) ? 15 : 0);
+      vdp_data_32 = pixels << 8;
+    }
+  }
+}
+
+static void caption_row(u16 row, const char *s, u16 len)
+{
+  u16 left = (32 - len) / 2;
+  vdp_ctrl_32 = to_vdp_addr(CAPTION_MAP + row * 64) | VRAM_W;
+  for (u16 x = 0; x < 32; ++x) {
+    u16 cell = 0;
+    if (x >= left && x < left + len)
+      cell = 0x6000 | (CAPTION_TILE + s[x-left] - ' ');
+    vdp_data_16 = cell;
+  }
+}
+
+static u16 line_size(const char *s)
+{
+  u16 n = 0;
+  while (s[n] && s[n] != '\n') ++n;
+  return n;
+}
+
+static void caption_step(const StoryCue **cue, const char **visible)
+{
+  /* Use the CD clock even on still frames and across Word RAM refills. */
+  u32 time = elapsed > CD_LEAD_IN ? elapsed - CD_LEAD_IN : 0;
+  while ((*cue)->text && time >= (*cue)->end * TENTH_TICKS) ++*cue;
+  const char *text = time >= (*cue)->start * TENTH_TICKS ? (*cue)->text : 0;
+  if (text == *visible) return;
+  *visible = text;
+  if (!text) {
+    vdp_ctrl_16 = VDP_REG_WIN_VPOS;
+    return;
+  }
+  u16 n = line_size(text);
+  u16 top = text[n] ? 24 : 26;
+  caption_row(top, text, n);
+  if (text[n]) {
+    text += n + 1;
+    caption_row(26, text, line_size(text));
+  }
+  vdp_ctrl_16 = VDP_REG_WIN_VPOS | 0x80 | top;
+}
 
 static void update_time(void)
 {
@@ -63,7 +130,10 @@ static void upload(const u16 *data, u16 words)
     u16 address = *data++, count = *data++;
     if (address == 0xffff) {
       vdp_ctrl_32 = CRAM_W;
-      for (u16 i = 0; i < count; ++i) vdp_data_16 = data[i];
+      /* Captions use white at line 3, index 15. The encoder leaves this
+       * entry black or white during speech. Keep other colours intact. */
+      for (u16 i = 0; i < count; ++i)
+        vdp_data_16 = i == 63 && !data[i] ? 0xeee : data[i];
     } else if (count < 16) {
       vdp_ctrl_32 = to_vdp_addr(address) | VRAM_W;
       for (u16 i = 0; i < count; ++i) vdp_data_16 = data[i];
@@ -84,11 +154,14 @@ void main(void)
   };
   const u16 *page = (const u16 *)(WORD_RAM + STORY_OFFSET);
   const u16 track = page[0];
+  const StoryCue *cue = chapters[track - 6];
+  const char *visible = 0;
   const u16 *record = page + 3;
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
   bios_clear_vram();
+  caption_init();
   bios_sprlist[0].pos_y = 0;
   bios_sprlist[0].next = 0;
   bios_vdp_disp_enable();
@@ -103,6 +176,7 @@ void main(void)
     while (elapsed < deadline) {
       bios_vblank_wait_default();
       update_time();
+      caption_step(&cue, &visible);
       if (bios_joy1_hit & PAD_START) { skip = 1; break; }
     }
     if (skip || !blocks) break;
@@ -120,6 +194,9 @@ void main(void)
       update_time();
       upload(data, size / 2);
       update_time();
+      /* Dense sequences (notably track 9) can run for seconds without
+       * entering the deadline wait. Keep subtitles live while decoding. */
+      caption_step(&cue, &visible);
       record += (compressed + 1) / 2;
     }
   }

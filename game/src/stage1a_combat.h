@@ -4,7 +4,6 @@
 #include "stage1a_beetle.h"
 
 enum {
-  STG1A_FLYER_SPAWN_AT = 239,
   STG1A_FLYER_WALL_X = 248,
   STG1A_FLYER_HP = 2,
   STG1A_CONTACT_DAMAGE = 2,
@@ -64,7 +63,7 @@ static u8 stage1a_wave_step(Stage1AWave *wave, Stage1AFlyer *enemy)
   return STG1A_FLYER_HIT;
 }
 
-static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera)
+static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera, u16 move)
 {
   if (enemy->hit_timer) --enemy->hit_timer;
   u8 hurt_ticks = enemy->player_hit_timer;
@@ -73,7 +72,8 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera)
     u8 age = STG1A_PLAYER_HURT_TICKS - hurt_ticks;
     /* PCE trace: 31 held updates, then three Q4 decay steps at ages
      * 33, 35 and 39. The hurt timer supplies the elapsed-update clock. */
-    if (age <= 31 || age == 33 || age == 35 || age == 39) {
+    if (age <= 31 || (!(move & (PAD_LEFT | PAD_RIGHT)) &&
+                      (age == 33 || age == 35 || age == 39))) {
       if (enemy->player_knockback_direction < 0) {
         if (*player_x) --*player_x;
       } else if (*player_x < STG1A_FLYER_WALL_X) {
@@ -82,9 +82,8 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera)
     }
     enemy->player_hit_timer = hurt_ticks;
   }
-  if (!enemy->path_started || (!enemy->active && enemy->hp && enemy->y_q4>=320*16)) {
-    if (enemy->path_started ? !beetle_return(392,camera) :
-        *player_x < STG1A_FLYER_SPAWN_AT) return;
+  if (!enemy->active) {
+    if ((enemy->path_started && !enemy->hp) || !beetle_return(392,camera)) return;
     enemy->trace_index=0;
     enemy->frame_index=0;
     enemy->contact_active=0;
@@ -99,13 +98,13 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera)
     enemy->y_q4=192*16;
     return;
   }
-  if (!enemy->active || !enemy->hp || enemy->hit_timer) return;
+  if (!enemy->hp || enemy->hit_timer) return;
   s16 x=enemy->x_q4>>4, y=enemy->y_q4>>4;
   ++enemy->trace_index;
   beetle_step(*player_x,&x,&y,&enemy->motion);
   enemy->x_q4=x*16;
   enemy->y_q4=y*16;
-  if (y>=320 || x<0) enemy->active=0;
+  if (beetle_outside(x,y,camera)) enemy->active=0;
   enemy->frame_index=beetle_pose(enemy->motion.air,enemy->trace_index);
 }
 

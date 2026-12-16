@@ -57,6 +57,9 @@
 
 /* Main CPU's otherwise unused command words carry transient module state. */
 #define SCENE_RESUME_MARKER 0x5633
+/* Live transition from the cartridge street into STG1A's meeting.
+ * Uses the same one-shot command word as CONTINUE, without touching BRAM. */
+#define CITY_MEETING_MARKER 0x5634
 #define SCENE_SAVE_ERROR_MARKER 0x5345
 
 #endif
