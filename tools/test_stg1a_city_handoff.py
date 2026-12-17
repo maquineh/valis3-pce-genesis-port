@@ -14,7 +14,7 @@ import wave
 
 import numpy as np
 from PIL import Image
-from scipy.signal import correlate, resample_poly
+from scipy.signal import correlate
 
 import test_megacd_libretro as retro
 
@@ -41,21 +41,28 @@ def check_jump(output):
         assert abs(int(y.min())+48 - expected_y) <= 2, tick
 
 
-def check_reaction(output, frame):
+def check_scream(output, frame):
     voice = Path(__file__).resolve().parents[1]/'game/res/audio/city_cham.pcm'
     samples = np.fromfile(voice, dtype=np.uint8)[32000:-2].astype(float)
-    pcm = resample_poly(np.where(samples < 128, -samples, samples-128), 4, 1)
+    samples = np.where(samples < 128, -samples, samples-128)
+    # RF5C164 playback clock, including the rounded frequency register.
+    hz = 12500000 / 384 * 462 / 2048
+    assert 1.0 < len(samples)/hz < 1.2
     with wave.open(str(output/'audio.wav'), 'rb') as audio:
         rate = audio.getframerate()
-        start = round((frame-12)*rate/59.923)
+        pcm = np.interp(np.arange(0, len(samples), hz/rate), np.arange(len(samples)), samples)
+        start = round((frame-6)*rate/59.923)
         audio.setpos(start)
-        recorded = np.frombuffer(audio.readframes(rate), '<i2').reshape(-1, 2).mean(1)
+        recorded = np.frombuffer(audio.readframes(2*rate), '<i2').reshape(-1, 2).mean(1)
     scores = correlate(recorded, pcm, mode='valid')
     i = int(scores.argmax())
     strength = scores[i]/np.linalg.norm(pcm)/np.linalg.norm(recorded[i:i+len(pcm)])
     offset = (start+i)*59.923/rate-frame
-    print('Capture reaction', round(strength, 3), 'offset', round(offset, 2), 'frames')
-    assert strength > .4 and abs(offset) < 5
+    print('Cham scream', round(strength, 3), 'offset', round(offset, 2), 'frames')
+    assert strength > .4 and abs(offset-24) < 4
+    # A truncated clip or a repeated gasp must not pass on the attack alone.
+    tail = slice(round(.60*rate), round(.90*rate))
+    assert np.corrcoef(pcm[tail], recorded[i:i+len(pcm)][tail])[0, 1] > .3
 
 
 def main():
@@ -157,7 +164,7 @@ def main():
         assert abs(page[2]/59.923-seconds) < .5, (page, seconds)
     assert 345 <= pages[-1][-1] <= 365
     check_jump(args.output)
-    check_reaction(args.output, first+pages[5][2])
+    check_scream(args.output, first+pages[5][2])
     if not args.direct:
         assert 145 <= street <= 160 and scenes[-2:] == [2, 11]
     (args.output/'timeline.json').write_text(json.dumps(timeline))

@@ -33,6 +33,7 @@ def main():
     stars = [(248,160),(392,128),(520,112),(680,112),(744,112),(840,128),
              (936,112),(1032,112),(1272,128),(1384,128),(1480,128),(1640,96)]
     clicks = []
+    rewards = {}
     samples = {}
     assert pointer_word((12,15),(1500,896)) == 0
 
@@ -52,6 +53,8 @@ def main():
         if 60 <= ram[addresses['roof_vanish']^1] < 180:
             hidden.append(frame)
         positions[frame]=word('roof_boss'), word('roof_open'), word('roof_rng')
+        if frame < 5430:
+            rewards[frame] = [ram[(addresses['reward_kind']+i)^1] for i in range(12)]
         boss[frame] = word('roof_boss',6)
         samples[frame] = (ram[0xf502],ram[0xf507],word('roof_spell_hits'),
                           ram[0xf505],ram[0xf506],struct.unpack_from('<H',ram,0xf51e)[0],ram[0xf503],ram[addresses['cast_frame']^1],ram[addresses['fire_age']^1])
@@ -70,17 +73,22 @@ def main():
         assert positions[frame+4][1] & bit
         assert not samples[frame+4][5] & bit, ('remote pickup', i)
         collected = next(n for n in range(frame+5,5429) if samples[n][5] & bit)
+        kind = rewards[frame+4][i]
+        fixed = {1:4, 4:7, 5:3, 8:3, 9:4, 10:0, 11:6}
+        assert kind in ((fixed[i],) if i in fixed else (0,2,3)), (i,kind)
+        assert all(rewards[t][i] == kind for t in range(frame+4, collected+1))
         before, after = samples[collected-1], samples[collected]
         if i in (1,9):
             assert after[3] == before[3]+1
         elif i == 4:
             assert before[1] == 255 and after[1] == 7
-        elif i == 10:
-            assert after[6] == before[6]+4
+        elif kind == 0:
+            assert after[6] == min(24, before[6]+4)
         elif i == 11:
             assert after[4] == before[4]+1
         else:
-            assert after[0] == min(24, before[0]+(8 if i in (5,8) else 2))
+            assert after[0] == min(24, before[0]+(8 if kind == 3 else 2))
+    print('Star rewards', rewards[5428])
     assert samples[5429][3:6] == (3,4,32763)
     assert samples[5534][-2:] == (53,0) and samples[5535][-2:] == (54,1)
     assert samples[5481][0] == 24 and samples[5536][0] == 20

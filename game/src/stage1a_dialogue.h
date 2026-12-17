@@ -9,7 +9,21 @@ static void meeting_lights(void)
               t<60?0x206:t<68?0x204:0x402;
   if (++meeting_flash==165) meeting_flash=0;
 }
-#define MEETING_LIGHTS() meeting_lights()
+/* Start on the held pose, after the text has appeared. A fast page
+ * advance still gets the cue once. Start skips the scene entirely. */
+static void meeting_frame(u16 tick)
+{
+  meeting_lights();
+#ifdef VALIS3_PAL
+  const u16 cue=20;
+#else
+  const u16 cue=24;
+#endif
+  if (stage1a_room1_event_tick==STAGE1A_ROOM1_TYPE17_SWAP_UPDATE &&
+      (tick==cue || (tick<cue && (bios_joy1_hit&(PAD_A|PAD_C)))))
+    engine_audio_command(CMD_CHAM_VOICE,1);
+}
+#define MEETING_FRAME(t) meeting_frame(t)
 #include "stage1a_text.h"
 
 static void story_fade(u8 hold)
@@ -33,7 +47,7 @@ static void story_fade(u8 hold)
 #endif
   }
 #ifdef VALIS3_PAL
-  hold=hold*5/6;
+  hold=story_sixths(hold*5);
 #endif
   while (hold--) bios_vblank_wait_default();
 }
@@ -69,7 +83,6 @@ static void story_dialogue(u8 room)
       meeting_line("CHAM:\nWhat?! How did you find\nme so quickly?",118,0);
       break;
     case STAGE1A_ROOM1_TYPE17_SWAP_UPDATE:
-      engine_audio_command(CMD_CHAM_VOICE,1);
       meeting_line("CHAM:\nAaaaaaah...!",138,0);
       break;
     case 188:

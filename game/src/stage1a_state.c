@@ -652,17 +652,19 @@ static void stage1a_draw_action_sprites(u8 frame, u16 x, u16 y, u16 camera_x,
       &stage1a_action_assets[item->sprite_id];
     s16 left = (s16)x - (s16)camera_x +
       (flip ? -item->x - asset->width : item->x);
-    /* Hurt poses 18/19 mirror slide frames 13/12. */
+    /* PCE damage trace 318..363 faces left. The shared slide and
+     * walk tiles face right. Only the dedicated hurt tiles have
+     * the source's horizontal flip baked into their pixels. */
     if (item->sprite_id == 18 || item->sprite_id == 19) {
       asset = &stage1a_action_assets[31-item->sprite_id];
-      stage1a_draw_action_piece(asset, left, (s16)y + item->y, !flip, next_slot);
+      stage1a_draw_action_piece(asset, left, (s16)y + item->y, flip, next_slot);
     } else if (item->sprite_id >= 21) {
-      /* Item tiles 1216..1228 overlap hurt frames. Reuse the same
-       * transformed walking patterns, mirrored like the native hurt SAT. */
+      /* Item tiles 1216..1228 overlap the recovery frames. */
       static const u8 walk_offset[] = {32,40,56,64};
       stage1a_draw_sprite(STAGE1A_ROOM3_WALK_TILE_BASE+walk_offset[item->sprite_id-21],
-                          left, (s16)y+item->y, asset->width, asset->height,3,!flip,next_slot);
-    } else stage1a_draw_action_piece(asset, left, (s16)y + item->y, flip, next_slot);
+                          left, (s16)y+item->y, asset->width, asset->height,3,flip,next_slot);
+    } else stage1a_draw_action_piece(asset, left, (s16)y + item->y,
+                                    item->sprite_id>=16 ? !flip : flip, next_slot);
   }
 }
 
@@ -709,10 +711,17 @@ static void roof_rescue(s16 x,s16 y)
   roof_invul=roof_hurt=0;
   fire_age=cast_frame=0;
   stage1a_wave.ticks=previous_wave.ticks=0;
+  /* Measured native explosion onsets relative to the fatal hit. */
+  static const u16 blast[]={1,37,73,109,146,183,219,256,291};
+  u8 next_blast=0;
   for (u16 t=1;t<=778;t++) {
     bios_vblank_wait_default();
     if (bios_joy1_hit&PAD_START) break;
     roof_lights();
+    if (next_blast<9 && t==blast[next_blast]) {
+      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_EXPLOSION);
+      ++next_blast;
+    }
     if (t==1) party_vblank();
     if (t==2) stage1a_upload_word_ram_tiles(644,res_roof_rescue,40);
     if (t==3) {
@@ -1243,7 +1252,7 @@ static void stage1a_load_room(u8 room, u16 blank)
     bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(
                              STAGE1A_ACTION_TILE_BASE)),
                            res_stage1a_action_sprites,
-                           STAGE1A_ACTION_TILE_COUNT * 16);
+                           208 * 16 /* IDs 21..24 reuse walk tiles */);
   if (room == 3) stage1a_upload_word_ram_tiles(1280,res_roof_bursts,120);
   if (room==1) {
     /* Make the clock opaque over the captor's vertical exit. Palette
@@ -1363,9 +1372,66 @@ static void stage1a_leave(void)
 
 #include "stage1a_dialogue.h"
 
+/* Window rows below the HUD, using the unused tail of the action bank.
+ * One tile per column. Keep the same palette as the rooftop actors. */
+static void boss_caption(const char *line)
+{
+  u8 n=0;
+  while (line[n]) ++n;
+  u8 left=(40-n)/2;
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  for (u8 i=0;i<40;i++) {
+    u8 c=i>=left && i<left+n ? line[i-left] : ' ';
+    vdp_ctrl_32=to_vdp_addr((1205+i)*32)|VRAM_W;
+    for (u8 y=0;y<8;y++) {
+      u8 bits=caption_font[c-' '][y];
+      u32 pixels=0;
+      for (u8 x=0;x<8;x++) pixels=pixels<<4|((bits&(32>>x))?15:14);
+      vdp_data_32=pixels;
+    }
+  }
+  vdp_ctrl_32=to_vdp_addr(STAGE1A_WINDOW_ADDR+6*128)|VRAM_W;
+  for (u8 i=0;i<40;i++) vdp_data_16=0xe000|(1205+i);
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|7;
+}
+
+#ifdef VALIS3_PAL
+#define VOICE_FRAME(n) (((n)*5+3)/6)
+#else
+#define VOICE_FRAME(n) (n)
+#endif
+
+
+/* The roll is 32 pixels wide. Its visual centre can move separately
+ * from the feet, but must stay on the same side of each solid edge. */
+static u16 roll_center(u16 x,u16 feet,u16 camera,s16 dx)
+{
+  s16 left=roof_arena ? 1808 : camera+16;
+  s16 right=camera+304;
+  s16 center=(s16)x+dx;
+  for (u16 sign=1536;sign<=1664;sign+=128) {
+    if (x<sign && sign-16<right) right=sign-16;
+    if (x>=sign+48 && sign+64>left) left=sign+64;
+  }
+  /* Use the actual edge of the first higher tile, even when the
+   * requested offset would put the sprite two tiles into the ledge. */
+  if (feet<=208) {
+    for (s16 edge=x&~7;edge>left-16;edge-=8) {
+      if (edge<=(s16)x-32) break;
+      if (stage1a_floor_y(3,edge-1)<feet) { left=edge+16; break; }
+    }
+    for (s16 edge=(x&~7)+8;edge<right+16 && edge<=x+32;edge+=8)
+      if (stage1a_floor_y(3,edge)<feet) { right=edge-16; break; }
+  }
+  if (center<left) center=left;
+  if (center>right) center=right;
+  return center;
+}
+
 void main(void)
 {
   u8 room = 0, flip = 0, voice_done = 0;
+  u8 hurt_flip=0;
   u16 x = 32, y = 208;
   u16 saved_x = 0, saved_y = 0;
   u16 blank = STAGE1A_STATE_TILE_COUNT + 4 * 48;
@@ -1614,14 +1680,17 @@ void main(void)
         if (hero==CHAM && action_tick) party_attack(action_tick,x,y,flip,low_attack,grounded);
         impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2);
         if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2);
+        u8 contact = 0;
         if (!roof_freeze || roof_clear)
-          impact |= roof_step(x, y, dash_this_update, crouch, &player_hp, beetle_camera);
+          contact = roof_step(x, y, dash_this_update, crouch, &player_hp, beetle_camera);
+        impact |= contact;
         u8 hurt=player_hp<old_hp;
+        if (hurt) hurt_flip=flip;
         roof_stars_step(camera_x,x,y,&player_hp);
         roof_magic_step(x,y,camera_x,flip,cast && !update && !dash_this_update && !action_tick);
         u8 killed=roof_deaths(flyer_hp);
         if (hurt || killed || impact)
-          engine_audio_command(CMD_PLAY_SFX, hurt ? CITY_SFX_HURT :
+          engine_audio_command(CMD_PLAY_SFX, contact==2 ? CITY_SFX_ORB : hurt ? CITY_SFX_HURT :
                                killed ? CITY_SFX_DEFEAT : CITY_SFX_HIT);
         if (y > 272) player_hp = 0;
         if (!player_hp) {
@@ -1744,9 +1813,19 @@ void main(void)
       } else if (room == 3 && cast_frame) {
         roof_cast_pose(x-camera,y,flip,&sprite_end);
       } else if (hurt_animation) {
+        /* The first beetle already moves the world anchor. Other hits
+         * roll within the body width while keeping the feet on the same
+         * collision path. Ease back into the two standing recovery poses. */
+        /* Keep the feet anchored through all 46 frames. Ease one pixel
+         * per update instead of jumping several pixels every four. */
+        s16 dx=0;
+        if (roof_hurt) {
+          dx=hurt_age<=14 ? hurt_age : hurt_age<=32 ? 14 : 46-hurt_age;
+        }
         stage1a_draw_action_sprites(
           STAGE1A_ACTION_HURT_FRAME_FIRST + hurt_age - 1,
-          x, y, camera, flip, &sprite_end);
+          roll_center(x,y,camera,hurt_flip?dx:-dx), y, camera,
+          hurt_flip, &sprite_end);
       } else if (room == 3 && run_down_window) {
         u8 frame = STAGE1A_ACTION_RUNDOWN_FRAME_FIRST +
           STAGE1A_ACTION_RUNDOWN_FRAME_COUNT - run_down_window;
@@ -1793,22 +1872,25 @@ void main(void)
       story_dialogue(room);
       if (story_skip) continue;
     }
-    if (room==3 && roof_arena && roof_boss.age>=10 && roof_boss.age<=11 && !voice_done) {
+    if (room==3 && roof_arena && roof_boss.age>=13 && roof_upload==9 && !voice_done) {
       voice_done=1;
       if (!(bios_joy1_hold&PAD_UP)) {
         engine_audio_command(CMD_PLAY_ONCE,23);
         /* Original track 39 lasts 17.04 seconds. */
-#ifdef VALIS3_PAL
-        const u16 voice_ticks=852;
-#else
-        const u16 voice_ticks=1022;
-#endif
-        for (u16 t=0;t<voice_ticks;t++) {
+        for (u16 t=0;t<VOICE_FRAME(1022);t++) {
           bios_vblank_wait_default();
           if (bios_joy1_hit&PAD_START) break;
+          switch (t) {
+            case VOICE_FRAME(192): boss_caption("DEMON: Quite a flashy greeting."); break;
+            case VOICE_FRAME(381): boss_caption("Did you like it, Warrior of Valis?"); break;
+            case VOICE_FRAME(615): boss_caption("YUKO: Why did you do that?!"); break;
+            case VOICE_FRAME(726): boss_caption("DEMON: Ask your own sword!"); break;
+            case VOICE_FRAME(885): vdp_ctrl_16=VDP_REG_WIN_VPOS|6; break;
+          }
         }
+        vdp_ctrl_16=VDP_REG_WIN_VPOS|6;
         engine_repeat_cdda(27);
-      } else engine_audio_command(CMD_PLAY_ONCE,27);
+      } else engine_repeat_cdda(27);
       continue;
     }
     if (room == 3 && room3_reveal == ROOM3_DRAW_FIRST_SAT)

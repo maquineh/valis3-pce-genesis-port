@@ -63,7 +63,8 @@ static void roof_lights(void)
   static const u16 border[]={
     8,0x222,16,2,26,4,40,6,58,8,84,12,114,14,174,0x222,182,14,242,0x222,
     280,14,306,12,328,10,346,8,360,6,370,4,378,2,430,0x222};
-  static const u16 sky[][2]={{8,0x2c},{0x208,0x2a},{0x206,8},{0x204,6},
+  /* Keep adjacent dither shades close even at peak brightness. */
+  static const u16 sky[][2]={{0x206,0x42a},{0x206,0x408},{0x204,0x406},{0x204,0x404},
                              {0x404,0x204},{0x402,0x202}};
   u16 t=sky_tick;
   u8 k=t<12 || t==104?0:t<32?1:t<48?2:t<60?3:t<68?4:5;
@@ -372,7 +373,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
       *hp = *hp > 2 ? *hp - 2 : 0;
       roof_invul = 75;
       roof_orb_time = 0;
-      hit = 1;
+      hit = 2; /* PSG on contact, silent launch */
     }
   }
   if (*hp < before) roof_hurt = STAGE1A_ACTION_HURT_FRAME_COUNT;
@@ -423,12 +424,16 @@ static void roof_draw(s16 camera, s16 player, u8 *slot)
         u8 step = beat%34;
         s16 left = e->x-camera-16, top = e->y-56;
         u8 face = roof_dir[i] > 0;
-        if (beat < 34) {
+        /* Draw the inhale before each plume, then settle through the
+         * intermediate pose instead of snapping straight back to idle. */
+        if (phase>=GUARD_CYCLE-8 || (phase>=GUARD_GAP-8 && phase<GUARD_GAP))
+          roof_piece_facing(ROOF_GUARD_BACK,left,top,face,slot);
+        else if (beat < 34) {
           if (step < 10) roof_piece_facing(ROOF_BREATH,left,top,face,slot);
           else if (step >= 17 && step < 27)
             roof_piece_facing(ROOF_GUARD_STEP,left,top,face,slot);
           else roof_piece_facing(ROOF_GUARD_BACK,left,top,face,slot);
-        } else if (step < 10)
+        } else if (step < 10 || step>=28)
           roof_piece_facing(ROOF_GUARD_IDLE,left,top,face,slot);
         else roof_piece_facing(ROOF_GUARD,left,top,face,slot);
       } else {

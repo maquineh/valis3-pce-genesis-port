@@ -33,6 +33,18 @@ extern const u8 res_party_spells[];
 static s8 spell_vx[4],spell_vy[4];
 
 static u16 roof_open;
+static u8 reward_kind[STAR_COUNT];
+/* Roll once per open. Keep progression stars fixed and leave the boss
+ * RNG alone. Timing and position vary the supply rolls between runs. */
+static u8 roof_supply(u8 kind,u16 x)
+{
+  if (kind!=ITEM_SMALL_MP) return kind;
+  u16 roll=roof_random(campaign_clock ^ (x<<3) ^ roof_open);
+  roll=(roll^(roll>>8))&7;
+  if (!roll) return ITEM_HEAL;
+  if (roll<=2) return ITEM_LARGE_MP;
+  return kind;
+}
 static u8 reward_age[STAR_COUNT]; /* $2F23. Blink after 180, vanish at 240. */
 static void roof_spell_tiles(void)
 {
@@ -87,13 +99,14 @@ static void roof_stars_step(s16 camera, s16 x, s16 feet, u8 *hp)
     if (!(roof_open & bit)) {
       if (clicked || wave) {
         roof_open |= bit;
+        reward_kind[i]=roof_supply(s->kind,x);
         reward_age[i]=0;
       }
       continue;
     }
     if (dx < -15 || dx > 15 || dy < 1 || dy > 56) continue;
     *taken |= bit;
-    apply_pickup(s->kind,hp,&campaign_items.mana,&campaign_items.power,
+    apply_pickup(reward_kind[i],hp,&campaign_items.mana,&campaign_items.power,
                  &campaign_items.speed,&campaign_items.magic,&campaign_items.lives);
     engine_audio_command(CMD_PLAY_SFX,CITY_SFX_ITEM);
   }
@@ -292,8 +305,9 @@ static void roof_draw_magic(s16 camera, u8 *slot)
     if (roof_open & (8u<<i)) {
       u8 age=reward_age[i];
       if (age==240 || (age>=180 && (age&1))) continue;
-      stage1a_draw_sprite(REWARD_TILE+4*s->kind,s->x-camera-8,s->y-8,16,16,
-                          s->kind==ITEM_SMALL_MP || s->kind==ITEM_LARGE_MP ? 2 : 3,0,slot);
+      u8 kind=reward_kind[i];
+      stage1a_draw_sprite(REWARD_TILE+4*kind,s->x-camera-8,s->y-8,16,16,
+                          kind==ITEM_SMALL_MP || kind==ITEM_LARGE_MP ? 2 : 3,0,slot);
     } else
       stage1a_draw_sprite(STAGE1A_ACTION_TILE_BASE+36,s->x-camera-8,s->y-8,16,16,3,0,slot);
   }

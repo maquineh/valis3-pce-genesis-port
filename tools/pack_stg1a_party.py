@@ -1,6 +1,7 @@
 """Build party sprites and attack clips from the native 48 kHz observer runs."""
 from pathlib import Path
 import struct
+import sys
 import wave
 import numpy as np
 from scipy.signal import resample_poly
@@ -42,12 +43,13 @@ def spell_tiles(dest):
  assert len(bank)==2432
  (GFX/'stage1a_party_spells.bin').write_bytes(bank)
 
-def build():
+def build(poses_only=False):
  # Frame index, then up to 9 hardware pieces per pose.
  bank=bytearray(2*32*80)
  cache={}
  dest=rgb(np.fromfile(GFX/'stage1a_roof_pal.bin',dtype='>u2',offset=2).reshape(4,16))
- spell_tiles(dest)
+ if not poses_only:
+  spell_tiles(dest)
  for actor in (1,2):
   a='party23a'+str(actor)
   w='chwalk23' if actor==1 else 'walk232'
@@ -82,9 +84,22 @@ def build():
     diff=colors[:,None,None,:]-dest[None,lines,:,:]
     cost=(diff**2).sum(-1)
     cost[:,:,0]=999999
-    best=cost.min(2).argmin(1)
+    # Keep skin, hair and clothing ramps distinct on the shared MD line.
+    # Reserve line 2 for Valna's grey and green details. Leave projectiles
+    # on their own nearest-colour mapping.
+    if h&15==5:
+     # Entries 16..31 use line 2. Keep the thin whip legible against
+     # navy windows and give the folds of Valna's robe a blue midtone.
+     if actor==1:
+      whip = x<=-24 or x>=16
+      mapping=np.array([0,4,8,3,4,5,15 if whip else 6,6 if whip else 7,
+                        8,9,10,11,12,13,14,15])
+     else:
+      mapping=np.array([0,1,2,3,4,5,12,27,4,13,10,5,6,7,18,15])
+    else:
+     mapping=cost.reshape(16,-1).argmin(1)
     for j,line in enumerate(lines):
-     z=np.where((pixels!=0)&(best[pixels]==j),cost[:,j].argmin(1)[pixels],0)
+     z=np.where((pixels!=0)&(mapping[pixels]//16==j),mapping[pixels]%16,0)
      if not z.any():continue
      data=bytes(pack_sprite(z.tolist()))
      if data not in cache:
@@ -102,6 +117,12 @@ def build():
  import gzip
  assert len(bank)<=46720,len(bank)
  bank.extend(bytes(46720-len(bank)))
+ if poses_only:
+  path=GFX/'party.bin'
+  portraits=path.read_bytes()[46720:]
+  assert len(portraits)==384
+  path.write_bytes(bank+portraits)
+  return
  for i,left in enumerate((216,235,254)):
   data=gzip.decompress((d/f'hurt22a{i}/ending.mc0').read_bytes())
   assert struct.unpack_from('<II',data,24)==(288,232)
@@ -124,4 +145,4 @@ def build():
    out.writeframes(resample_poly(x[j:j+11000],147,160).astype('<i2').tobytes())
 
 if __name__=='__main__':
- build()
+ build(poses_only='--poses-only' in sys.argv)

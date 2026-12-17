@@ -4,6 +4,15 @@
 static u8 story_skip;
 static u16 box_under[10][28];
 
+#ifdef VALIS3_PAL
+/* Exact unsigned n/6 for 16-bit n, using a 68000 multiply. The module
+ * has no compiler runtime for the promoted 32-bit division. */
+static u16 story_sixths(u16 n)
+{
+  return ((u32)n*43691u)>>18;
+}
+#endif
+
 static void box_put(u16 address,u16 value)
 {
   vdp_ctrl_32=to_vdp_addr(address)|VRAM_W;
@@ -67,15 +76,15 @@ static __attribute__((noinline)) void dialogue_box(u16 addr,u16 tile,u16 colors,
     }
   }
 #ifdef VALIS3_PAL
-  ticks=(ticks*5+3)/6;
+  ticks=story_sixths(ticks*5+3);
 #endif
   u16 line=addr+128+4, pen=line;
   for (u16 t=0;t<ticks;++t) {
     bios_vblank_wait_default();
-#ifdef MEETING_LIGHTS
-    if (addr==BIOS_VDP_DEFAULT_PLANEA+128+4) MEETING_LIGHTS();
-#endif
     if (bios_joy1_hit&PAD_START) { story_skip=1; break; }
+#ifdef MEETING_FRAME
+    if (addr==BIOS_VDP_DEFAULT_PLANEA+128+4) MEETING_FRAME(t);
+#endif
     if (bios_joy1_hit&(PAD_A|PAD_C)) break;
     for (u8 c=0;c<2 && *text;++c) {
       u8 ch=*text++;

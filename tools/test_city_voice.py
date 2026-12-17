@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify that Cham's original voice bank is uploaded before the meeting.
+"""Verify that Cham's voice bank is uploaded before the meeting.
 
 The script follows the same early city route used by test_city_cdda.py,
 serializes the emulator state during the abduction scene, and searches the
-Mega CD PCM RAM for both clips in city_cham.pcm. The source is track 19
-at 7.98-11.60 s and 52.36-52.94 s, extracted by tools/pack_cham_voice.py.
+Mega CD PCM RAM for both clips in city_cham.pcm. tools/pack_cham_voice.py
+uses track 19 for the request and adapts track 68 for the scream.
 """
 import argparse
 import ctypes as ct
@@ -46,7 +46,7 @@ def main():
     assert len(state) > 65536, 'emulator state was captured'
     assert voice in state, 'Both voice clips are present in Mega CD PCM RAM'
     print('state %d bytes; Cham voice sample found in PCM RAM' % len(state))
-    print('PASS: the original Cham voice is uploaded for the meeting scene')
+    print('PASS: both Cham voice clips are uploaded for the meeting scene')
 
 
 if __name__ == '__main__':

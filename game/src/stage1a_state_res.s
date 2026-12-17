@@ -141,7 +141,7 @@ GLABEL res_window_player
 .align 2
 
 GLABEL res_stage1a_action_sprites
-.incbin "../res/gfx/stage1a_roof_actions.bin"
+.incbin "../res/gfx/stage1a_roof_actions.bin",0,208*32
 .align 2
 
 GLABEL res_roof_rescue

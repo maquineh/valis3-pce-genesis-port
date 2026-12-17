@@ -60,7 +60,12 @@ def main(stream, fire_path):
     assert len(walk) == 160 * 32
     (GFX/'stage1a_roof_walk.bin').write_bytes(walk)
     pal = (GFX/'stage1a_room3_type2_pal.bin').read_bytes()[:98]
-    (GFX/'stage1a_roof_pal.bin').write_bytes(pal + struct.pack('>16H', *player_pal[336:352]))
+    # Keep tile indices intact. Separate hair highlights from the night
+    # sky and give the shared skin and gold ramps distinct midtones.
+    colors = player_pal[336:352].copy()
+    colors[1], colors[3], colors[4] = 0xe62, 0x8ce, 0x48c
+    colors[9], colors[12] = 0xc0c, 0x0ae
+    (GFX/'stage1a_roof_pal.bin').write_bytes(pal + struct.pack('>16H', *colors))
     # Preserve the native indices for transformed poses. The earlier action
     # atlas was quantized against the pre-transformation palette.
     dest[3] = rgb(player_pal[336:352])

@@ -172,13 +172,32 @@ static void prepare_city_sfx(void)
   uploaded = 1;
 }
 
+/* PARTY.BIN ends with two RF5C164 banks. The voice ends in bank 12.
+ * Upload before handing Word RAM back, while the CD is still in data mode. */
+static void prepare_boss_sfx(void)
+{
+  const u8 *p=(const u8 *)(WORD_RAM_2M + PARTY_BYTES);
+  for (u8 bank=13; bank<15; ++bank) {
+    *PCM_CTRL=WAVEBANK(bank);
+    volatile u8 *dest=(volatile u8 *)(_PCM_RAM+1);
+    for (u16 i=0;i<4096;i++,dest+=2) *dest=*p++;
+  }
+}
+
 static void play_city_sfx(u16 id)
 {
   u16 pitch=(id==CITY_SFX_SWORD || id==CITY_SFX_WHIP || id==CITY_SFX_BOLT) ? 503 : 694;
   if (id==CITY_SFX_DEFEAT) { id=CITY_SFX_HIT; pitch=925; }
-  if (id >= CITY_SFX_COUNT) return;
-  u16 start = city_sfx_offsets[id];
-  u16 loop = (u16)(start + city_sfx_lengths[id]);
+  u16 start,loop;
+  if (id==CITY_SFX_ORB || id==CITY_SFX_EXPLOSION) {
+    start=id==CITY_SFX_ORB ? 0xd000 : 0xd600;
+    loop=id==CITY_SFX_ORB ? 0xd5fe : 0xeffe;
+    pitch=1007; /* 16 kHz */
+  } else {
+    if (id >= CITY_SFX_COUNT) return;
+    start=city_sfx_offsets[id];
+    loop=start+city_sfx_lengths[id];
+  }
   prepare_city_sfx();
   *PCM_CDISABLE = 0xfe; /* Restart channel 2 without stopping channel 1. */
   *PCM_CTRL = CHANNEL(2);
@@ -234,6 +253,7 @@ void main()
       case CMD_LOAD_FILE:
         *PCM_CDISABLE = 0xff;
         if (!load_file(CDROM_LOAD_CDC, filenames[param1], (u8 *)WORD_RAM_2M)) sp_fatal();
+        if (param1==FILE_PARTY_BIN) prepare_boss_sfx();
         if (param1 >= FILE_STORY_FIRST && param1 <= FILE_STORY_LAST) prepare_story(param1);
         grant_2m();
         break;

@@ -68,7 +68,9 @@ static void beetle_step(s16 player,s16 *x,s16 *y,BeetleMotion *m)
 
 static u8 beetle_pose(u8 air,u16 age)
 {
-  if (air) return air<=5?1:air<=10?3:air<=13?1:4;
+  /* Fold the wings through the neutral pose at the top of the arc.
+   * Hold the dive on long falls instead of cycling the walking frames. */
+  if (air) return air<=2?0:air<=5?1:air<=11?3:air<=15?1:4;
   u8 t=age%38;
   return t<8?0:t>=19 && t<27?2:1;
 }
