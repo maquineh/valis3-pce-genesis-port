@@ -25,6 +25,9 @@ static void update_plane(const u16 *map,u16 base,u16 count,u16 col,u16 *last)
 static void stage_scroll(void)
 {
   camera_x=stage_player.x>120?stage_player.x-120:0;
+#ifdef PHASE4_WORLD
+  if (ice_active) camera_x=width-256;
+#endif
   if (camera_x>width-256) camera_x=width-256;
   vdp_ctrl_16=VDP_REG_AUTOINC|128;
   update_plane(front,BIOS_VDP_DEFAULT_PLANEA,width/8,camera_x/8,&last_a);

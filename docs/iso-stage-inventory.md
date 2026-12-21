@@ -211,11 +211,23 @@ player at 640-761 and the pickup bank starting at 960. The cave pack
 uses 762-913. These are partial enemy rosters. Spawn locations, HP,
 velocities and the reach of the thrust still need source verification.
 
+In the final cave, Ashura locks the camera on the last screen.
+`tools/pack_iceboss.py` reads the alternate bank from sector 624.
+Frames $45-$51 cover the 13 combat poses, $52-$55 the rotating shot,
+$56-$59 the fragments and $5A the fallen pose. The six timing lists
+start at $A790. All 123 unique 16x16 pieces occupy tiles 976-1467,
+below the BIOS sprite table at tile 1472. The dialogue window uses
+$D000 and the uppercase font starts at $D800. The six English pages
+condense the original post-battle text. A, C or Start advances them.
+The 36 HP, two volleys per cycle, targeting, ascent and descent speeds,
+fragment trajectories and trigger position are adaptations.
+
 In Genesis Plus GX, `test_stage4.py` uses pad input and observes X for
 jump timing during CD stalls. Both regions reached module 26 after
-10, 29, 23, 30, 31, 24, 32 and 33, with living, grounded exits and
+10, 29, 23, 30, 31, 24, 32, 33 and 49, with living, grounded exits and
 a peak of 45 colors over the sampled route. The test observed all
-14 enemy poses in memory and an active ice projectile. It holds fire
+14 regular enemy poses in memory, an active ice projectile, all 13
+Ashura poses, both volleys, defeat and all six dialogue pages. It holds fire
 briefly so the desert fighter can complete its thrust. Separate regional tests
 cover the handoff from 3B (`test_late.py --exit`) and the four rooms
 from the first tower (`test_stage5.py`).

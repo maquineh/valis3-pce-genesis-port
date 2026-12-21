@@ -50,6 +50,8 @@ def main():
     ram=None
     rows=[]
     seen=set()
+    duel=[]
+    pages=set()
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -78,6 +80,28 @@ def main():
         sector=word(symbols['sector'])
         if scene in (23,30,31,24,32,33) and sector in (584,624):
             enemies=symbols['stage_enemies']
+            if scene==33 and byte(symbols['ice_active']):
+                pose=byte(symbols['ice_pose'])
+                tick=word(symbols['ice_tick'])
+                life=byte(enemies+12+8)
+                shot=byte(symbols['column_shots']+6)
+                if not any(entry[1]==pose for entry in duel) or tick in (103,176):
+                    gx.write_png(args.output/f'ice-{pose}-{tick}.png',video)
+                duel.append((tick,pose,life,shot))
+                page=byte(symbols['ice_page'])
+                if page and page not in pages:
+                    pages.add(page)
+                    gx.write_png(args.output/f'ashura-{page}.png',video)
+                if not life and byte(symbols['ice_clear'])==24:
+                    gx.write_png(args.output/'fallen.png',video)
+                pressed.discard((n+1,gx.BUTTONS['right']))
+                pressed.discard((n+1,gx.BUTTONS['a']))
+                if len(duel)>255 and life:
+                    if word(player)<widths[-1]-116:
+                        pressed.add((n+1,gx.BUTTONS['right']))
+                    if n%11==0:
+                        pressed.add((n+1,gx.BUTTONS['a']))
+                return
             visible=[]
             if byte(enemies+9) and byte(symbols['skull_motion']+8):
                 visible.append(('small',byte(symbols['small_pose'])))
@@ -94,7 +118,7 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['stage4','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+4200),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+6100),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -104,7 +128,14 @@ def main():
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[10,29,23,30,31,24,32,33,49,26]
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
-    for row,width in zip(departure,widths):
+    print('duel',len(duel),sorted(set(q[2] for q in duel)),sorted(set(q[1] for q in duel)))
+    assert duel[0][2]==36 and duel[-1][2]==0
+    assert set(q[1] for q in duel)==set(range(13))
+    assert all(any(a<=tick<=b and shot for tick,_,_,shot in duel) for a,b in [(97,120),(170,190)])
+    assert pages==set(range(1,7)),pages
+    assert widths[-1]-256<=departure[-2][2]<widths[-1] and departure[-2][4]
+    assert 0<departure[-2][5]<=24
+    for row,width in zip(departure[:-2],widths[:-1],strict=True):
         assert row[2]>=width-34 and row[4] and 0<row[5]<=24,row
     print(sorted(seen))
     for sector,count in ((584,6),(624,2)):

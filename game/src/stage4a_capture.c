@@ -43,6 +43,7 @@ static u8 jump_hold;
 #define SPAWN_X 32
 #define SCENE_ID next_module
 
+static u8 ice_active;
 #include "streamed_corridor.h"
 
 /* Combat routines operate in local 12.4 fixed point. Keep a separate
@@ -151,8 +152,11 @@ static void encounter(u16 base)
   for (u8 i=0;i<STG4A_SWORDS;++i) swords[i].life=0;
 }
 
+#include "iceboss.h"
+
 static void reset(void)
 {
+  ice_active=0;
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
   stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);
   stage_combat.hp=campaign_items.hp;
@@ -181,6 +185,12 @@ static void stage_load(void)
     }
     bios_dma_xfer_word_ram(to_vdp_addr(762*32),actors,sector==584?192*16:152*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  }
+  if (sector==624 && room==2) {
+    ice_art=heights+width/8+152*32;
+    bios_dma_xfer_word_ram(to_vdp_addr(976*32),ice_art+ICE_LIST*ICE_FRAMES+210,492*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    ice_font();
   }
   defeated=defeated_large=0;
   reset();
@@ -217,13 +227,17 @@ static void stage_input(void)
   }
   stage_combat_face(&stage_combat,bios_joy1_hold&PAD_LEFT,bios_joy1_hold&PAD_RIGHT);
   move();
+  if (sector==624 && room==2 && !ice_active && stage_player.x>=width-136)
+    ice_begin();
+  if (ice_active && stage_player.x<width-256) stage_player.x=width-256;
   if ((stage_player.x&0xff00)!=zone_base) encounter(stage_player.x&0xff00);
   u16 local_x=stage_player.x-zone_base;
 
   player_moving = stage_player.x != previous_x;
   if (player_moving) ++anim_tick;
   {
-    if (sector!=544) local_step(local_x);
+    if (ice_active) ice_step(local_x);
+    else if (sector!=544) local_step(local_x);
     else {
       if (stage_enemies[0].alive && !stage_enemies[0].hit_flash)
         stg4a_skull_step(&skull_motion, local_x+8, stage_player.y+16);
@@ -257,7 +271,7 @@ static void stage_input(void)
     }
     stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
                             swords, local_x, stage_player.y, attack, column_recovery,
-                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, sector==544?40:24);
+                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, sector==544||ice_active?40:24);
   }
   {
     u8 i;
@@ -345,8 +359,8 @@ static void player_draw(void)
       bios_sprlist[i].pos_y=128 + stage_player.y - 32 + (i ? 32 : 0);
     }
   }
-  if (sector!=544) local_draw();
-  else {
+  if (sector!=544 && !ice_active) local_draw();
+  else if (sector==544) {
     {
       u8 slot=2;
       /* STG4A animation 0x1F: frame 33 then 34, five updates each. */
@@ -401,6 +415,7 @@ static void player_draw(void)
   for (i=0;i<STG4A_SWORDS;++i)
     if (swords[i].life)
       last=stage_items_sprite(last,swords[i].x/16+zone_base-camera_x-4,swords[i].y/16-4,ITEM_SPARK,256);
+  if (ice_active) last=ice_draw(last);
   stage_items_draw(last, 0, camera_x, 0, 256);
   bios_copy_sprlist();
 }
@@ -421,6 +436,19 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
+    if (ice_active && ice_clear>=48) {
+      if (!ice_delay || (bios_joy1_hit&(PAD_A|PAD_C|PAD_START))) {
+        if (ice_page==6) {
+          bios_vdp_disp_disable();
+          engine_transition_scene(FILE_TOWER_MMD,FILE_ACT4,32,2496,&next_module);
+          return;
+        }
+        ice_dialog();
+        player_draw();
+      }
+      --ice_delay;
+      continue;
+    }
     stage_input();
     if (stage_items_game_over()) return;
     stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
@@ -429,12 +457,12 @@ void main(void)
     player_draw();
 
     if (stage_combat.game_over || !stage_player.grounded) continue;
-    if (stage_player.x>=width-32) {
+    if (!ice_active && stage_player.x>=width-32) {
       static const u8 next[]={FILE_STAGE4A2_MMD,FILE_STAGE4B_MMD,FILE_STAGE4B2_MMD,
-        FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD,FILE_TOWER_MMD};
+        FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD};
       u8 target=next[room+(sector==544?0:sector==584?2:5)];
       bios_vdp_disp_disable();
-      engine_transition_scene(target,target==FILE_TOWER_MMD?FILE_ACT4:target,32,target==FILE_TOWER_MMD?2496:128,&next_module);
+      engine_transition_scene(target,target,32,128,&next_module);
       return;
     }
 
