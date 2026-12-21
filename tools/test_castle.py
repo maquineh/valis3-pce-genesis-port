@@ -60,6 +60,9 @@ def main():
     trial_hp=[]
     rotation={}
     volley=[]
+    guards={}
+    strikes=set()
+    pairs=set()
     distant=[]
     origins=[]
     # CD sound requests can stall one or more frames. Time the jump
@@ -167,6 +170,19 @@ def main():
                     if key not in seen:
                         seen.add(key)
                         gx.write_png(args.output/f'enemy-{key[0]}-{key[1]}.png',video)
+        if scene==22 and not byte(symbols['trial']) and word(symbols['width'])==3840:
+            active=[]
+            for i in range(9):
+                base=symbols['enemies']+12*i
+                if byte(base+9)!=1 or not byte(symbols['guard_tick']+i):
+                    continue
+                guards.setdefault(i,(word(base+4)+88,byte(base+8)))
+                if abs(word(base)-word(player))<=128:
+                    active.append(i)
+                    if byte(symbols['guard_pose']+i)==4:
+                        strikes.add(i)
+            if len(active)>1:
+                pairs.add(tuple(active))
         if scene in (22,36):
             if byte(symbols['talking']):
                 page=byte(symbols['dialog'])
@@ -229,6 +245,15 @@ def main():
         assert row[2]>=width-18 and row[4] and 0<row[5]<=24,row
     for scene,count in [(5,18),(34,28)]:
         assert actors[scene]==set(range(count)),actors[scene]
+    print("Road patrols",guards,"attacks",strikes,"pairs",pairs)
+    cells=[52,76,88,115,119,172,188,196,216]
+    if args.source:
+        from pack_phase4 import ROOT,read_mode1_user_sectors
+        block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),504,40)
+        assert cells==[block[0x980+i] for i in range(12,60) if block[0x9dc+i]==3]
+        assert block[156+19*3+16]==6
+    assert guards=={i:(x*16,6) for i,x in enumerate(cells)}
+    assert (3,4) in pairs and strikes==set(range(9))
     assert pages==set(range(9)),pages
     cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
     assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation

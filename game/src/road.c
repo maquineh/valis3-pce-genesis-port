@@ -1,6 +1,8 @@
 /* STG3B: Nirvana Road and the trial above the bridge. */
 #include "shared.h"
+#define STAGE_WIDE_SLIDE
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 9
 #include "stage_combat.h"
 #define ROAD_WORLD
 #include "stage_pickups.h"
@@ -27,9 +29,10 @@ enum { HERO=384, SENTRY=576, STATUE=704, GIRL=736, SAGE=768,
 
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
-static u16 camera_x,camera_y,last_a,last_b,width,defeated;
-static u8 trial,hold,current,tick,pose,events,talking,dialog,pan;
+static StageEnemy enemies[STAGE_ENEMY_MAX];
+static u8 guard_tick[STAGE_ENEMY_MAX],guard_pose[STAGE_ENEMY_MAX];
+static u16 camera_x,camera_y,last_a,last_b,width;
+static u8 trial,hold,tick,pose,events,talking,dialog,pan;
 static u16 delay;
 typedef struct { s16 x,y,dx,dy; } Bolt;
 static Bolt bolts[3];
@@ -132,13 +135,17 @@ static void conversation(void)
   talking=0;
 }
 
-static void encounter(u8 index)
+static void encounters(void)
 {
-  current=index;
-  u16 x=trial?176:384+index*512;
-  u8 alive=trial || (!(defeated&(1u<<index)) && x<width-16);
-  enemies[0]=(StageEnemy){x,floor_at(x+8)-16,x-88,x+56,trial?12:3,alive,0,0};
-  enemies[1].alive=0;
+  /* STG3B records 13..21, template 3. The sloping surface supplies
+   * the exact foot height between adjacent 16-pixel map cells. */
+  static const u8 cells[]={52,76,88,115,119,172,188,196,216};
+  for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
+    s16 x=cells[i]*16;
+    enemies[i]=(StageEnemy){x,floor_at(x+8)-16,x-88,x+56,6,!trial,0,0};
+    guard_tick[i]=guard_pose[i]=0;
+  }
+  if (trial) enemies[0]=(StageEnemy){176,floor_at(184)-16,88,232,12,1,0,0};
   tick=pose=0;
   for (u8 i=0;i<3;++i) bolts[i].dx=0;
 }
@@ -152,7 +159,7 @@ static void reset(void)
   stage_combat.invulnerable=45;
   hold=0;
   last_a=last_b=999;
-  encounter(0);
+  encounters();
 }
 
 static void load(void)
@@ -160,7 +167,7 @@ static void load(void)
   trial=next_module==GATE;
   width=trial?256:3840;
   pan=trial?144:0;
-  events=talking=defeated=0;
+  events=talking=0;
 
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(road_map+65),384*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -185,7 +192,6 @@ static void load(void)
     if (stage_player.x>width-16) reset();
     else {
       stage_player.y=floor_at(stage_player.x+8)-16;
-      encounter(stage_player.x>>9);
       if (!trial) events=stage_player.x>2624?3:stage_player.x>1344?2:stage_player.x>192?1:0;
     }
   }
@@ -235,9 +241,9 @@ static void damage(u8 amount)
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
 
-static void challenge(void)
+static void challenge(u8 index)
 {
-  StageEnemy *e=&enemies[0];
+  StageEnemy *e=&enemies[index];
   s16 dx=stage_player.x-e->x;
   /* Only road guards sleep offscreen. The entire trial stays visible,
    * including when the mirror relocates to the opposite ledge. */
@@ -261,19 +267,20 @@ static void challenge(void)
     }
     if (++tick>=128) tick=0;
   } else {
+    u8 age=guard_tick[index];
     /* The STG3B guard folds down ($1C), then strikes ($1E/$1F). */
-    if (tick<30) {
-      pose=tick<16?0:tick<19?1:tick<22?2:tick<25?3:tick<27?2:1;
-    } else if (tick<43) pose=tick<34?2:3;
-    else if (tick<59) {
-      pose=4;
-      if (e->x>=e->left+2 && e->x<=e->right-2)
+    if (age<30) {
+      guard_pose[index]=age<16?0:age<19?1:age<22?2:age<25?3:age<27?2:1;
+    } else if (age<43) guard_pose[index]=age<34?2:3;
+    else if (age<59) {
+      guard_pose[index]=4;
+      if (dx<0?e->x>=e->left+2:e->x<=e->right-2)
         e->x+=dx<0?-2:2;
       e->y=floor_at(e->x+8)-16;
       s16 dy=e->y-stage_player.y;
       if (dx>=-32 && dx<=32 && dy>=-20 && dy<=24) damage(3);
-    } else pose=tick<62?3:tick<66?2:1;
-    if (++tick>=90) tick=0;
+    } else guard_pose[index]=age<62?3:age<66?2:1;
+    guard_tick[index]=age==89?0:age+1;
   }
 }
 
@@ -285,7 +292,6 @@ static void input(void)
     reset();
   }
   move();
-  if (stage_player.x>>9!=current) encounter(stage_player.x>>9);
   if (!trial && stage_player.grounded && events<3) {
     static const u16 trigger[]={192,1344,2624};
     if (stage_player.x>=trigger[events]) {
@@ -293,7 +299,7 @@ static void input(void)
       return;
     }
   }
-  challenge();
+  for (u8 i=0;i<(trial?1:STAGE_ENEMY_MAX);++i) challenge(i);
   for (u8 i=0;i<3;++i) if (bolts[i].dx) {
     Bolt *b=&bolts[i];
     b->x+=b->dx; b->y+=b->dy;
@@ -306,7 +312,6 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
-  if (!enemies[0].alive) defeated|=1u<<current;
 }
 
 static void narrow(u8 slot,u16 tile,s16 x,s16 feet,u8 w,u8 h,u8 flip)
@@ -338,33 +343,37 @@ static void draw(u16 previous)
     bios_sprlist[slot].pos_x=bios_sprlist[slot].pos_y=0;
     bios_sprlist[slot].next=slot==14?0:slot+1;
   }
-  StageEnemy *e=&enemies[0];
-  s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
-  if (!pan && (!talking || trial) && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
-    if (trial) {
-      if (talking) narrow(4,SAGE,x-16,y,4,8,0);
-      else {
-        /* Slot, width and origin follow each descriptor, including the
-         * asymmetric back faces. All pieces already carry the source flip. */
-        static const u16 art[]={576,612,648,672,684,696,800,824,708,860,872,884};
-        static const u8 widths[]={6,6,4,2,2,2,4,6,4,2,2,4};
-        static const u8 origins[]={24,24,16,8,8,8,16,24,16,9,9,17};
-        if (widths[pose]==6) draw_actor(4,art[pose],x-24,y-48,48,48,2,0,1,14);
-        else narrow(4,art[pose],x-origins[pose],y,widths[pose],6,0);
-      }
-    } else if (pose==4) {
-      for (u8 i=0;i<2;++i) {
-        u8 slot=4+i;
-        bios_sprlist[slot].pos_x=128+x-32+32*(i^(!e->direction));
-        bios_sprlist[slot].pos_y=128+y-32;
-        bios_sprlist[slot].tile=SENTRY+96+i*16;
-        bios_sprlist[slot].width=bios_sprlist[slot].height=3;
-        bios_sprlist[slot].h_flip=!e->direction;
-        bios_sprlist[slot].v_flip=0;
-        bios_sprlist[slot].palette=2;
-        bios_sprlist[slot].priority=1;
-      }
-    } else narrow(4,SENTRY+24*pose,x-16,y,4,6,!e->direction);
+  u8 base=4;
+  for (u8 j=0;j<(trial?1:STAGE_ENEMY_MAX) && base<12;++j) {
+    StageEnemy *e=&enemies[j];
+    s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
+    if (!pan && (!talking || trial) && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
+      if (trial) {
+        if (talking) narrow(4,SAGE,x-16,y,4,8,0);
+        else {
+          /* Slot, width and origin follow each descriptor, including the
+           * asymmetric back faces. All pieces already carry the source flip. */
+          static const u16 art[]={576,612,648,672,684,696,800,824,708,860,872,884};
+          static const u8 widths[]={6,6,4,2,2,2,4,6,4,2,2,4};
+          static const u8 origins[]={24,24,16,8,8,8,16,24,16,9,9,17};
+          if (widths[pose]==6) draw_actor(4,art[pose],x-24,y-48,48,48,2,0,1,14);
+          else narrow(4,art[pose],x-origins[pose],y,widths[pose],6,0);
+        }
+      } else if (guard_pose[j]==4) {
+        for (u8 i=0;i<2;++i) {
+          u8 slot=base+i;
+          bios_sprlist[slot].pos_x=128+x-32+32*(i^(!e->direction));
+          bios_sprlist[slot].pos_y=128+y-32;
+          bios_sprlist[slot].tile=SENTRY+96+i*16;
+          bios_sprlist[slot].width=bios_sprlist[slot].height=3;
+          bios_sprlist[slot].h_flip=!e->direction;
+          bios_sprlist[slot].v_flip=0;
+          bios_sprlist[slot].palette=2;
+          bios_sprlist[slot].priority=1;
+        }
+      } else narrow(base,SENTRY+24*guard_pose[j],x-16,y,4,6,!e->direction);
+      base+=2;
+    }
   }
   if (talking && !trial && dialog<7) {
     u16 nx=stage_player.x+72;
