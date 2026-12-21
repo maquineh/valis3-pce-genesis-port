@@ -5,7 +5,13 @@
 typedef struct { unsigned short x1, x2, y1, y2; } StageSurface;
 typedef struct { unsigned short x1, y1, x2, y2; } StageSolid; /* half-open */
 typedef struct { unsigned short x, y; short vy; unsigned short grounded;
-                 unsigned char slide_timer, slide_dir, slide_hit; } StagePhysics;
+                 unsigned char slide_timer, slide_dir;
+#ifdef STAGE_WIDE_SLIDE
+                 unsigned short slide_hit;
+#else
+                 unsigned char slide_hit;
+#endif
+                 } StagePhysics;
 
 /* Down + B starts the PCE slide: 18 frames at three pixels per frame. The
  * lowered body ignores enemy contact and damages each enemy once per slide. */

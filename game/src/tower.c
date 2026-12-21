@@ -1,6 +1,10 @@
+#define TOWER_ASYNC_JUMP
 #include "shared.h"
+#define STAGE_WIDE_SLIDE
 #include "stage_physics.h"
-#define STAGE_ENEMY_MAX 8
+#define STAGE_ENEMY_MAX 13
+static unsigned char combat_count;
+#define STAGE_COMBAT_COUNT combat_count
 #define GALLERY_ROOM
 #include "stage_combat.h"
 #define TOWER_ROOM
@@ -35,11 +39,89 @@ static u8 knight_floor(s16 x,s16 y)
 {
   return x>=0 && x<256 && (FLOORS[y>>4]&(1u<<(x>>4)));
 }
+static u8 fly_wait[5];
 #include "stg5_knights.h"
 #define BAR_TILE 932
 #define BAR_COUNT 8
 #include "stg5_bars.h"
 #include "tower_shooters.h"
+
+/* $9A80 selects animation 44 before dispatching $8849. Horizontal
+ * and vertical positions use sixteenths of a pixel in left and right. */
+static const u16 *flyers;
+static u8 fly_tick[5],fly_pose[5];
+enum { FLY_TILE=1144 };
+
+static void reset_flyers(void)
+{
+  for (u8 i=0;i<5;++i) {
+    StageEnemy *e=enemies+8+i;
+    e->alive=0;
+    if (i>=flyers[0]) continue;
+    s16 x=flyers[1+2*i],y=flyers[2+2*i];
+    *e=(StageEnemy){x-8,y-16,x*16,y*16,8,0,0,0};
+    fly_tick[i]=fly_wait[i]=fly_pose[i]=0;
+  }
+}
+
+static void fly_step(void)
+{
+  static const s8 wave[]={0,3,5,7,8,7,5,3,0,-3,-5,-7,-8,-7,-5,-3};
+  for (u8 i=0;i<flyers[0];++i) {
+    StageEnemy *e=enemies+8+i;
+    if (!e->hp || e->hit_flash) continue;
+    s16 y=e->y+16-camera_y;
+    if (!e->alive && fly_wait[i]==255) {
+      if (y< -48 || y>=288) fly_wait[i]=0;
+      continue;
+    }
+    if (y< -48 || y>=288) {
+      if (e->alive) {
+        s16 x=flyers[1+2*i],feet=flyers[2+2*i];
+        *e=(StageEnemy){x-8,feet-16,x*16,feet*16,e->hp,0,0,0};
+        fly_wait[i]=255;
+      }
+      continue;
+    }
+    if (!e->alive) {
+      s16 dx=stage_player.x-e->x;
+      if (dx< -80 || dx>=80) continue;
+      e->alive=1;
+      fly_tick[i]=fly_pose[i]=0;
+      fly_wait[i]=30;
+      stage_player.slide_hit&=~(1u<<(8+i));
+    }
+    if (!fly_tick[i]) {
+      u8 a=tower_angle((stage_player.x+8)*16-e->left,(stage_player.y+16)*16-e->right);
+      if (!(a&7)) ++a;
+      else if ((a&7)==7) --a;
+      e->direction=((a+1)>>1)&15;
+    }
+    if (!fly_wait[i] || fly_wait[i]==30) {
+      e->left+=wave[e->direction];
+      e->right+=wave[(e->direction+12)&15];
+      e->x=(e->left>>4)-8;
+      e->y=(e->right>>4)-16;
+    }
+    if (fly_wait[i]) --fly_wait[i];
+    if (++fly_tick[i]==30) fly_tick[i]=0;
+    if (++fly_pose[i]==13) fly_pose[i]=1;
+  }
+}
+
+static u8 draw_flyers(u8 last)
+{
+  for (u8 i=0;i<flyers[0];++i) {
+    StageEnemy *e=enemies+8+i;
+    s16 y=e->y+16-camera_y;
+    if (!e->alive || y<0 || y>=260 || (e->hit_flash&1)) continue;
+    bios_sprlist[last].next=last+1;
+    draw_actor(last+1,FLY_TILE+(fly_pose[i]>6?25:0),e->x-12,y-36,
+               40,40,2,e->direction>8,1,last+4);
+    last+=4;
+  }
+  return last;
+}
 
 static const u16 *walls;
 static u8 crawl_age[3];
@@ -144,10 +226,12 @@ static void reset(void)
     crawl_age[i]=0;
   }
   reset_shooters();
+  reset_flyers();
+  combat_count=6;
   walk=jump_extend=0;
 }
 
-static u8 move(void)
+static void move(void)
 {
   StagePhysics *p=&stage_player;
   u16 keys=bios_joy1_hold;
@@ -164,8 +248,10 @@ static u8 move(void)
     if (jump) {
       jump_extend=21;
       /* Let the sub CPU start the jump sound during the collision pass. */
+      engine_jump_poll(1);
       *ga_reg_comcmd1=CITY_SFX_JUMP;
       *ga_reg_comcmd0=CMD_PLAY_SFX;
+      jump_pending=1;
     }
   }
   if (x<0) x=0;
@@ -196,7 +282,6 @@ static u8 move(void)
   p->x=x; p->y=dest-16;
   if (dest<camera_y+110) camera_y=dest>110?dest-110:0;
   if (dest>camera_y+176) camera_y=dest-176;
-  return jump;
 }
 
 static void draw(void)
@@ -208,6 +293,7 @@ static void draw(void)
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
   u8 last=draw_crawlers(draw_knights());
   if (!shooter_idle()) last=draw_shooters(last);
+  if (camera_y<1952) last=draw_flyers(last);
   if (tower_data==tower1_data && camera_y<2144) last=draw_bars(last,0,camera_y);
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
@@ -224,6 +310,8 @@ void main(void)
   walls=tower_data==tower1_data?sprites+292*16:TRAPS+160+7;
   const u16 *bank=sprites+292*16+160+7+32*16;
   shooters=tower_data==tower1_data?bank:walls+160+5;
+  const u16 *wing_bank=bank+7+168*16+16+6*16;
+  flyers=tower_data==tower1_data?wing_bank:shooters+11;
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
@@ -238,8 +326,11 @@ void main(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)sprites,292*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(FLY_TILE*32),(u8 *)(wing_bank+11),50*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   load_bars(bank+7+168*16);
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
+  jump_pending=0;
   reset();
   tick=0;
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
@@ -255,6 +346,7 @@ void main(void)
   phase2_reveal((Palette *)tower_data);
   for (;;) {
     bios_vblank_wait_default();
+    engine_jump_poll(0);
     ++tick;
     if (stage_combat.game_over) {
       if (stage_combat.death_timer) --stage_combat.death_timer;
@@ -268,16 +360,13 @@ void main(void)
       draw();
       continue;
     }
-    u8 jump_sound=move();
+    move();
     nearby();
     knights();
     crawlers();
-    if (jump_sound) {
-      while (!*ga_reg_comstat0) asm("nop");
-      *ga_reg_comcmd0=0;
-      while (*ga_reg_comstat0) asm("nop");
-    }
     if (!shooter_idle()) shooters_step();
+    if (camera_y<1952 || combat_count>8) fly_step();
+    combat_count=camera_y<1952?8+flyers[0]:shooter_idle()?KNIGHT_COUNT:8;
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,2496,0,stage_player.slide_timer!=0);

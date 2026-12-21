@@ -8,7 +8,7 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
-def tower_route(second=False,spikes=False,initial_delay=2):
+def tower_route(second=False,spikes=False,initial_delay=0):
     events=[]
     # Takeoff X, landing X, flight frames, expected floor in 16px units.
     jumps = [
@@ -40,9 +40,10 @@ def tower_route(second=False,spikes=False,initial_delay=2):
         (52, 52, 32, 41),
         (54, 120, 33, 35),
         (128, 200, 42, 31),
-        (200, 164, 45, 28),
-        (164, 184, 39, 23),
-        (184, 118, 33, 17),
+        # Climb through the opening between the two hanging bars.
+        (200, 124, 45, 28),
+        (124, 112, 39, 23),
+        (112, 118, 33, 17),
         (118, 170, 32, 11),
         (170, 170, 42, 7),
     ]
@@ -102,6 +103,25 @@ def tower_route(second=False,spikes=False,initial_delay=2):
         x=end
     events += [f'{t}:a:2' for t in range(2458 if second else 2450,n,19)]
     return events,n,expected
+
+
+def check_flight(idx,route,room):
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    e=capture((664,room,room,4))
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=idx
+    call(e,0x56d2)
+    e.mem[0x103c3c]=0x60
+    for t,(px,feet,x,y,frame,wait) in enumerate(route):
+        write_u16(e,0x2568,0x2581,(px+room*256)*16)
+        write_u16(e,0x2536,0x254f,feet*16)
+        call(e,0x584d)
+        obj=snapshot(e,9)
+        ref=(obj['x_12_4_raw']-room*4096,obj['y_12_4_raw'],obj['current_frame'],e.read(0x251e+9))
+        assert (x,y,frame,wait)==ref,(idx,t,(x,y,frame,wait),ref)
 
 
 def check_shots(traces):
@@ -167,6 +187,9 @@ def main():
     seen=set()
     moving=set()
     base=address('enemies')
+    flights={k:[] for k in ((47,48) if args.second else (13,14,28,29,32))}
+    animation=address('fly_pose')
+    delay=address('fly_wait')
     missiles=address('missiles')
     poses=address("shooter_pose")
     traces=[]
@@ -187,8 +210,18 @@ def main():
         word=lambda i: ctypes.c_uint16.from_address(ram+i).value
         rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
-        if rows[-1][-1]==(27 if args.second else 26):
+        if rows[-1][-1]==(27 if args.second else 26) and not (args.spikes and rows[-1][0]>=spike_end):
             byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
+            for i,k in enumerate(flights):
+                e=base+12*(8+i)
+                p=byte(animation+i)
+                if byte(e+9) and (not flights[k] or p!=flights[k][-1][-1]):
+                    if byte(delay+i)==29 and flights[k]:
+                        continue
+                    flights[k].append((word(player)+8,word(player+2)+16,word(e+4),word(e+6),
+                                       82+int(p>6),byte(delay+i),p))
+                    if len(flights[k])==52:
+                        gx.write_png(args.output/f'flight-{k}.png',image)
             for i in range(2):
                 e=base+12*(6+i)
                 if byte(e+9) and not byte(e+11):
@@ -242,6 +275,7 @@ def main():
     if args.second:
         events=['600:start:4','2250:start:4']+[f'{2060+18*i}:left:4' for i in range(10)]
     moves,n,expected=tower_route(args.second,args.spikes)
+    spike_end=n+55
     events+=moves
     sys.argv=['tower','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
@@ -257,6 +291,12 @@ def main():
     assert fired==set(range(5 if args.second else 3))
     assert len(traces)>=2*len(fired)
     check_shots(traces)
+    print('flights',[(k,len(v)) for k,v in flights.items()])
+    if not args.spikes:
+        assert all(flights.values()), "missing tower flyer"
+    for k,flight in flights.items():
+        if flight:
+            check_flight(k,[v[:-1] for v in flight],2 if args.second else 0)
     for t,x,feet in expected:
         row=rows[t-2450]
         assert row[2:5]==(x,feet,1), (row,(t,x,feet))

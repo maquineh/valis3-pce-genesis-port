@@ -37,9 +37,8 @@ static void launch(StageEnemy *e)
 }
 
 /* $6572 steers by at most one sixteenth of a turn every 16 ticks. */
-static void guide(TowerShot *b)
+static u8 tower_angle(s16 dx,s16 dy)
 {
-  s16 dx=(stage_player.x+8)*16-b->x,dy=stage_player.y*16-b->y;
   u16 x=dx<0?-dx:dx,y=dy<0?-dy:dy;
   u8 bin=7;
   if (x && y<2048) {
@@ -49,7 +48,12 @@ static void guide(TowerShot *b)
     else if (y<38*x) bin=5;
     else if (x>819 || y<80*x) bin=6;
   }
-  u8 angle=dx<0?(dy<0?24+bin:23-bin):(dy<0?7-bin:8+bin);
+  return dx<0?(dy<0?24+bin:23-bin):(dy<0?7-bin:8+bin);
+}
+
+static void guide(TowerShot *b)
+{
+  u8 angle=tower_angle((stage_player.x+8)*16-b->x,stage_player.y*16-b->y);
   u8 delta=(((angle+1)>>1)-b->angle)&15;
   if (delta) b->angle=(b->angle+(delta<8?1:15))&15;
 }

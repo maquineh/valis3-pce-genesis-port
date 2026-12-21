@@ -168,6 +168,15 @@ def build(bat,room=0):
         assert len(shots)==168*32
         data+=shots
         data+=ceiling_bars(block)
+    ids=[i for i in range(12,55) if block[0x9dc+i]&15==6 and block[0x980+i]//16==room]
+    assert ids==([47,48] if room else [13,14,28,29,32])
+    data+=struct.pack('>H',len(ids))
+    for i in ids:
+        data+=struct.pack('>HH',16*(block[0x980+i]%16)+8,16*(block[0x924+i]+1))
+    if not room:
+        wings=actor_tiles(664,block,flyers=True)
+        assert len(wings)==50*32
+        data+=wings
     (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 

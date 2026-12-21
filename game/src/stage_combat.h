@@ -7,6 +7,9 @@
 #ifndef STAGE_ENEMY_MAX
 #define STAGE_ENEMY_MAX 2
 #endif
+#ifndef STAGE_COMBAT_COUNT
+#define STAGE_COMBAT_COUNT STAGE_ENEMY_MAX
+#endif
 #define STAGE_PLAYER_HP 3
 
 typedef struct {
@@ -71,7 +74,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
   if (attack && !crouch && !c->attack_cooldown && !c->game_over) {
     short edge = (short)px + (c->facing ? style.reach : 12 - style.reach);
     c->attack_cooldown=style.cooldown; c->attack_flash=7;
-    for (i=0; i<STAGE_ENEMY_MAX; ++i) {
+    for (i=0; i<STAGE_COMBAT_COUNT; ++i) {
 #ifdef KEEP_WORLD
       short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
       short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
@@ -95,7 +98,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
       }
     }
   }
-  for (i=0; i<STAGE_ENEMY_MAX; ++i) {
+  for (i=0; i<STAGE_COMBAT_COUNT; ++i) {
     short ex;
     if (!e[i].alive) continue;
     if (e[i].hit_flash) --e[i].hit_flash;
@@ -149,13 +152,19 @@ static unsigned char stage_combat_step_ex(StageCombat *c, StageEnemy *e,
                                 move_enemies, 0);
 }
 
+#ifdef STAGE_WIDE_SLIDE
+typedef unsigned short StageSlideMask;
+#else
+typedef unsigned char StageSlideMask;
+#endif
+
 /* A sliding body hits each enemy at most once per slide. */
 static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
                                                unsigned short px, unsigned short py,
-                                               unsigned char *hit_mask, unsigned char power)
+                                               StageSlideMask *hit_mask, unsigned char power)
 {
   unsigned char i, hit = 0;
-  for (i=0; i<STAGE_ENEMY_MAX; ++i) {
+  for (i=0; i<STAGE_COMBAT_COUNT; ++i) {
     if (!e[i].alive || (*hit_mask & (1u << i))) continue;
 #ifdef KEEP_WORLD
     if (!e[i].hit_flash && keep_slide(i,px,py)) {
@@ -173,7 +182,7 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
       e[i].hit_flash=6;
 #endif
       if (!e[i].hp) e[i].alive=0;
-      *hit_mask |= (unsigned char)(1u << i);
+      *hit_mask |= (StageSlideMask)(1u << i);
       hit=1;
     }
   }
@@ -183,7 +192,7 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
 
 static unsigned char stage_combat_slide_damage(StageCombat *c, StageEnemy *e,
                                                unsigned short px, unsigned short py,
-                                               unsigned char *hit_mask)
+                                               StageSlideMask *hit_mask)
 {
   return stage_combat_slide_power(c, e, px, py, hit_mask, 1);
 }
