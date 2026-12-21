@@ -5,7 +5,7 @@ static u8 boss_pose,spell,warning,duel,clearing;
 static u16 attack_age,notice;
 typedef struct { s16 x,y,vx,vy; } GlamesShot;
 static GlamesShot bolts[8];
-static u8 cast;
+static u8 cast,opening;
 enum { BOSS_FONT=1344, BOSS_HP=20 };
 
 static void glames_load(void)
@@ -137,6 +137,27 @@ static void glames_step(void)
   s16 distance=dx<0?-dx:dx;
   u16 t=attack_age++;
   const u8 *frames=(const u8 *)(glames+16+19*81+128*64);
+  /* Grounded opening for the captured STG5A seed ($9B1E). */
+  if (opening) {
+    if (!t || t==178) e->direction=dx>0;
+    if (t<45) boss_pose=frames[123+t];
+    else if (t<120) boss_pose=frames[48+t-45];
+    else if (t<178) boss_pose=10;
+    else if (t<223) boss_pose=frames[123+t-178];
+    else boss_pose=0;
+    if (t==77) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
+    if (t==88) {
+      glames_cast(e);
+      glames_projectiles(0);
+    }
+    if (t==200) glames_hurt(3);
+    if (t==319) {
+      opening=0;
+      spell=0;
+      attack_age=0;
+    }
+    return;
+  }
   if (t<48) {
     e->direction=dx>0;
     boss_pose=frames[t];
@@ -145,10 +166,7 @@ static void glames_step(void)
     if (e->x>1496) e->x=1496;
   } else if (t<123) {
     boss_pose=frames[t];
-    s16 ahead=e->direction?dx:-dx;
     if (t==80) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
-    if (boss_pose>=6 && boss_pose<=9 && ahead>=0 && ahead<=80 &&
-        stage_player.y>(boss_pose<=7?132:80)) glames_hurt(3);
   } else if (t<168) {
     u8 rise=t<146?t-123:168-t;
     e->y=160-rise*2;

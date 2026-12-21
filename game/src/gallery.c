@@ -176,9 +176,11 @@ static void encounter(void)
 {
   if (!final_room) { pits(); knights(); return; }
   if (!duel && stage_player.x>=1300 && stage_player.grounded) {
-    enemies[0]=(StageEnemy){1440,160,0,0,BOSS_HP,1,0,0};
+    enemies[0]=(StageEnemy){1432,160,0,0,BOSS_HP,1,0,0};
     /* Nizetti restores life at $9D99 before the duel. */
     campaign_items.hp=stage_combat.hp=ITEM_HP_MAX;
+    opening=1;
+    spell=1;
     duel=1;
     camera_x=1280;
     vdp_ctrl_16=VDP_REG_AUTOINC|2;

@@ -9,6 +9,40 @@ from test_tower import tower_route
 from test_gallery import gallery_route
 
 
+def opening_reference(kind,n):
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    e=capture((664,3,9,2))
+    for i in range(24):write_work(e,0x23d9+i,0)
+    for i in range(51):write_work(e,0x2a16+i,0)
+    e.mem[0x103c3c]=0x60
+    for addr,z in [(0xd0,kind),(0xd2,0),(0xd3,0x9a),(0xd6,0),(0xd7,0x2d),(0x21,128)]:
+        write_work(e,0x2000+addr,z)
+    e.cpu.x=9
+    call(e,0x55a4)
+    write_u16(e,0x2568,0x2581,0x9200)
+    write_u16(e,0x2536,0x254f,0x2d00)
+    for t in range(n):
+        write_work(e,0x22d0,t&255)
+        call(e,0x584d)
+        i=10
+        a=snapshot(e,i)
+        yield (a['x_pixels']-2304, a['y_pixels']-544, a['current_frame']-100,
+               bool(e.read(0x2a16+26)))
+
+
+def check_opening(fight):
+    samples={r[9]:r for r in reversed(fight) if r[7] and not r[6] and r[9]}
+    samples[320]=next(b for a,b in zip(fight,fight[1:]) if a[9]==319 and not b[9])
+    for age,ref in enumerate(opening_reference(11,320),1):
+        r=samples[age]
+        actual=(r[3]+8-1280,r[4]+16,r[8],bool(r[11]))
+        assert actual[:3]==ref[:3],(age,actual,ref)
+        if age<=89:
+            assert actual[3]==ref[3],(age,actual,ref)
+    print('Glames grounded opening',320)
+
+
 def check_glames_cast(kind,trace):
     """Replay each cast through $6140 and $62AD with the observed origin."""
     from probe_phase2 import capture
@@ -153,6 +187,7 @@ def main():
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     fight=[]
     spells=set()
+    last_sample={}
     volleys={}
     pages=set()
     ram=None
@@ -264,16 +299,16 @@ def main():
             if active and not page:
                 if n%12==0:
                     gx.write_png(args.output/f'duel-{n}.png',video)
-                if word(e)-word(player)>26:
+                if word(e)-word(player)>26 and (not args.spells or word(player)<1364 or len(spells)==3):
                     keys.add((n+1,gx.BUTTONS['right']))
                 if word(symbols['shot_v']):
                     kind=byte(symbols['cast'])
                     spells.add(kind)
-                    if args.source and (age==169 or kind in volleys):
+                    if args.source and (kind not in last_sample or last_sample[kind]==n-1):
                         path=volleys.setdefault(kind,[])
-                        if not path or age!=169:
-                            parts=[tuple(word(symbols['bolts']+8*i+j) for j in (0,2,4)) for i in range(8)]
-                            path.append((word(e),word(e+2),word(symbols['shot_v']),parts))
+                        last_sample[kind]=n
+                        parts=[tuple(word(symbols['bolts']+8*i+j) for j in (0,2,4)) for i in range(8)]
+                        path.append((word(e),word(e+2),word(symbols['shot_v']),parts))
                 if args.spells and age==153 and byte(symbols['spell'])==0:
                     keys.update((n+i,gx.BUTTONS['b']) for i in range(1,17))
                 if n%19==0 and (not args.spells or len(spells)==3):
@@ -295,6 +330,7 @@ def main():
     print('ceiling drops',list(map(len,drips)))
     if args.source:
         if args.spells:
+            check_opening(fight)
             assert set(volleys)=={0,1,2}
             for k,trace in volleys.items():
                 check_glames_cast(k,trace)
