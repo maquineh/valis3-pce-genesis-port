@@ -86,7 +86,7 @@ def terrain(sector,room,bat):
     return np.where(values,values-32,0)
 
 
-def actor_tiles(sector,block,forest=False,*,drops=False,shooters=False,flyers=False):
+def actor_tiles(sector,block,forest=False,*,drops=False,shooters=False,flyers=False,trial=False):
     """Decode feet-relative PCE descriptors into 32x32 or smaller SAT pieces."""
     from render_pce_state import decode_sprite,word
     cd=bytes(0xa000)+block[:0x6000]
@@ -99,6 +99,10 @@ def actor_tiles(sector,block,forest=False,*,drops=False,shooters=False,flyers=Fa
         canvas=np.zeros((height,width),dtype='u1')
         for n in reversed(range(cd[ptr])):
             flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
+            # The guard bank follows the mirrors in STG3B. The
+            # descriptor patterns are relative to the second bank.
+            if sector==504 and trial and 66<=frame<=72:
+                pattern+=0x100
             rows=decode_sprite(vram,pattern,flags<<8,high_byte_first=True)
             for j,row in enumerate(rows):
                 for i,index in enumerate(row):
@@ -185,6 +189,13 @@ def actor_tiles(sector,block,forest=False,*,drops=False,shooters=False,flyers=Fa
             pose(f,32,16,16,16)
         for f in range(0x40,0x44):
             pose(f,32,16,16,8)
+    elif sector==504 and trial:
+        for f in range(66,69):
+            pose(f,32,48,16,48)
+        pose(69,32,64,16,64)
+        pose(70,64,56,16,48)
+        for f in (71,72):
+            pose(f,32,48,16,48)
     elif sector==504:
         for f in range(0x35,0x39):
             pose(f,32,48,16,48)

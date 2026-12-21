@@ -4,8 +4,9 @@
 #include "stage_physics.h"
 #define STAGE_ENEMY_MAX 10
 #define GUARDS 9
-#include "stage_combat.h"
 #define ROAD_WORLD
+static unsigned char trial;
+#include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"
@@ -34,20 +35,14 @@ static StageEnemy enemies[STAGE_ENEMY_MAX];
 static u8 guard_tick[STAGE_ENEMY_MAX],guard_pose[STAGE_ENEMY_MAX];
 static s16 guard_y2[STAGE_ENEMY_MAX];
 static u16 camera_x,camera_y,last_a,last_b,width;
-static u8 trial,hold,tick,pose,events,talking,dialog,pan;
+static u8 hold,tick,pose,events,talking,dialog,pan;
 static u16 delay;
-typedef struct { s16 x,y,dx,dy; } Bolt;
-static Bolt bolts[3];
+static u8 cleared,spawn_clock;
+static u16 ascent;
 
 static u16 floor_at(u16 x)
 {
-  if (trial) {
-    if (x<24 || x>=232) return 480;
-    if (x<32 || x>=224) return 472;
-    if (x<40 || x>=216) return 464;
-    if (x<56 || x>=200) return 456;
-    return 448;
-  }
+  if (trial) return 448;
   if (x<=336) return 2000;
   if (x>=3440) return 448;
   return 2000-((x-336)>>1);
@@ -75,11 +70,11 @@ static void scroll(void)
   camera_x=stage_player.x>120?stage_player.x-120:0;
   if (camera_x>width-256) camera_x=width-256;
   if (!trial) camera_y=floor_at(camera_x+128)-160;
-  else camera_y=288-2*pan;
+  else camera_y=pan?ascent>>2:talking?0:288;
   if (camera_y>1824) camera_y=1824;
   vdp_ctrl_16=VDP_REG_AUTOINC|128;
-  stream(trial?HALL:FRONT,BIOS_VDP_DEFAULT_PLANEA,camera_x/8,&last_a,width/8);
-  if (!trial) stream(REAR,BIOS_VDP_DEFAULT_PLANEB,camera_x/16,&last_b,256);
+  stream(trial?(pan || talking?HALL:FRONT+448*64):FRONT,BIOS_VDP_DEFAULT_PLANEA,camera_x/8,&last_a,width/8);
+  if (!trial || (!pan && !talking)) stream(trial?REAR+224*64:REAR,BIOS_VDP_DEFAULT_PLANEB,camera_x/16,&last_b,trial?32:256);
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
   vdp_data_16=-camera_x;
@@ -125,6 +120,8 @@ static void show(u8 id)
       vdp_data_16=0xe000|(FONT+c-' ');
     }
   }
+  /* Reveal the completed window at the start of the next blank. */
+  bios_vblank_wait_default();
   vdp_ctrl_16=VDP_REG_WIN_VPOS|7;
 }
 
@@ -203,7 +200,11 @@ static void encounters(void)
     guard_y2[i]=(rows[i]+1)*32;
     guard_tick[i]=guard_pose[i]=0;
   }
-  if (trial) enemies[0]=(StageEnemy){176,floor_at(184)-16,88,232,12,1,0,0};
+  if (trial) {
+    enemies[0]=(StageEnemy){0};
+    enemies[1]=(StageEnemy){0};
+  }
+  cleared=spawn_clock=0;
   enemies[9].alive=0;
   waiting=0;
   mirror_seed=0x7a16;
@@ -211,7 +212,6 @@ static void encounters(void)
   loaded_face=255;
   face_tile=800;
   tick=pose=0;
-  for (u8 i=0;i<3;++i) bolts[i].dx=0;
 }
 
 static void reset(void)
@@ -230,7 +230,7 @@ static void load(void)
 {
   trial=next_module==GATE;
   width=trial?256:3840;
-  pan=trial?144:0;
+  pan=0;
   events=talking=0;
 
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(road_map+65),384*16);
@@ -238,7 +238,7 @@ static void load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),road_sprites,525*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   if (trial)
-    bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+525*32,156*16);
+    bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+681*32+30,208*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   for (u8 i=0;i<sizeof(caption_font)/8;++i) {
@@ -304,29 +304,9 @@ static void challenge(u8 index)
 {
   StageEnemy *e=&enemies[index];
   s16 dx=stage_player.x-e->x;
-  /* Only road guards sleep offscreen. The entire trial stays visible,
-   * including when the mirror relocates to the opposite ledge. */
   if (!e->alive || e->hit_flash) return;
-  /* Finish an airborne attack even if the player passes the guard. */
-  if (!trial && guard_pose[index]<2 && (dx>160 || dx < -160)) return;
-  if (trial) {
-    e->direction=dx>=0;
-    /* $A774 rotates the mirror, $A778 flashes its face before the volley. */
-    const u8 *sequence=road_sprites+681*32;
-    if (tick<26) pose=sequence[tick];
-    else if (tick<38) pose=sequence[26+((tick-26)&3)];
-    else if (tick>=100 && tick<126) pose=sequence[tick-100];
-    else pose=0;
-    if (tick==38) {
-      for (u8 i=0;i<3;++i)
-        bolts[i]=(Bolt){e->x+8,e->y-8,dx<0?-2:2,(s16)i-1};
-    }
-    if (tick==100) {
-      e->x=stage_player.x>=120?32:208;
-      e->y=floor_at(e->x+8)-16;
-    }
-    if (++tick>=128) tick=0;
-  } else {
+  if (guard_pose[index]<2 && (dx>160 || dx < -160)) return;
+  {
     /* STG3B $9188. Fall from the record, then launch at two pixels
      * per update. $280C counts 90 ticks from takeoff, not landing. */
     static const u8 fall[]={34,34,41,15,9,34,34,34,28};
@@ -371,6 +351,58 @@ static void challenge(u8 index)
   }
 }
 
+/* STG3B $736C/$73E5. The trial runs on the last road page. */
+static void trial_step(void)
+{
+  ++tick;
+  if (spawn_clock<180) ++spawn_clock;
+  if (spawn_clock==180 && (!enemies[0].alive || !enemies[1].alive)) {
+    u8 i=enemies[0].alive;
+    u16 x=32+32*((stage_random(&mirror_seed)*6)>>8);
+    enemies[i]=(StageEnemy){x-8,432,x*2,0,12,1,stage_player.x+8>=x,0};
+    guard_tick[i]=guard_pose[i]=0;
+    spawn_clock=0;
+  }
+  for (u8 i=0;i<2;++i) {
+    StageEnemy *e=enemies+i;
+    if (!e->alive || e->hit_flash) continue;
+    u8 t=guard_tick[i];
+    s16 dx=stage_player.x-e->x;
+    if (!t && (dx< -64 || dx>=64)) continue;
+    /* Only the initial approach requires proximity. Once the sword
+     * animation finishes, $9007 restarts the 120-tick walk immediately. */
+    if (t==163) t=0;
+    if (e->right) {
+      if (--e->right) {
+        guard_pose[i]=e->right>64?5:6;
+        continue;
+      }
+      t=90;
+    } else if (t>=60 && t<120 && (bios_joy1_hit&(PAD_A|PAD_C)) && !(stage_random(&mirror_seed)&0x22)) {
+      e->right=68;
+      guard_pose[i]=5;
+      continue;
+    }
+    if (t<120) {
+      if (!t || !(tick&15)) e->direction=dx>=0;
+      if (t) {
+        e->left+=e->direction?1:-1;
+        if (e->left<32) e->left=32;
+        if (e->left>480) e->left=480;
+        e->x=(e->left>>1)-8;
+      }
+      u8 phase=t;
+      while (phase>=52) phase-=52;
+      guard_pose[i]=phase<16?0:phase<26?1:phase<42?2:1;
+    } else {
+      guard_pose[i]=t<131?3:4;
+      if (t>=131 && (e->direction?dx:-dx)>=0 && (e->direction?dx:-dx)<48 &&
+          stage_player.y>=396) damage(4);
+    }
+    guard_tick[i]=t+1;
+  }
+}
+
 static void input(void)
 {
   if (stage_combat.game_over) {
@@ -386,14 +418,18 @@ static void input(void)
       return;
     }
   }
-  if (!trial) pursue();
-  for (u8 i=0;i<(trial?1:GUARDS);++i) challenge(i);
-  for (u8 i=0;i<3;++i) if (bolts[i].dx) {
-    Bolt *b=&bolts[i];
-    b->x+=b->dx; b->y+=b->dy;
-    s16 dx=b->x-stage_player.x,dy=b->y-stage_player.y;
-    if (b->x<0 || b->x>=256 || b->y>=480 || b->y<288) b->dx=0;
-    else if (dx>=-3 && dx<=19 && dy>=-30 && dy<=16) { damage(2); b->dx=0; }
+  if (trial && cleared>=16) return;
+  if (trial) trial_step();
+  else {
+    pursue();
+    for (u8 i=0;i<GUARDS;++i) challenge(i);
+  }
+  u8 living=0;
+  if (trial) {
+    for (u8 i=0;i<2;++i) {
+      if (enemies[i].right) enemies[i].alive=0;
+      living+=enemies[i].alive;
+    }
   }
   if (!trial && waiting) enemies[9].alive=0;
   stage_items_attack(&stage_combat,enemies,(bios_joy1_hit&(PAD_A|PAD_C))!=0,
@@ -402,6 +438,10 @@ static void input(void)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
   if (!trial && waiting) enemies[9].alive=1;
+  if (trial) {
+    cleared+=living-enemies[0].alive-enemies[1].alive;
+    for (u8 i=0;i<2;++i) if (enemies[i].right) enemies[i].alive=1;
+  }
 }
 
 static void narrow(u8 slot,u16 tile,s16 x,s16 feet,u8 w,u8 h,u8 flip)
@@ -428,7 +468,7 @@ static void draw(u16 previous)
   if (talking) frame=0;
   draw_actor(0,HERO+frame*48,stage_player.x-camera_x-(flip?40:8),
              stage_player.y-camera_y-(stage_player.slide_timer?24:32),64,48,3,flip,
-             !pan && !stage_combat.game_over && (talking || !(stage_combat.invulnerable&4)),14);
+             !pan && !(trial && talking) && !stage_combat.game_over && (talking || !(stage_combat.invulnerable&4)),14);
   for (u8 slot=4;slot<=14;++slot) {
     bios_sprlist[slot].pos_x=bios_sprlist[slot].pos_y=0;
     bios_sprlist[slot].next=slot==14?0:slot+1;
@@ -454,21 +494,17 @@ static void draw(u16 previous)
       base=w==6?8:6;
     }
   }
-  for (u8 j=0;j<(trial?1:GUARDS) && base<12;++j) {
+  for (u8 j=0;j<(trial?2:GUARDS) && base<12;++j) {
     StageEnemy *e=&enemies[j];
     s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
-    if (!pan && (!talking || trial) && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
+    if (!pan && !talking && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
       if (trial) {
-        if (talking) narrow(4,SAGE,x-16,y,4,8,0);
-        else {
-          /* Slot, width and origin follow each descriptor, including the
-           * asymmetric back faces. All pieces already carry the source flip. */
-          static const u16 art[]={576,612,648,672,684,696,800,824,708,860,872,884};
-          static const u8 widths[]={6,6,4,2,2,2,4,6,4,2,2,4};
-          static const u8 origins[]={24,24,16,8,8,8,16,24,16,9,9,17};
-          if (widths[pose]==6) draw_actor(4,art[pose],x-24,y-48,48,48,2,0,1,14);
-          else narrow(4,art[pose],x-origins[pose],y,widths[pose],6,0);
-        }
+        static const u8 tiles[]={0,24,48,72,104,160,184};
+        u8 f=guard_pose[j];
+        if (f==4) {
+          draw_actor(base,SENTRY+104,x-(e->direction?16:48),y-48,64,56,2,!e->direction,1,14);
+          base+=2;
+        } else narrow(base,SENTRY+tiles[f],x-16,y,4,f==3?8:6,!e->direction);
       } else if (guard_pose[j]==4) {
         for (u8 i=0;i<2;++i) {
           u8 slot=base+i;
@@ -499,8 +535,11 @@ static void draw(u16 previous)
     bios_sprlist[slot].priority=1;
   }
   u8 last=14;
-  for (u8 i=0;i<3;++i) if (bolts[i].dx)
-    last=stage_items_sprite(last,bolts[i].x-4,bolts[i].y-camera_y-4,ITEM_SPARK,256);
+  if (trial && (pan || talking)) {
+    narrow(4,STATUE,72,160,4,8,0);
+    narrow(6,GIRL,152,160,4,8,1);
+    if (camera_y<128) narrow(8,SAGE,112,128-camera_y,4,8,0);
+  }
   if (!pan && !talking) stage_items_draw(last,trial,camera_x,-camera_y,256);
   bios_copy_sprlist();
 }
@@ -539,7 +578,7 @@ void main(void)
     u16 previous=stage_player.x;
     u8 busy=pan || talking;
     if (pan) {
-      if (!--pan) show(5);
+      if (--ascent==4) { pan=0; show(5); }
     } else if (talking) conversation();
     else {
       input();
@@ -551,7 +590,17 @@ void main(void)
     draw(previous);
     if (pan || talking || stage_combat.game_over || !stage_player.grounded) continue;
     if (!trial && stage_player.x>=3824) { leave(GATE,120,432); return; }
-    if (trial && !enemies[0].alive) { leave(FILE_STAGE4A_MMD,32,128); return; }
+    if (trial && cleared>=16) {
+      if (dialog==6) { leave(FILE_STAGE4A_MMD,32,128); return; }
+      bios_vdp_disp_disable();
+      pan=1; ascent=1024;
+      last_a=999;
+      bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB)|VRAM_W,63,63,0);
+      bios_dma_xfer_word_ram(to_vdp_addr(STATUE*32),road_sprites+320*32,96*16);
+      asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+      scroll();
+      bios_vdp_disp_enable();
+    }
     if ((bios_joy1_hit&PAD_START) && !busy) {
       engine_save_position(next_module,stage_player.x,stage_player.y);
       vdp_ctrl_32=VSRAM_W;

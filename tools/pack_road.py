@@ -59,7 +59,9 @@ def build():
     assert len(sprites)==(332+156)*32
     print(len(data),len(tiles),len(actors)//32)
     assert len(actors)==525*32
-    (OUT/'road_sprites.bin').write_bytes(actors+sprites[332*32:]+timing)
+    guards=actor_tiles(504,block,trial=True)
+    assert len(guards)==208*32
+    (OUT/'road_sprites.bin').write_bytes(actors+sprites[332*32:]+timing+guards)
 
 
 if __name__=='__main__':

@@ -112,13 +112,41 @@ def check_castle_stars(artifacts):
     print('Castle star records',len(stars))
 
 
+def trial_reference():
+    from probe_phase3b import sample_at
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    e=sample_at(14,26)
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    for addr in (0x2021,0x3041,0x2f2f):
+        write_work(e,addr,0)
+    for i in range(180):
+        call(e,0x736c)
+        assert bool(e.read(0x23d9+10)&128)==(i==179)
+    origin=snapshot(e,10)
+    assert origin['object_type']==2
+    positions=[]
+    for i in range(326):
+        px=128 if not i else max(8,128-2*i)
+        write_u16(e,0x2568,0x2581,(3584+px)*16)
+        write_u16(e,0x2536,0x254f,448*16)
+        write_work(e,0x22d0,(180+i)&255)
+        call(e,0x584d)
+        a=snapshot(e,10)
+        positions.append((int((a['x_pixels']-3584)*2),a['current_frame']-66))
+    return positions
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--source',action='store_true',help='Compare motion against the PCE checkpoint')
+    parser.add_argument('--observe-trial',action='store_true',help='Observe a complete first guard cycle without striking')
     args = parser.parse_args()
+    if args.observe_trial: args.source=True
     measured=[set(),set(),set()]
     arrow_start=None
     bases={}
@@ -159,14 +187,12 @@ def main():
     pages=set()
     actors={5:set(),34:set()}
     bells=[]
-    trial_hp=[]
-    rotation={}
     pursuit=[]
     camera=[0,0]
-    volley=[]
-    flying={}
-    impacts=[]
-    flight_ticks=0
+    trial_log=[]
+    page_frames={}
+    ascent=[]
+    poses=set()
     opened={}
     collected={}
     castle_items={}
@@ -175,8 +201,6 @@ def main():
     arcs=[[] for _ in range(9)]
     strikes=set()
     pairs=set()
-    distant=[]
-    origins=[]
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -184,7 +208,6 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,video):
-        nonlocal flight_ticks
         nonlocal arrow_start
         if n<2450:
             return
@@ -341,52 +364,48 @@ def main():
         if scene in (22,36):
             if byte(symbols['talking']):
                 page=byte(symbols['dialog'])
-                if page not in pages:
+                page_frames[page]=page_frames.get(page,0)+1
+                if page_frames[page]==3:
                     pages.add(page)
                     gx.write_png(args.output/f'dialog-{page}.png',video)
+            elif scene==36 and byte(symbols['trial']):
+                if byte(symbols['pan']):
+                    value=word(symbols['ascent'])
+                    if value and (not ascent or ascent[-1]!=value):
+                        ascent.append(value)
+                    return
+                if word(symbols['camera_y'])!=288: return
+                targets=[]
+                entry=[n,word(player),hp,byte(symbols['cleared']),byte(symbols['spawn_clock']),byte(symbols['tick'])]
+                for i in range(2):
+                    a=symbols['enemies']+12*i
+                    f=byte(symbols['guard_pose']+i)
+                    age=byte(symbols['guard_tick']+i)
+                    alive=byte(a+9)
+                    entry.extend([alive,word(a),byte(a+8),f,age,word(a+4),word(a+6)])
+                    if alive:
+                        targets.append(word(a)-word(player))
+                        if f not in poses or n%100==0:
+                            poses.add(f)
+                            gx.write_png(args.output/f'trial-{f}-{n}.png',video)
+                trial_log.append(entry)
+                if args.observe_trial:
+                    if targets and word(player)>0:
+                        pressed.add((n+1,gx.BUTTONS['left']))
+                    return
+                if targets:
+                    dx=min(targets,key=abs)
+                    attack=(len(trial_log)-1)%18==0
+                    toward='right' if dx>0 else 'left'
+                    away='left' if dx>0 else 'right'
+                    if abs(dx)>28 or attack:
+                        pressed.add((n+1,gx.BUTTONS[toward]))
+                    elif abs(dx)<28:
+                        pressed.add((n+1,gx.BUTTONS[away]))
+                    if attack and abs(dx)<=32:
+                        pressed.add((n+1,gx.BUTTONS['a']))
+                return
             elif not byte(symbols['pan']):
-                if scene==36 and byte(symbols['trial']) and word(symbols['camera_y'])==288:
-                    age=byte(symbols['tick'])
-                    if 1<=age<=39 and age not in rotation:
-                        rotation[age]=byte(symbols['pose'])
-                        gx.write_png(args.output/f'mirror-{age}.png',video)
-                    # Regression for the port's three-way spread. Measure game
-                    # updates, since a CD wait can repeat a displayed frame.
-                    def signed(a):
-                        return (word(a)^32768)-32768
-                    if age==39 and len(volley)<2 and not flying:
-                        enemy=symbols['enemies']
-                        origins.append(word(enemy))
-                        direction=-2 if word(player)<word(enemy) else 2
-                        volley.append(n)
-                        for i in range(3):
-                            flying[i]=(word(enemy)+8,word(enemy+2)-8,direction,i-1)
-                    for i,(x,y,vx,vy) in list(flying.items()):
-                        base=symbols['bolts']+8*i
-                        actual=tuple(signed(base+j) for j in range(0,8,2))
-                        if actual==(x,y,vx,vy):
-                            continue
-                        x+=vx
-                        y+=vy
-                        flight_ticks+=1
-                        outside=not (0<=x<256 and 288<=y<480)
-                        hit=-3<=x-word(player)<=19 and -30<=y-word(player+2)<=16
-                        expected=(x,y,0 if outside or hit else vx,vy)
-                        assert actual==expected,(n,i,actual,expected)
-                        if outside or hit:
-                            impacts.append((len(volley),i,'edge' if outside else 'hit'))
-                            del flying[i]
-                        else:
-                            flying[i]=expected
-                    # Retreat to the left edge and wait through a full relocation.
-                    gap=word(symbols['enemies'])-word(player)
-                    if gap>160 and len(volley)<=2:
-                        distant.append((age,gap))
-                        assert len(distant)<200, distant[-5:]
-                    if len(volley)<2:
-                        if word(player)>12:
-                            pressed.add((n+1,gx.BUTTONS['left']))
-                        return
                 # Stay past the first landing to observe the reversal and the
                 # next two uphill jumps without changing emulator memory.
                 if scene==22 and args.source and 864<=word(player)<870 and len(arcs[0])<250:
@@ -401,16 +420,28 @@ def main():
                         pressed.add((n+1,gx.BUTTONS['a']))
                 elif n%18==0:
                     pressed.add((n+1,gx.BUTTONS['a']))
-                if scene==36 and byte(symbols['trial']) and word(symbols['camera_y'])==288:
-                    trial_hp.append(byte(symbols['enemies']+8))
         if n%250==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['castle','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+(15000 if args.pal else 16300)),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(13100 if args.observe_trial else start+(21600 if args.pal else 23000)),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
+    np.savetxt(args.output/'trial.csv',trial_log,fmt='%d',delimiter=',')
+    print('Trial',poses,len(ascent),trial_log[-1:])
+    updates=[r for i,r in enumerate(trial_log) if i and r[5]!=trial_log[i-1][5]]
+    births=[j for j,r in enumerate(updates) if r[4]==0]
+    assert births[0]==179,births
+    assert all(b-a>=180 for a,b in zip(births,births[1:])),births
+    if args.observe_trial:
+        observed=[(r[11],r[9]) for r in updates[179:505]]
+        expected=trial_reference()
+        assert observed==expected,[(i,a,b) for i,(a,b) in enumerate(zip(observed,expected)) if a!=b][:5]
+        print('Guard updates',len(observed))
+        return
+    assert len(births)>=16 and poses==set(range(7)),(births,poses)
+    assert all(0<=r[6]+r[13]<=2 for r in trial_log)
     np.savetxt(args.output/'pursuit.csv',pursuit,fmt='%d',delimiter=',')
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
@@ -457,15 +488,8 @@ def main():
     for i in (0,14,16):
         assert collected[i][0]>opened[i][0] and collected[i][2]==16
     assert pages==set(range(9)),pages
-    cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
-    assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation
-    print("Mirror positions",origins[:2],"volleys",volley[:2])
-    assert origins[:2]==[176,208],origins
-    print('Mirror projectile updates',flight_ticks,impacts)
-    assert len(volley)==2 and len(impacts)==6 and not flying,volley
-    assert {r[2] for r in impacts}=={'edge','hit'},impacts
-    assert any(age==39 and gap>160 for age,gap in distant),distant[-5:]
-    assert 12 in trial_hp and trial_hp[-1]==0,trial_hp[-8:]
+    assert ascent==list(range(1024,4,-1)),(ascent[:4],ascent[-4:],len(ascent))
+    assert trial_log[-1][3]==16
     assert departure[3][2]>=3822 and departure[3][3]==448
     assert departure[4][5]>0
     print(sorted(seen))
