@@ -19,11 +19,12 @@ extern const u16 gallery1[],gallery3[];
 static const u16 *art,*map;
 static const u8 *floor_y;
 static u16 width,camera_x,last_col,tick,killed;
-static u8 walk,zone,final_room,shot_timer;
+static u8 walk,zone,final_room,boss_palette;
 static s16 shot_x,shot_y,shot_v;
 StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy enemies[2];
+#include "glames.h"
 
 static void column(u16 x)
 {
@@ -37,6 +38,7 @@ static void scroll(void)
 {
   camera_x=stage_player.x>120?stage_player.x-120:0;
   if (camera_x>width-256) camera_x=width-256;
+  if (duel) camera_x=1280;
   u16 col=camera_x>>3;
   if (last_col!=col) {
     vdp_ctrl_16=VDP_REG_AUTOINC|128;
@@ -57,6 +59,7 @@ static void reset(void)
   stage_combat_init(&stage_combat,enemies,0,0,0,0,0,0,0,0);
   stage_combat.hp=campaign_items.hp;
   zone=255;
+  warning=duel=clearing=boss_pose=spell=attack_age=0;
   last_col=999;
   shot_v=0;
   walk=jump_extend=0;
@@ -81,6 +84,7 @@ static void move(void)
     }
   }
   if (x<0) x=0;
+  if (duel && x<1280) x=1280;
   if (x>width-16) x=width-16;
   if (jump_extend && (keys&PAD_B)) { p->vy=-20; --jump_extend; }
   else jump_extend=0;
@@ -118,46 +122,30 @@ static void encounter(void)
           !(killed&(1u<<(zone*2+i))),0,0};
     }
     if (guard()) {
-      enemies[0].x=1440; enemies[0].y=160; enemies[0].hp=12;
+      enemies[0].x=1440; enemies[0].y=160; enemies[0].hp=BOSS_HP;
       enemies[1].alive=0;
     }
     shot_v=0;
-    shot_timer=50;
+
+  }
+  if (guard()) {
+    if (!duel && stage_player.x>=1300 && stage_player.grounded) {
+      duel=1;
+      camera_x=1280;
+      vdp_ctrl_16=VDP_REG_AUTOINC|2;
+      glames_text(1);
+    }
+    glames_step();
+    return;
   }
   for (u8 i=0;i<2;++i) {
     StageEnemy *e=enemies+i;
     if (!e->alive || e->hit_flash) continue;
-    if (guard()) {
-      s16 dx=stage_player.x-e->x;
-      e->direction=dx>0;
-      if (dx>22 || dx< -22) e->x+=e->direction?1:-1;
-      if (e->x<1280) e->x=1280;
-      if (e->x>1500) e->x=1500;
-      if (shot_timer) --shot_timer;
-      else if (!shot_v) {
-        shot_x=e->x+8; shot_y=e->y-4;
-        shot_v=e->direction?3:-3;
-        shot_timer=e->hp>6?64:36;
-      }
-    } else {
-      e->x+=e->direction?1:-1;
-      if (e->x<=e->left) e->direction=1;
-      if (e->x>=e->right) e->direction=0;
-      u8 t=(tick+i*64)&127;
-      e->y=88+(t<64?t:127-t);
-    }
-  }
-  if (shot_v) {
-    shot_x+=shot_v;
-    if (!enemies[0].alive || shot_x<1152 || shot_x>=1536) shot_v=0;
-    else if (!stage_combat.invulnerable && !stage_player.slide_timer &&
-             shot_x>=stage_player.x && shot_x<=stage_player.x+16 &&
-             shot_y>=stage_player.y-20 && shot_y<=stage_player.y+16) {
-      stage_combat.invulnerable=48;
-      stage_combat.hp=stage_combat.hp>4?stage_combat.hp-4:0;
-      if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
-      shot_v=0;
-    }
+    e->x+=e->direction?1:-1;
+    if (e->x<=e->left) e->direction=1;
+    if (e->x>=e->right) e->direction=0;
+    u8 t=(tick+i*64)&127;
+    e->y=88+(t<64?t:127-t);
   }
 }
 
@@ -170,14 +158,7 @@ static void draw(void)
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),7);
   u8 last=5;
   if (guard()) {
-    StageEnemy *e=enemies;
-    s16 x=e->x-camera_x-24;
-    draw_actor(4,816+((tick>>3)&1)*64,x,e->y-48,64,64,2,!e->direction,
-               e->alive && x<256 && x> -64 && !(e->hit_flash&1),7);
-    last=7;
-    if (shot_v) last=stage_items_sprite(last,shot_x-camera_x-4,shot_y-4,ITEM_SPARK,256);
-    for (u8 i=0;i<e->hp;i+=2)
-      last=stage_items_sprite(last,8+i*4,8,ITEM_SPARK,256);
+    last=glames_draw();
   } else for (u8 i=0;i<2;++i) {
     StageEnemy *e=enemies+i;
     volatile u16 *sat=(volatile u16 *)&bios_sprlist[4+i];
@@ -208,9 +189,10 @@ void main(void)
   phase2_scroll(0);
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(art+65),352*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(352*32),actors,592*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(352*32),actors,464*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)(art+65+352*16),64*28);
+  if (final_room) glames_load();
   reset();
   tick=killed=0;
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
@@ -220,12 +202,40 @@ void main(void)
   }
   stage_items_begin(next_module,&stage_combat.hp);
   stage_items_upload();
+  if (final_room && stage_player.x>=1300) stage_player.x=1298;
   encounter();
   draw();
   phase2_reveal((Palette *)art);
   for (;;) {
     bios_vblank_wait_default();
     ++tick;
+    u8 bank=duel?(enemies[0].hit_flash>3?2:1):0;
+    if (bank!=boss_palette) {
+      vdp_ctrl_16=VDP_REG_AUTOINC|2;
+      vdp_ctrl_32=to_vdp_addr(64)|CRAM_W;
+      for (u8 i=0;i<16;++i)
+        vdp_data_16=bank==2?0xeee:bank?glames[i]:art[33+i];
+      boss_palette=bank;
+    }
+    if (warning) {
+      if (!--notice || (bios_joy1_hit&(PAD_A|PAD_C|PAD_START))) {
+        if (warning==4) {
+          glames_text(0);
+          bios_vdp_disp_disable();
+          engine_stop_cdda();
+          next_module=FILE_GAME_MMD;
+          return;
+        }
+        glames_text(warning<3?warning+1:0);
+      }
+      draw();
+      continue;
+    }
+    if (clearing) {
+      if (!--clearing) glames_text(4);
+      draw();
+      continue;
+    }
     if (stage_combat.game_over) {
       if (stage_combat.death_timer) --stage_combat.death_timer;
       else {
@@ -239,23 +249,25 @@ void main(void)
     }
     move();
     encounter();
+    if (warning || (guard() && !duel)) { draw(); continue; }
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,112,0,stage_player.slide_timer!=0);
     if (stage_player.slide_timer)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
+    if (duel && enemies[0].hit_flash==6) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+    if (duel && !enemies[0].alive && !stage_combat.game_over) {
+      clearing=60;
+      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+    }
     for (u8 i=0;i<2;++i) if (!enemies[i].alive) killed|=1u<<(zone*2+i);
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();
-    if (stage_player.grounded && stage_player.x>=width-32 && !stage_combat.game_over &&
-        (!final_room || !enemies[0].alive)) {
+    if (!final_room && stage_player.grounded && stage_player.x>=width-32 && !stage_combat.game_over) {
       bios_vdp_disp_disable();
-      if (final_room) {
-        engine_stop_cdda();
-        next_module=FILE_GAME_MMD;
-      } else engine_transition_scene(FILE_TOWER2_MMD,FILE_TOWER2_MMD,32,2496,&next_module);
+      engine_transition_scene(FILE_TOWER2_MMD,FILE_TOWER2_MMD,32,2496,&next_module);
       return;
     }
     if ((bios_joy1_hit&PAD_START) && !stage_combat.game_over && stage_player.grounded) {

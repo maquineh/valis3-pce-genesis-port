@@ -34,6 +34,10 @@ def main():
     def address(name):
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
     player,cam,hp=map(address,('stage_player','camera_x','stage_combat'))
+    keys=set()
+    original=gx.event_pressed
+    gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
+    pages=set()
     ram=None
     rows=[]
     def before(core,n):
@@ -50,11 +54,21 @@ def main():
         word=lambda i: ctypes.c_uint16.from_address(ram+i).value
         rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
+        if args.room==3 and not args.resume and n>=3090 and rows[-1][-1]==28:
+            page=ctypes.c_uint8.from_address(ram+(address('warning')^1)).value
+            if page:
+                pages.add(page)
+            elif word(player)<1300 or word(address('enemies'))>word(player)+26:
+                keys.add((n+1,gx.BUTTONS['right']))
+            if n%19==0:
+                keys.add((n+1,gx.BUTTONS['a']))
         if n%100==0 or n==2450:
             gx.write_png(args.output/f'frame-{n}.png',image)
     events=['600:start:4','2250:start:4']
     events += [f'{2060+18*i}:left:4' for i in range(4 if args.room==1 else 9)]
     events+=gallery_route(args.room)
+    if args.room==3 and not args.resume:
+        events=[e for e in events if int(e.split(':')[0])<3090]
     if args.resume:
         pause=3110
         events=[e for e in events if int(e.split(':')[0])<pause]
@@ -78,6 +92,8 @@ def main():
         assert rows[3750-2450][2:]==saved[2:] and saved[2]>800
         return
     assert max(r[5] for r in rows if r[-1]==rows[0][-1])==(2816 if args.room==1 else 1280)
+    if args.room==3:
+        assert pages=={1,2,3,4},pages
     assert rows[-1][-1]==(27 if args.room==1 else 1)
 
 

@@ -109,11 +109,26 @@ Genesis Plus GX tests in both regions:
 * `test_story_frames.py` with and without `--rescue` still matches all
   482 distinct movie images outside the subtitle area.
 
-Limits: the airborne enemies, pickup locations, one-way collision masks
-and guard are adaptations. The guard uses two captured knight frames.
-The original boss encounter and ending have not been recovered. The
-current exit returns to the menu. The through test begins at STG5A,
-not in a prior stage.
+## STG5A encounter with Glames
+
+The planet gallery now ends with Glames. Sector 664 holds both the stage
+and duel sprite sets. For the duel, advance the stage VRAM image by
+`0x4000` bytes before following the 19 descriptors $64 through $76
+at $A7E4. `tools/pack_glames.py` precalculates the flips, splits the
+pieces into 128 unique 16 by 16 sprites, and skips the pickup tiles at
+960. It expands the four animation sequences from $A7AC, $A7B0, $A7AE
+and $A7B4 in reverse pair order, with $FF as the final hold marker.
+The warning in English adapts the text near stage offset $0AA3.
+
+`tools/test_stage5.py --spells` follows both towers and galleries.
+It waits for the three attacks before fighting back, checks the
+14 body poses, all four text pages, live player and zero boss HP.
+The standard run attacks immediately. Both paths returned to the menu
+in NTSC and PAL, peaking at 44 distinct colors per frame on build 98.
+
+The original ending is still missing. The victory message is temporary.
+The selected palette, movement, spell trajectories, damage, attack order,
+airborne enemies and placement of pickups need further source comparison.
 
 ## STG4A-C streamed route
 

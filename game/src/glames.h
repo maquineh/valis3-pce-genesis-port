@@ -1,0 +1,160 @@
+/* STG5A alternate sprite bank. Pose lengths come from the disc. Attack selection and travel are estimated. */
+#include "story_font.h"
+extern const u16 glames[];
+static u8 boss_pose,spell,warning,duel,clearing;
+static u16 attack_age,notice;
+static s16 aim;
+enum { BOSS_FONT=1344, BOSS_HP=20 };
+
+static void glames_load(void)
+{
+  const u16 *tiles=glames+16+19*81;
+  bios_dma_xfer_word_ram(to_vdp_addr(816*32),(u8 *)tiles,144*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(976*32),(u8 *)(tiles+144*16),368*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  for (u8 i=0;i<sizeof(caption_font)/8;++i) {
+    vdp_ctrl_32=to_vdp_addr((BOSS_FONT+i)*32)|VRAM_W;
+    for (u8 y=0;y<8;++y) {
+      u32 bits=0;
+      for (u8 j=0;j<8;++j) bits=(bits<<4)|((caption_font[i][y]&(64>>j))?15:14);
+      vdp_data_32=bits;
+    }
+  }
+  vdp_ctrl_16=VDP_REG_WIN_ADDR|(BIOS_VDP_DEFAULT_WINDOW>>10);
+}
+
+static void glames_text(u8 page)
+{
+  static const char *const lines[][3]={
+    {"NIZETTI","ONLY YUKO CAN PASS WITH","THE SWORD OF VALIS."},
+    {"NIZETTI","GLAMES IS AHEAD. BEWARE!","LEETHUS GIVES HIM POWER"},
+    {"NIZETTI","OVER FIRE, ICE AND LIGHTNING.","BE CAREFUL, YUKO!"},
+    {"","GLAMES HAS FALLEN.","STAGE 5 CLEAR"}
+  };
+  warning=page;
+  if (!page) { vdp_ctrl_16=VDP_REG_WIN_VPOS; return; }
+#ifdef VALIS3_PAL
+  notice=140;
+#else
+  notice=168;
+#endif
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW)|VRAM_W;
+  for (u8 y=0;y<7;++y) {
+    const char *line=y&1?lines[page-1][y>>1]:"";
+    for (u8 x=0;x<32;++x) {
+      u8 c=x>=2 && *line?*line++:' ';
+      vdp_data_16=0xe000|(BOSS_FONT+c-' ');
+    }
+  }
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|7;
+}
+
+static u8 glames_parts(u8 last,u8 pose,s16 x,s16 y,u8 mirror)
+{
+  const u16 *p=glames+16+81*pose;
+  u16 count=*p++;
+  while (count-- && last<52) {
+    u16 pos=*p++,tile=*p++;
+    s16 dx=(s8)(pos>>8),sy=y+(s8)pos;
+    s16 sx=x+(mirror?-16-dx:dx);
+    if (sx<=-16 || sx>=256 || sy<=-16 || sy>=224) continue;
+    bios_sprlist[last].next=last+1;
+    ++last;
+    volatile u16 *sat=(volatile u16 *)&bios_sprlist[last];
+    sat[0]=128+sy;
+    sat[1]=0x0500;
+    sat[2]=(pose<14?0xc000:pose==16?0xa000:0xe000)|tile|(mirror?0x800:0);
+    sat[3]=128+sx;
+  }
+  bios_sprlist[last].next=0;
+  return last;
+}
+
+static void glames_hurt(void)
+{
+  if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
+  stage_combat.invulnerable=72;
+  stage_combat.hp=stage_combat.hp>3?stage_combat.hp-3:0;
+  if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
+  engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HURT);
+}
+
+static void glames_step(void)
+{
+  StageEnemy *e=enemies;
+  if (!duel || !e->alive || warning) return;
+  if (e->hit_flash>6) return;
+  s16 dx=stage_player.x-e->x;
+  s16 distance=dx<0?-dx:dx;
+  u16 t=attack_age++;
+  const u8 *frames=(const u8 *)(glames+16+19*81+128*64);
+  if (t<48) {
+    e->direction=dx>0;
+    boss_pose=frames[t];
+    if (distance>22) e->x+=dx>0?2:-2;
+    if (e->x<1300) e->x=1300;
+    if (e->x>1496) e->x=1496;
+  } else if (t<123) {
+    boss_pose=frames[t];
+    s16 ahead=e->direction?dx:-dx;
+    if (t==80) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
+    if (boss_pose>=6 && boss_pose<=9 && ahead>=0 && ahead<=80 &&
+        stage_player.y>(boss_pose<=7?132:80)) glames_hurt();
+  } else if (t<168) {
+    u8 rise=t<146?t-123:168-t;
+    e->y=160-rise*2;
+    boss_pose=t>=163?11:frames[t+45];
+    if (e->x<1390) ++e->x;
+    else if (e->x>1410) --e->x;
+    if (t==145) aim=stage_player.x+8;
+  } else {
+    e->y=160;
+    boss_pose=t<213?frames[t-45]:0;
+    if (t==168) {
+      shot_x=e->x+8;
+      shot_y=116;
+      shot_v=aim<shot_x?-3:3;
+      if (spell==1) { shot_x=aim; shot_y=24; }
+      if (spell==2) shot_x=aim;
+      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_MAGIC);
+    }
+    if (shot_v) {
+      if (!spell) {
+        shot_x+=shot_v;
+        if (shot_y<164) shot_y+=2;
+      } else if (spell==1) shot_y+=4;
+      else shot_y=32+(t-168)*6;
+      s16 delta=shot_x-stage_player.x-8;
+      if (delta>=-14 && delta<=14 && shot_y>=stage_player.y-36 &&
+          shot_y<=stage_player.y+20) glames_hurt();
+      if (shot_y>192 || shot_x<1272 || shot_x>1544) shot_v=0;
+    }
+    if (t>=236) { shot_v=0; attack_age=0; spell=spell==2?0:spell+1; }
+  }
+}
+
+static u8 glames_draw(void)
+{
+  StageEnemy *e=enemies;
+  u8 last=3;
+  if (duel && e->alive)
+    last=glames_parts(last,boss_pose,e->x+8-camera_x,e->y+16,!e->direction);
+  if (shot_v && e->alive) {
+    s16 x=shot_x-camera_x;
+    if (!spell) {
+      last=glames_parts(last,14,x,shot_y,shot_v<0);
+      last=glames_parts(last,15,x+(shot_v<0?6:-6),shot_y,shot_v<0);
+    } else if (spell==1) {
+      for (s16 i=-1;i<=1;++i) last=glames_parts(last,16,x+10*i,shot_y+(i?0:8),0);
+    } else {
+      for (s16 y=16;y<=shot_y;y+=16)
+        last=glames_parts(last,17+((attack_age%6)<4),x,y,(y>>4)&1);
+    }
+  }
+  if (!warning) for (u8 i=0;i<e->hp;i+=2)
+    last=stage_items_sprite(last,8+i*4,8,ITEM_SPARK,256);
+  return last;
+}
