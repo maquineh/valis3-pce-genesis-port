@@ -59,7 +59,9 @@ static void reset(void)
   for (u8 i=0;i<10;++i) sand[i].vx=0;
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
   stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);
-  stage_combat.hp=campaign_items.hp;
+  /* Close unclaimed drops on retry without clearing collected flags. */
+  stage_items_begin(sector==544?FILE_STAGE4A_MMD:sector==584?FILE_STAGE4B_MMD:FILE_STAGE4C_MMD,
+                    &stage_combat.hp);
   jump_hold=anim_tick=player_moving=0;
   last_a=last_b=999;
   for (u8 i=0;i<STG4A_SHOTS;++i) column_shots[i].active=0;
@@ -92,8 +94,6 @@ static void stage_load(void)
       stage_player.y=support(stage_player.x+8)-16;
     }
   }
-  stage_items_begin(sector==544?FILE_STAGE4A_MMD:sector==584?FILE_STAGE4B_MMD:FILE_STAGE4C_MMD,
-                    &stage_combat.hp);
   fourth_index=sector==544?0:sector==584?1:2;
   /* The single-height collision map closes recesses under six ledges.
    * Preserve their lower route and the source inventory indices. */

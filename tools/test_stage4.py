@@ -198,7 +198,13 @@ def main():
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--source',action='store_true')
+    parser.add_argument('--collect',choices=('ledges','ice'))
     args = parser.parse_args()
+    targets=[(10,2208,136),(29,1568,136),(29,1824,120),(29,2080,136),(24,1680,136),(24,1760,120),(32,824,120)]
+    ids=dict(zip(targets,(22,16,17,19,4,10,15)))
+    targets=targets[-1:] if args.collect=='ice' else targets[:-1]
+    collected=set()
+    opened={}
     if args.source:
         placements=check_stars(args.artifacts)
         verified=set()
@@ -245,7 +251,22 @@ def main():
     for name in 'a0 a1 b0 b1 b2 c0 c1 c2'.split():
         width,jumps,length=route(name)
         widths.append(width)
-        if name=='b2':
+        stops={'a0':[2208],'a1':[1568,1824,2080],'c0':[1680,1760],'c1':[824]}
+        if args.collect and name in stops and (name=='c1')==(args.collect=='ice'):
+            cursor=0
+            for x in stops[name]:
+                tick=(x-40)//2+(0 if name=='c1' else 3)
+                events.append(f'{start+cursor}:right:{tick-cursor}')
+                cursor=tick
+                delay=63 if name=='c0' else 38
+                if name=='c0':
+                    events.append(f'{start+tick+42}:b:18')
+                start+=delay
+            events.append(f'{start+cursor}:right:{length+30-cursor}')
+            start-=delay*len(stops[name])
+            length+=delay*len(stops[name])
+
+        elif name=='b2':
             events.append(f'{start}:right:695')
             length+=1120
             events.append(f'{start+1815}:right:{length+30-1815}')
@@ -334,6 +355,24 @@ def main():
                 pressed.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
         def byte(index):
             return ctypes.c_uint8.from_address(ram+(index^1)).value
+        if args.collect and scene in rooms:
+            for target in targets:
+                if target[0]!=scene: continue
+                i=ids[target]
+                if byte(symbols['drop_ticks']+i)==240:
+                    opened.setdefault(target,[]).append(n)
+        if args.collect and scene in rooms and byte(symbols['pickup_fx'])==16:
+            key=(scene,word(symbols['fx_x']),word(symbols['fx_y']))
+            if key in targets:
+                i=ids[key]
+                slot,bit=(9,i-13) if i>=16 else (15,i)
+                assert key in opened and opened[key][-1]<n and word(inv+slot*2)&(1<<bit),key
+                if scene==32:
+                    # The first drop is left behind on death. A fresh hit
+                    # after the retry must open the same star again.
+                    assert n-opened[key][0]>240 and len(opened[key])>=2, opened
+                collected.add(key)
+                print('Collected',n,key,flush=True)
         sector=word(symbols['sector'])
         if scene in (10,29) and sector==544 and word(symbols['room'])==int(scene==29):
             r=int(scene==29)
@@ -508,14 +547,23 @@ def main():
                     gx.write_png(args.output/f'{sector}-{kind}-{pose}.png',video)
         if n%250==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
+    frames={'ledges':14500,'ice':17000}.get(args.collect,start+12600)
     sys.argv=['stage4','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+12600),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(frames),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
+        frame,_,duration=gx.button_event(event)
+        if frame+duration>frames:
+            continue
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    if args.collect:
+        print(changes, 'peak',max(r[-1] for r in rows))
+        assert max(r[-1] for r in rows)<=61
+        assert collected==set(targets),set(targets)-collected
+        return
     print('Stars',stars)
     assert set(stars)==set(rooms)
     if args.source: assert verified==set(rooms), verified
