@@ -10,7 +10,8 @@ import test_megacd_libretro as gx
 def route(name):
     data=(Path(__file__).resolve().parents[1]/'game/res/gfx'/f'phase4{name}.bin').read_bytes()
     width=int.from_bytes(data[:2],'big')
-    floor=data[-(width//8):]
+    offset=136+640*32+56*(width//8+width//16+16)
+    floor=data[offset:offset+width//8]
     def height(x):
         return floor[(x+8)//8]
     paths={32:[]}
@@ -60,7 +61,8 @@ def main():
         widths.append(width)
         events.append(f'{start}:right:{length+30}')
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
-        events.extend(f'{start+i}:a:2' for i in range(0,length,11))
+        events.extend(f'{start+i}:a:2' for i in range(0,length,11)
+                      if name!="b0" or not 110<=i<=245)
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -75,6 +77,7 @@ def main():
                            if len(v:=line.split())==3 and v[1] in ('b','B')}
     ram=None
     rows=[]
+    seen=set()
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -97,6 +100,23 @@ def main():
             if first<=n+1<first+length+30 and word(player+6):
                 hold=buttons.pop(word(player),0)
                 pressed.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
+        def byte(index):
+            return ctypes.c_uint8.from_address(ram+(index^1)).value
+        sector=word(symbols['sector'])
+        if scene in (23,30,31,24,32,33) and sector in (584,624):
+            enemies=symbols['stage_enemies']
+            visible=[]
+            if byte(enemies+9) and byte(symbols['skull_motion']+8):
+                visible.append(('small',byte(symbols['small_pose'])))
+            if byte(enemies+12+9):
+                visible.append(('large',byte(symbols['large_pose'])))
+            if byte(symbols['column_shots']+6):
+                visible.append(('shot',0))
+            for kind,pose in visible:
+                key=(sector,kind,pose)
+                if key not in seen:
+                    seen.add(key)
+                    gx.write_png(args.output/f'{sector}-{kind}-{pose}.png',video)
         if n%250==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['stage4','--core',str(args.core),'--system',str(args.system),
@@ -112,6 +132,11 @@ def main():
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
     for row,width in zip(departure,widths):
         assert row[2]>=width-34 and row[4] and 0<row[5]<=24,row
+    print(sorted(seen))
+    for sector,count in ((584,6),(624,2)):
+        assert all((sector,'small',i) in seen for i in range(3))
+        assert all((sector,'large',i) in seen for i in range(count))
+    assert (624,'shot',0) in seen
     assert max(r[-1] for r in rows)<=61
 
 

@@ -86,6 +86,49 @@ def terrain(sector,room,bat):
     return np.where(values,values-32,0)
 
 
+def actor_tiles(sector,block):
+    """Decode feet-relative PCE descriptors into 32x32 or smaller SAT pieces."""
+    from render_pce_state import decode_sprite,word
+    cd=bytes(0xa000)+block[:0x6000]
+    vram=bytes(8192)+block[0x6000:]
+    result=bytearray()
+
+    def pose(frame,width,height,origin_x,origin_y):
+        ptr=word(cd,0xa7e4+2*frame)
+        assert 0xa000<=ptr and 0<cd[ptr]<=8
+        canvas=np.zeros((height,width),dtype='u1')
+        for n in reversed(range(cd[ptr])):
+            flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
+            rows=decode_sprite(vram,pattern,flags<<8,high_byte_first=True)
+            for j,row in enumerate(rows):
+                for i,index in enumerate(row):
+                    if index:
+                        xx,yy=x+i+origin_x,y+j+origin_y
+                        assert 0<=xx<width and 0<=yy<height,(frame,xx,yy)
+                        canvas[yy,xx]=index
+        for x in range(0,width,32):
+            for y in range(0,height,32):
+                piece=canvas[y:y+32,x:x+32]
+                for tx in range(0,piece.shape[1],8):
+                    for ty in range(0,piece.shape[0],8):
+                        tile=piece[ty:ty+8,tx:tx+8]
+                        result.extend((tile[:,::2]*16+tile[:,1::2]).tobytes())
+
+    if sector==584:
+        for f in range(0x40,0x46):
+            pose(f,64 if f<0x44 else 80,48,24,48)
+        for f in range(0x48,0x4b):
+            pose(f,48,32,32,24 if f==0x4a else 16)
+    else:
+        for f in (0x2f,0x30):
+            pose(f,64,48,32,48)
+        for f in (0x31,0x32):
+            pose(f,16,16,8,16)
+        for f in range(0x40,0x43):
+            pose(f,32,32,16,32)
+    return result
+
+
 def build(s,r,b,bat):
     name=f'phase4{"abc"[(s-544)//40]}{r}'
     bat=bat.copy()
@@ -136,11 +179,21 @@ def build(s,r,b,bat):
                     source=0x101
                 rear.append(codes.get(source,0))
     actors=(OUT/'stage4a_hw2_pal.bin').read_bytes()[64:96]+(OUT/'stage4a_sprite_pal.bin').read_bytes()[:32]
+    if s!=544:
+        # Use the stage-local enemy colors on MD line 2.
+        bank=1124
+        actors=struct.pack('>16H',*(pce_color_to_md(int(v)) for v in
+            np.frombuffer(b[bank:bank+32],'<u2')))+actors[32:]
+        assert len(tiles)<=(448 if s==584 else 640)
     data=struct.pack('>HHHH',len(heights)*8,s,r,63)
     data+=b''.join(struct.pack('>16H',*(line+[0]*(16-len(line)))) for line in lines)+actors
     data+=b''.join(tiles).ljust(640*32,bytes(1))
     data+=struct.pack(f'>{len(front)+len(rear)}H',*front,*rear)+bytes(heights.astype('u1'))
     assert len(data)==8+128+640*32+2*(len(front)+len(rear))+len(heights)
+    if s!=544:
+        sprites=actor_tiles(s,b)
+        assert len(sprites)==32*(384 if s==584 else 152)
+        data+=sprites
     (OUT/f'{name}.bin').write_bytes(data)
     print(name,len(data),len(tiles),'tiles',int(heights[5]),int(heights[-3]))
 

@@ -27,7 +27,7 @@ static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *
                                unsigned short px, unsigned short py,
                                unsigned char attack, unsigned char column_recovery,
                                unsigned char damage, unsigned char charge_delay,
-                               unsigned char freeze)
+                               unsigned char freeze, unsigned char half_height)
 {
   unsigned char i,j;
   short playerx=(px+8)*16, playery=((short)py-8)*16;
@@ -54,10 +54,10 @@ static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *
     --swords[i].life;
     for (j=0;j<STAGE_ENEMY_MAX;++j) {
       short ex=(e[j].x+8)*16;
-      short ey=(e[j].y+16-(j?40:16))*16;
+      short ey=(e[j].y+16-(j?half_height:16))*16;
       int overlap=e[j].alive && !(j && column_recovery==1) &&
         stg4a_within(ex,swords[i].x,(j?16:12)+2) &&
-        stg4a_within(ey,swords[i].y,(j?40:12)+22);
+        stg4a_within(ey,swords[i].y,(j?half_height:12)+22);
       unsigned char bit=1<<j;
       if (!overlap) { swords[i].overlap &= ~bit; continue; }
       if ((swords[i].overlap & bit) || e[j].hit_flash ||
@@ -70,11 +70,11 @@ static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *
   }
   for (i=0;i<STAGE_ENEMY_MAX && !c->invulnerable;++i) {
     short ex=(e[i].x+8)*16;
-    short ey=(e[i].y+16-(i?40:16))*16;
+    short ey=(e[i].y+16-(i?half_height:16))*16;
     if (e[i].alive && !e[i].hit_flash && !(i && column_recovery==1) &&
         (i || (skull->awake && !skull->pause)) &&
         stg4a_within(ex,playerx,(i?16:12)+3) &&
-        stg4a_within(ey,playery,(i?40:12)+22))
+        stg4a_within(ey,playery,(i?half_height:12)+22))
       stg4a_player_damage(c,i?3:2);
   }
   for (i=0;i<STG4A_SHOTS && !c->invulnerable;++i)
@@ -88,6 +88,6 @@ static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
                                unsigned short px, unsigned short py,
                                unsigned char attack, unsigned char column_recovery)
 {
-  stg4a_combat_step_tuned(c, e, skull, shots, swords, px, py, attack, column_recovery, 4, 10, 0);
+  stg4a_combat_step_tuned(c, e, skull, shots, swords, px, py, attack, column_recovery, 4, 10, 0, 40);
 }
 #endif

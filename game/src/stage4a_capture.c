@@ -84,9 +84,88 @@ static u16 support(u16 x)
 
 /* Combat routines operate in local 12.4 fixed point. Keep a separate
  * world origin to avoid overflowing the signed X at pixel 2048. */
+/* Durations follow the reverse-order PCE animation lists. The trigger
+ * ranges and velocities are approximations in local 12.4 coordinates. */
+static u8 small_pose, large_pose, attack_age;
+static void local_step(s16 px)
+{
+  StageEnemy *small=&stage_enemies[0], *large=&stage_enemies[1];
+  if (small->alive && !small->hit_flash) {
+    s16 dx=px-small->x;
+    if (!skull_motion.awake && dx>=-100 && dx<=100) {
+      skull_motion.awake=1;
+      skull_motion.vx=dx<0?-16:16;
+      skull_motion.vy=-60;
+      skull_motion.timer=0;
+    }
+    if (skull_motion.awake) {
+      u8 t=skull_motion.timer;
+      if (sector==584) {
+        /* $20, 48/49/4A/49 */
+        small_pose=t<4?0:t<6?1:t<10?2:1;
+        if (++skull_motion.timer>=12) skull_motion.timer=0;
+        skull_motion.x+=skull_motion.vx;
+        skull_motion.y+=skull_motion.vy;
+        skull_motion.vy+=2;
+        if (skull_motion.y>240*16) small->alive=0;
+      } else {
+        /* $22, 40/41/42 */
+        small_pose=t<31?0:t<35?1:2;
+        if (++skull_motion.timer>=50) skull_motion.timer=0;
+        s16 nx=skull_motion.x + (t<31?0:skull_motion.vx);
+        u16 floor=nx>=128 && nx<248*16?support(zone_base+nx/16):0;
+        if (!floor || !stg4a_within(floor*16,skull_motion.y,8))
+          skull_motion.vx=-skull_motion.vx;
+        else { skull_motion.x=nx; skull_motion.y=floor*16; }
+      }
+      small->direction=skull_motion.vx>0;
+      small->x=skull_motion.x/16-8;
+      small->y=skull_motion.y/16-16;
+    }
+  }
+  if (large->alive && !large->hit_flash) {
+    s16 dx=px-large->x;
+    if (!attack_age) large->direction=dx>=0;
+    if (sector==584) {
+      /* $1D idle and $1E thrust. */
+      if (!attack_age && dx>=-80 && dx<=80) attack_age=1;
+      if (attack_age) {
+        large_pose=attack_age<=16?0:attack_age<=21?3:attack_age<=24?4:5;
+        if (large_pose==5 && stg4a_within((stage_player.y-4)*16,(large->y-2)*16,22)
+            && (large->direction?dx:-dx)>=16 && (large->direction?dx:-dx)<=58)
+          stg4a_player_damage(&stage_combat,3);
+        if (++attack_age>56) attack_age=0;
+      } else {
+        u8 t=column_timer;
+        large_pose=t<11?0:t<19?1:t<30?2:1;
+        if (++column_timer>=38) column_timer=0;
+      }
+    } else {
+      /* $1C winds up for five updates and holds the casting pose for 64. */
+      if (!attack_age && dx>=-144 && dx<=144) attack_age=1;
+      large_pose=attack_age>5;
+      if (attack_age==6) {
+        ColumnShot *shot=&column_shots[0];
+        shot->vx=large->direction?36:-36;
+        shot->x=(large->x+8+(large->direction?24:-24))*16;
+        shot->y=(large->y+8)*16;
+        shot->active=1;
+      }
+      if (attack_age && ++attack_age>69) attack_age=0;
+    }
+  }
+  ColumnShot *shot=&column_shots[0];
+  if (shot->active) {
+    shot->x+=shot->vx;
+    if (shot->x < -256 || shot->x>4352) shot->active=0;
+  }
+}
+
+static u16 defeated_large;
 static void encounter(u16 base)
 {
   zone_base=base;
+  small_pose=large_pose=attack_age=0;
   u8 pattern=((base>>8)+room+(sector-544)/8)&3;
   u16 x0=pattern?112:72, x1=pattern?192:160;
   while (!support(base+x1+8) && x1<232) x1+=8;
@@ -94,6 +173,10 @@ static void encounter(u16 base)
   if (!y0) y0=144;
   stage_enemies[0]=(StageEnemy){x0,y0-16,0,240,8,pattern<2 && !(defeated&(1u<<(base>>8))),1,0};
   stage_enemies[1]=(StageEnemy){x1,y1-16,x1,x1,212,y1 && (pattern==2 || (!base && !pattern)),0,0};
+  if (sector!=544) {
+    stage_enemies[1].hp=12;
+    if (defeated_large&(1u<<(base>>8))) stage_enemies[1].alive=0;
+  }
   skull_anim_tick[0]=skull_anim_tick[1]=9;
   column_anim_tick=11;
   skull_motion.x=(x0+8)*16;
@@ -126,7 +209,17 @@ static void stage_load(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   /* Actor frames are contiguous in stage4a_capture_res.s. */
   bios_dma_xfer_word_ram(to_vdp_addr(PLAYER_TILE*32),res_stage4a_sprites,238*16);
-  defeated=0;
+  if (sector!=544) {
+    const u8 *actors=heights+width/8;
+    if (sector==584) {
+      bios_dma_xfer_word_ram(to_vdp_addr(448*32),actors,192*16);
+      asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+      actors+=192*32;
+    }
+    bios_dma_xfer_word_ram(to_vdp_addr(762*32),actors,sector==584?192*16:152*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  }
+  defeated=defeated_large=0;
   reset();
   if (engine_resume_position(SCENE_ID,&stage_player.x,&stage_player.y)) {
     if (stage_player.x>width-16 || !support(stage_player.x+8)) reset();
@@ -193,25 +286,28 @@ static void stage_input(void)
   player_moving = stage_player.x != previous_x;
   if (player_moving) ++anim_tick;
   {
-    if (stage_enemies[0].alive && !stage_enemies[0].hit_flash)
-      stg4a_skull_step(&skull_motion, local_x+8, stage_player.y+16);
-    else if (skull_motion.pause) --skull_motion.pause;
-    stage_enemies[0].x=skull_motion.x/16-8;
-    stage_enemies[0].y=skull_motion.y/16-16;
-    if (skull_motion.vx) stage_enemies[0].direction=skull_motion.vx>0;
-    if (stage_enemies[1].alive && !stage_enemies[1].hit_flash) {
-      if (!column_recovery && stage_enemies[1].hp < 200) {
-        stage_enemies[1].hp=212; column_recovery=1; column_timer=120;
-      } else if (column_recovery && column_timer && !--column_timer) {
-        if (column_recovery==1) { column_recovery=2; column_timer=60; }
-        else { column_recovery=0; column_phase=0; }
+    if (sector!=544) local_step(local_x);
+    else {
+      if (stage_enemies[0].alive && !stage_enemies[0].hit_flash)
+        stg4a_skull_step(&skull_motion, local_x+8, stage_player.y+16);
+      else if (skull_motion.pause) --skull_motion.pause;
+      stage_enemies[0].x=skull_motion.x/16-8;
+      stage_enemies[0].y=skull_motion.y/16-16;
+      if (skull_motion.vx) stage_enemies[0].direction=skull_motion.vx>0;
+      if (stage_enemies[1].alive && !stage_enemies[1].hit_flash) {
+        if (!column_recovery && stage_enemies[1].hp < 200) {
+          stage_enemies[1].hp=212; column_recovery=1; column_timer=120;
+        } else if (column_recovery && column_timer && !--column_timer) {
+          if (column_recovery==1) { column_recovery=2; column_timer=60; }
+          else { column_recovery=0; column_phase=0; }
+        }
       }
-    }
-    if (!stage_combat.game_over) {
-      stg4a_column_step(column_shots, &column_phase, &column_timer,
-                        stage_enemies[1].x+8, stage_enemies[1].y+16,
-                        stage_enemies[1].alive && !column_recovery &&
-                        !stage_enemies[1].hit_flash);
+      if (!stage_combat.game_over) {
+        stg4a_column_step(column_shots, &column_phase, &column_timer,
+                          stage_enemies[1].x+8, stage_enemies[1].y+16,
+                          stage_enemies[1].alive && !column_recovery &&
+                          !stage_enemies[1].hit_flash);
+      }
     }
     u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
     u8 damage = 3 + campaign_items.power;
@@ -224,7 +320,7 @@ static void stage_input(void)
     }
     stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
                             swords, local_x, stage_player.y, attack, column_recovery,
-                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE);
+                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, sector==544?40:24);
   }
   {
     u8 i;
@@ -235,7 +331,59 @@ static void stage_input(void)
   }
   if (stage_enemies[1].alive && ++column_anim_tick >= 12)
     column_anim_tick = 0;
+  if (!stage_enemies[1].alive) defeated_large |= 1u << (zone_base>>8);
   if (!stage_enemies[0].alive) defeated |= 1u << (zone_base>>8);
+}
+
+static void piece(u8 slot,s16 x,s16 y,u16 tile,u8 w,u8 h,u8 flip)
+{
+  if (x>=256 || x<=-32 || y>=224 || y<=-32) return;
+  bios_sprlist[slot].tile=tile;
+  bios_sprlist[slot].palette=2;
+  bios_sprlist[slot].h_flip=flip;
+  bios_sprlist[slot].width=w-1;
+  bios_sprlist[slot].height=h-1;
+  bios_sprlist[slot].pos_x=128+x;
+  bios_sprlist[slot].pos_y=128+y;
+}
+
+static void local_draw(void)
+{
+  StageEnemy *a=&stage_enemies[0], *b=&stage_enemies[1];
+  s16 origin=zone_base-camera_x+8;
+  if (a->alive && skull_motion.awake && !(a->hit_flash&1)) {
+    s16 x=origin+a->x,y=a->y+16;
+    if (sector==584) {
+      u16 tile=882+small_pose*24;
+      y-=small_pose==2?24:16;
+      piece(2,x-(a->direction?32:0),y,tile,4,4,!a->direction);
+      piece(12,x-(a->direction?0:16),y,tile+16,2,4,!a->direction);
+    } else piece(2,x-16,y-32,866+small_pose*16,4,4,!a->direction);
+  }
+  if (b->alive && !(b->hit_flash&1)) {
+    u8 flip=sector==584?!b->direction:b->direction;
+    s16 x=origin+b->x, y=b->y-32;
+    u16 tile;
+    if (sector==584) {
+      tile=large_pose<4?448+48*large_pose:762+60*(large_pose-4);
+      x-=flip?40:24;
+    } else {
+      tile=762+48*large_pose;
+      x-=32;
+    }
+    for (u8 j=0;j<2;++j) {
+      s16 left=x+32*(j^flip);
+      piece(3+2*j,left,y,tile+24*j,4,4,flip);
+      piece(4+2*j,left,y+32,tile+24*j+16,4,2,flip);
+    }
+    if (sector==584 && large_pose>=4) {
+      piece(10,flip?x-16:x+64,y,tile+48,2,4,flip);
+      piece(11,flip?x-16:x+64,y+32,tile+56,2,2,flip);
+    }
+  }
+  if (column_shots[0].active)
+    piece(13,origin-16+column_shots[0].x/16,column_shots[0].y/16-8,
+          858+((attack_age&2)?4:0),2,2,0);
 }
 
 static void player_draw(void)
@@ -260,45 +408,48 @@ static void player_draw(void)
       bios_sprlist[i].pos_y=128 + stage_player.y - 32 + (i ? 32 : 0);
     }
   }
-  {
-    u8 slot=2;
-    /* STG4A animation 0x1F: frame 33 then 34, five updates each. */
-    bios_sprlist[slot].tile=SKULL_ANIM_TILE + (skull_anim_tick[0] < 5 ? 0 : 16);
-    bios_sprlist[slot].palette=2;
-    bios_sprlist[slot].h_flip = !stage_enemies[0].direction;
-    bios_sprlist[slot].width=3; bios_sprlist[slot].height=3;
-    if (stage_enemies[0].alive && skull_motion.awake && !(stage_enemies[0].hit_flash & 1)) {
-      bios_sprlist[slot].pos_x=128 + stage_enemies[0].x + zone_base - camera_x - 8;
-      bios_sprlist[slot].pos_y=128 + stage_enemies[0].y - 16;
+  if (sector!=544) local_draw();
+  else {
+    {
+      u8 slot=2;
+      /* STG4A animation 0x1F: frame 33 then 34, five updates each. */
+      bios_sprlist[slot].tile=SKULL_ANIM_TILE + (skull_anim_tick[0] < 5 ? 0 : 16);
+      bios_sprlist[slot].palette=2;
+      bios_sprlist[slot].h_flip = !stage_enemies[0].direction;
+      bios_sprlist[slot].width=3; bios_sprlist[slot].height=3;
+      if (stage_enemies[0].alive && skull_motion.awake && !(stage_enemies[0].hit_flash & 1)) {
+        bios_sprlist[slot].pos_x=128 + stage_enemies[0].x + zone_base - camera_x - 8;
+        bios_sprlist[slot].pos_y=128 + stage_enemies[0].y - 16;
+      }
     }
-  }
-  for (i=0; i<3; ++i) {
-    u8 slot=3+i;
-    bios_sprlist[slot].tile=COLUMN_ANIM_TILE + (column_anim_tick < 6 ? 0 : 40)
-                           + (i==0 ? 0 : i==1 ? 16 : 32);
-    bios_sprlist[slot].palette=2;
-    bios_sprlist[slot].width=3; bios_sprlist[slot].height=i==2 ? 1 : 3;
-    if (stage_enemies[1].alive && !(stage_enemies[1].hit_flash & 1)) {
-      bios_sprlist[slot].pos_x=128 + stage_enemies[1].x + zone_base - camera_x - 8;
-      bios_sprlist[slot].pos_y=128 + stage_enemies[1].y - 64 + i*32;
+    for (i=0; i<3; ++i) {
+      u8 slot=3+i;
+      bios_sprlist[slot].tile=COLUMN_ANIM_TILE + (column_anim_tick < 6 ? 0 : 40)
+                             + (i==0 ? 0 : i==1 ? 16 : 32);
+      bios_sprlist[slot].palette=2;
+      bios_sprlist[slot].width=3; bios_sprlist[slot].height=i==2 ? 1 : 3;
+      if (stage_enemies[1].alive && !(stage_enemies[1].hit_flash & 1)) {
+        bios_sprlist[slot].pos_x=128 + stage_enemies[1].x + zone_base - camera_x - 8;
+        bios_sprlist[slot].pos_y=128 + stage_enemies[1].y - 64 + i*32;
+      }
     }
-  }
-  for (i=0; i<STG4A_SHOTS; ++i) {
-    u8 slot=10+i;
-    bios_sprlist[slot].tile=PROJECTILE_TILE;
-    bios_sprlist[slot].palette=2;
-    bios_sprlist[slot].width=1; bios_sprlist[slot].height=1;
-    if (column_shots[i].active) {
-      bios_sprlist[slot].pos_x=128 + column_shots[i].x/16 + zone_base - camera_x - 8;
-      bios_sprlist[slot].pos_y=128 + column_shots[i].y/16 - 8;
+    for (i=0; i<STG4A_SHOTS; ++i) {
+      u8 slot=10+i;
+      bios_sprlist[slot].tile=PROJECTILE_TILE;
+      bios_sprlist[slot].palette=2;
+      bios_sprlist[slot].width=1; bios_sprlist[slot].height=1;
+      if (column_shots[i].active) {
+        bios_sprlist[slot].pos_x=128 + column_shots[i].x/16 + zone_base - camera_x - 8;
+        bios_sprlist[slot].pos_y=128 + column_shots[i].y/16 - 8;
+      }
     }
-  }
-  bios_sprlist[6].tile=PLAYER_TILE+49;
-  bios_sprlist[6].width=0; bios_sprlist[6].height=0;
-  if (stage_combat.attack_flash && !stage_combat.game_over) {
-    bios_sprlist[6].pos_x=128 + stage_player.x - camera_x +
-                          (stage_combat.facing ? 16 : -16);
-    bios_sprlist[6].pos_y=128 + stage_player.y;
+    bios_sprlist[6].tile=PLAYER_TILE+49;
+    bios_sprlist[6].width=0; bios_sprlist[6].height=0;
+    if (stage_combat.attack_flash && !stage_combat.game_over) {
+      bios_sprlist[6].pos_x=128 + stage_player.x - camera_x +
+                            (stage_combat.facing ? 16 : -16);
+      bios_sprlist[6].pos_y=128 + stage_player.y;
+    }
   }
   for (i=0; i<3; ++i) {
     u8 slot=7+i;

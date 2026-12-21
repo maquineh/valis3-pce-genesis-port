@@ -127,13 +127,23 @@ To regenerate from the local disc extract and saved PCE state, run
 `python tools/probe_phase4_floor.py` then `python tools/pack_phase4.py`.
 The probe restores RAM before each eight-pixel sample. Missing sand
 samples use interpolation. Extra ice shelves bridge gaps where mobile
-objects were unavailable in the initializer. Enemy placement, the reused
-cemetery skull and column in later rooms, pickups and scrolling ratios
-are provisional. Exact desert and cave encounters remain to be mapped.
+objects were unavailable in the initializer. Enemy placement, pickups, scrolling ratios and attack distances
+are provisional.
+
+STG4B uses its own desert fighter ($40-$45) and leaping fish ($48-$4A).
+STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
+Descriptors come from $A7E4 and durations from the reversed lists at
+$A744. Both use their own first sprite palette on MD line 2, selected
+visually. The desert pack uses tiles 448-639 and 762-953, leaving the
+player at 640-761 and the pickup bank starting at 960. The cave pack
+uses 762-913. These are partial enemy rosters. Spawn locations, HP,
+velocities and the reach of the thrust still need source verification.
 
 In Genesis Plus GX, `test_stage4.py` uses pad input and observes X for
 jump timing during CD stalls. Both regions reached module 26 after
 10, 29, 23, 30, 31, 24, 32 and 33, with living, grounded exits and
-a peak of 47 colors over the sampled route. Separate regional tests
+a peak of 45 colors over the sampled route. The test observed all
+14 enemy poses in memory and an active ice projectile. It holds fire
+briefly so the desert fighter can complete its thrust. Separate regional tests
 cover the handoff from 3B (`test_late.py --exit`) and the four rooms
 from the first tower (`test_stage5.py`).
