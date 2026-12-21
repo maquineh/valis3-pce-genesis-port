@@ -1,5 +1,16 @@
 /* Sector 624. Q4 motion stays relative to the camera, including
  * the right half of the 4096-pixel cave. */
+static u16 cave_seed;
+
+static u8 stage_random(u16 *seed)
+{
+  u16 v=*seed*3;
+  u16 next=(v&255)+129;
+  u8 random=(v>>8)+v+(next>>8);
+  *seed=(next<<8)|random;
+  return random;
+}
+
 static void ice_burst(GraveActor *a,s16 landing)
 {
   static const s8 vx[]={-18,18,-22,22};
@@ -35,7 +46,27 @@ static void cave_step(void)
         if (distance>64) { a->timer=0; break; }
         a->phase=1;
       }
-      if (t<120) {
+      /* $8FC9 can switch to animation $1C during pursuit. A block
+       * lasts 5+64 updates and leaves 30 updates before the swing. */
+      if (a->phase==2 && t==69) {
+        a->phase=3;
+        a->timer=1;
+        t=0;
+      }
+      if (a->phase!=2 && a->phase!=4) {
+        if (t==(a->phase==3?30:120)) {
+          a->phase=4;
+          a->timer=1;
+          t=0;
+        } else if (t && stage_combat.attack_flash && !(stage_random(&cave_seed)&0x22)) {
+          a->phase=2;
+          a->timer=1;
+          t=0;
+        }
+      }
+      if (a->phase==2) {
+        a->frame=t<5?47:48;
+      } else if (a->phase!=4) {
         if (!(t&15)) a->flip=dx<0;
         u8 f=t;
         while (f>=50) f-=50;
@@ -50,24 +81,22 @@ static void cave_step(void)
           }
         }
       } else {
-        a->frame=t<127?44:t<131?45:46;
-        s16 forward=a->flip?-dx:dx;
-        if (t>=131 && forward>=10 && forward<=50 &&
-            stg4a_within(m->y-512,(stage_player.y-8)*16,30))
-          stg4a_player_damage(&stage_combat,sites[a->id].damage);
-        if (t==162) a->timer=0;
+        a->frame=t<7?44:t<11?45:46;
+        if (t==42) { a->phase=1; a->timer=0; }
       }
       break;
     case 4: {
       if (!t && a->tick==1) { m->vx=-16; m->vy=16; }
       a->frame=t==11?51:52+(t>>1);
       if (t==11) a->timer=0;
-      s16 world=camera_x+(m->x+m->vx)/16;
-      if (world<=8 || world>=width-8) m->vx=-m->vx;
+      /* $981D probes both neighbors from the pre-move position.
+       * The packed collision rows include the two HUD rows. */
+      const u16 *walls=(const u16 *)(sites+site_count);
+      s16 col=a->x>>4,row=(a->y>>4)+1;
+      s16 side=col+(m->vx<0?-1:1),next=row+(m->vy<0?-1:1);
+      if (side<0 || side>=256 || (walls[side]&(1u<<row))) m->vx=-m->vx;
+      if (next<0 || next>=16 || (walls[col]&(1u<<next))) m->vy=-m->vy;
       m->x+=m->vx;
-      u16 floor=support(camera_x+m->x/16);
-      if ((m->vy>0 && floor && m->y>=floor*16) ||
-          (m->vy<0 && m->y<=64*16)) m->vy=-m->vy;
       m->y+=m->vy;
       break;
     }
@@ -114,7 +143,8 @@ static void cave_step(void)
       a->flip=0;
       break;
     }
-    a->x=camera_x+m->x/16;
+    /* Round negative camera offsets down at the left edge. */
+    a->x=camera_x+(m->x>>4);
     a->y=m->y/16;
   }
 }

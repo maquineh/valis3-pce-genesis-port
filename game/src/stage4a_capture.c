@@ -55,6 +55,7 @@ static void reset(void)
     bios_vdp_disp_enable();
   }
   ice_active=0;
+  cave_seed=0x7a16;
   for (u8 i=0;i<10;++i) sand[i].vx=0;
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
   stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);

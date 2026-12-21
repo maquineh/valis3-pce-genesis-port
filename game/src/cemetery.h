@@ -181,7 +181,7 @@ static void cemetery_hits(void)
         (a->kind==6 && a->skull.pause) || (a->kind==5 && a->phase==3))) continue;
     u8 k=sector==584?a->kind+5:sector==624?a->kind+9:a->kind-3;
     s16 x=a->x+(k==4?4:k==5?-8:k==15?2:k==16?8:0),y=a->y+cy[k];
-    if (k==2 || k==3 || (k>=6 && k<15)) {
+    if ((k==2 || k==3 || (k>=6 && k<15)) && !(k==12 && a->phase==2)) {
       for (u8 j=0;j<STG4A_SWORDS;++j) {
         Stage4aSword *s=&swords[j];
         if (!s->life || !stg4a_within((x-camera_x)*16,s->x,rw[k]+2) ||

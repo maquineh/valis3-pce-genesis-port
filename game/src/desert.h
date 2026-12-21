@@ -112,6 +112,7 @@ static void desert_step(void)
       a->frame=50+((t>>1)&7);
       break;
     }
-    a->x=camera_x+m->x/16;
+    /* Round negative camera offsets down at the left edge. */
+    a->x=camera_x+(m->x>>4);
   }
 }

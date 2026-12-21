@@ -40,6 +40,44 @@ def cemetery_reference():
     return records,cycles
 
 
+def cave_block_reference():
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    e=capture((624,0,2,0))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=13
+    call(e,0x56d2)
+    origin=snapshot(e,9)
+    write_u16(e,0x2568,0x2581,origin['x_12_4_raw']-60*16)
+    write_u16(e,0x2536,0x254f,origin['y_12_4_raw'])
+    for t in range(105):
+        write_work(e,0x22d0,t)
+        write_work(e,0x2022,2 if 32<=t<39 else 0)
+        call(e,0x584d)
+        if e.read(0x23f2+9)&1:
+            yield snapshot(e,9)['current_frame']
+
+
+def ricochet_reference(index):
+    from probe_castle_actors import call,write_work,snapshot
+    from probe_phase2 import capture
+    e=capture((624,0,12,0))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=index
+    call(e,0x56d2)
+    for t in range(280):
+        write_work(e,0x22d0,t&255)
+        call(e,0x584d)
+        q=snapshot(e,9)
+        yield q['current_frame'],q['x_pixels'],q['y_pixels']-32
+
+
 def cave_jump_reference(room,index,screen):
     from probe_castle_actors import call,write_work,write_u16,snapshot
     from probe_phase2 import capture
@@ -148,6 +186,11 @@ def main():
         leaps={(r,i):list(cave_jump_reference(r,j,x)) for r,i,j,x in (
             (0,0,12,2),(0,2,14,4),(0,5,17,8),(1,5,36,7),(2,7,44,6),(2,8,45,7))}
         leap_checks=set()
+        bounces={i:list(ricochet_reference(i+12)) for i in range(8,15)}
+        bounce_checks=set()
+        block_frames=list(cave_block_reference())
+        block_checks=set()
+        blocking={}
         caves=[[],[],[]]
         for j in range(12,48):
             y=block[0x924+j]
@@ -169,6 +212,11 @@ def main():
             events.append(f'{start}:right:695')
             length+=1120
             events.append(f'{start+1815}:right:{length+30-1815}')
+        elif name=='c2':
+            # Pause on the ledge until the patrol completes its swing.
+            events.append(f'{start}:right:564')
+            length+=24
+            events.append(f'{start+588}:right:{length+30-588}')
         elif name=='b0':
             # Hold near the first totem so both leftward arcs remain in view.
             events.append(f'{start}:right:1288')
@@ -179,7 +227,9 @@ def main():
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,11)
                       if (name!="b0" or not 416<=i<=515)
-                      and (name!="b2" or not 650<=i<=1205))
+                      and (name!="b2" or not 650<=i<=1205)
+                      # Let the patrol advance and swing without triggering a block.
+                      and (name!="c2" or not 420<=i<=724))
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -300,7 +350,7 @@ def main():
                 tick=word(symbols['ice_tick'])
                 life=byte(enemies+12+8)
                 shot=byte(symbols['column_shots']+6)
-                if not any(entry[1]==pose for entry in duel) or tick in (103,176):
+                if not any(entry[1]==pose for entry in duel) or (life and tick in (103,176)):
                     gx.write_png(args.output/f'ice-{pose}-{tick}.png',video)
                 duel.append((tick,pose,life,shot))
                 page=byte(symbols['ice_page'])
@@ -361,6 +411,20 @@ def main():
                     if args.source:
                         x,y,expected=caves[room][index]
                         assert kind==expected,(n,index,kind,expected)
+                        if kind==3 and byte(actor+24)==2:
+                            t=byte(actor+25)-1
+                            assert byte(actor+22)==block_frames[t]
+                            state=word(actor+12),word(actor+14),byte(actor+20)
+                            if t==0:
+                                blocking[room,index]=state
+                            assert state==blocking[room,index],(n,room,index,t,state,blocking[room,index])
+                            block_checks.add(t)
+                        if kind==4:
+                            t=word(actor+16)-1
+                            if t<len(bounces[index]):
+                                actual=byte(actor+22),word(actor+12),word(actor+14)
+                                assert actual==bounces[index][t],(n,index,t,actual,bounces[index][t])
+                                bounce_checks.add((index,t))
                         if kind==6 and byte(actor+24):
                             t=byte(actor+25)-1
                             actual=(byte(actor+22),abs(word(actor+12)-x),word(actor+2)/16-y)
@@ -431,11 +495,15 @@ def main():
         assert all((584,kind,f) in seen for f in frames),kind
     if args.source:
         expected={(r,i,t) for (r,i),seq in leaps.items() for t in range(len(seq))}
+        print('Block frames',len(block_checks))
+        assert block_checks==set(range(69))
+        print('Ricochets',[sum(j==i for j,t in bounce_checks) for i in bounces])
+        assert {i for i,t in bounce_checks}==set(bounces)
         print('Cave jumps',len(leap_checks))
         assert leap_checks==expected,expected-leap_checks
     print('Caves',cave_ids)
     assert cave_ids==[set(range(k)) for k in (19,6,11)]
-    for kind,frames in ((0,[63]),(3,range(41,47)),(4,range(51,58)),(5,(49,50)),
+    for kind,frames in ((0,[63]),(3,range(41,49)),(4,range(51,58)),(5,(49,50)),
                         (6,range(58,63)),(7,[68])):
         assert all((624,kind,f) in seen for f in frames),kind
     assert max(r[-1] for r in rows)<=61

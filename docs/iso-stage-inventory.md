@@ -254,12 +254,18 @@ X coordinates through update 128, before the first offscreen removal.
 
 STG4C loads records 12-47 with 19, 6 and 11 encounters per room.
 The five types use sector HP, contact damage and sprite descriptors.
-The patrol attacks after 120 updates. The leaping trap bursts into
+The patrol attacks after 120 updates. During pursuit an attack flash
+can trigger the defensive animation. It blocks weapon damage for 5+64
+updates, then pursues for another 30 before swinging. The flash is a
+port approximation of the resident $2022 input flag. Contact uses the
+same box across frames 41-48. The leaping trap bursts into
 four shards. The other hazards bounce, follow rectangular paths or
 stay fixed at the spike sites. The seven-pixel foot span permits a
 landing on narrow ledges beside the spikes. The input planner scores
-spike overlaps when selecting jump holds. Terrain reflections, melee
-reach and the response to incoming attacks are still approximations.
+spike overlaps when selecting jump holds. The seven bouncing enemies probe two adjacent cells before moving,
+using a 256-column mask packed from $5F64. With --source the test
+compares their visible update sequences against $584D and checks
+the guard pose, position and HP during the entire block.
 The source test checks spawn coordinates and 256 airborne updates
 across six leftward jumps against isolated calls to $584D. The two
 slopes and the cliff use direction-specific landing times. Rightward

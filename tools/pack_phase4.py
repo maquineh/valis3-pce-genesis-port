@@ -274,6 +274,25 @@ def cemetery(block,room,desert=False,ice=False):
     return struct.pack('>HH',len(tiles)//2,len(records))+tiles+descriptors+b''.join(records)
 
 
+def cave_walls():
+    """Pack $5F64's two solid flags into one 16-bit mask per column."""
+    from probe_castle_actors import call,write_work
+    from probe_phase2 import capture
+    e=capture((624,0,12,0))
+    call(e,0x417e)
+    masks=[]
+    for x in range(256):
+        mask=0
+        for y in range(16):
+            write_work(e,0x20d2,x)
+            write_work(e,0x20d3,y)
+            call(e,0x5f64)
+            if e.read(0x20f8)&0xc0:
+                mask|=1<<y
+        masks.append(mask)
+    return struct.pack('>256H',*masks)
+
+
 def build(s,r,b,bat):
     name=f'phase4{"abc"[(s-544)//40]}{r}'
     bat=bat.copy()
@@ -324,6 +343,8 @@ def build(s,r,b,bat):
             data+=b''.join(frames+rising)+b''.join(extra+tileset)
     else:
         data+=cemetery(b,r,ice=True)
+        if r==0:
+            data+=cave_walls()
     (OUT/f'{name}.bin').write_bytes(data)
     print(name,len(data),len(tiles),'tiles',int(heights[5]),int(heights[-3]))
 

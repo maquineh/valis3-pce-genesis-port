@@ -14,10 +14,7 @@ static u8 summon_timer,summon_pose;
 static void guard_summon(void)
 {
   /* $7A06 followed by the high byte of a multiply by 13. */
-  u16 v=guard_seed*3;
-  u16 next=(v&255)+129;
-  u8 random=(v>>8)+v+(next>>8);
-  guard_seed=(next<<8)|random;
+  u8 random=stage_random(&guard_seed);
   u8 x=16+16*((random*13)>>8);
   if (x>=guard_x-32 && x<guard_x+32) return;
   for (u8 i=0;i<6;++i) if (!rising[i].age) {
