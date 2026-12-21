@@ -37,7 +37,7 @@ static s16 guard_y2[STAGE_ENEMY_MAX];
 static u16 camera_x,camera_y,last_a,last_b,width;
 static u8 hold,tick,pose,events,talking,dialog,pan;
 static u16 delay;
-static u8 cleared,spawn_clock;
+static u8 cleared,spawn_clock,burst[2];
 static u16 ascent;
 
 static u16 floor_at(u16 x)
@@ -204,6 +204,7 @@ static void encounters(void)
     enemies[0]=(StageEnemy){0};
     enemies[1]=(StageEnemy){0};
   }
+  burst[0]=burst[1]=0;
   cleared=spawn_clock=0;
   enemies[9].alive=0;
   waiting=0;
@@ -238,7 +239,7 @@ static void load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),road_sprites,525*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   if (trial)
-    bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+681*32+30,208*16);
+    bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+681*32+30,308*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   for (u8 i=0;i<sizeof(caption_font)/8;++i) {
@@ -355,9 +356,15 @@ static void challenge(u8 index)
 static void trial_step(void)
 {
   ++tick;
+  /* $C7EE starts effect $25. $C1DC counts the defeated guard only
+   * after the five frames finish and frees the slot on that update. */
+  for (u8 i=0;i<2;++i)
+    if (burst[i] && !--burst[i]) ++cleared;
+  if (cleared>=16) return;
   if (spawn_clock<180) ++spawn_clock;
-  if (spawn_clock==180 && (!enemies[0].alive || !enemies[1].alive)) {
-    u8 i=enemies[0].alive;
+  if (spawn_clock==180 && ((!enemies[0].alive && !burst[0]) ||
+                           (!enemies[1].alive && !burst[1]))) {
+    u8 i=enemies[0].alive || burst[0];
     u16 x=32+32*((stage_random(&mirror_seed)*6)>>8);
     enemies[i]=(StageEnemy){x-8,432,x*2,0,12,1,stage_player.x+8>=x,0};
     guard_tick[i]=guard_pose[i]=0;
@@ -428,7 +435,7 @@ static void input(void)
   if (trial) {
     for (u8 i=0;i<2;++i) {
       if (enemies[i].right) enemies[i].alive=0;
-      living+=enemies[i].alive;
+      if (enemies[i].alive) living|=1<<i;
     }
   }
   if (!trial && waiting) enemies[9].alive=0;
@@ -439,8 +446,10 @@ static void input(void)
                              &stage_player.slide_hit,campaign_items.power);
   if (!trial && waiting) enemies[9].alive=1;
   if (trial) {
-    cleared+=living-enemies[0].alive-enemies[1].alive;
-    for (u8 i=0;i<2;++i) if (enemies[i].right) enemies[i].alive=1;
+    for (u8 i=0;i<2;++i) {
+      if (enemies[i].right) enemies[i].alive=1;
+      else if ((living&(1<<i)) && !enemies[i].alive) burst[i]=23;
+    }
   }
 }
 
@@ -497,6 +506,15 @@ static void draw(u16 previous)
   for (u8 j=0;j<(trial?2:GUARDS) && base<12;++j) {
     StageEnemy *e=&enemies[j];
     s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
+    if (trial && !pan && !talking && burst[j]) {
+      u8 left=burst[j];
+      u8 f=left>20?0:left>15?1:left>10?2:left>5?3:4;
+      narrow(base,SENTRY+208+20*f,x-16,y,4,5,0);
+      bios_sprlist[base].palette=3;
+      bios_sprlist[base+1].palette=3;
+      base+=2;
+      continue;
+    }
     if (!pan && !talking && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
       if (trial) {
         static const u8 tiles[]={0,24,48,72,104,160,184};

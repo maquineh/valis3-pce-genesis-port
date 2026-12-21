@@ -8,6 +8,36 @@ def level(x):
     return 2000-max(0,min(3104,x-336))//2
 
 
+def trial_bursts(palette):
+    """Compose the resident $25 effect from the local stage checkpoint."""
+    from probe_phase4_floor import parse,decompress,make_system,SYSCARD
+    from probe_castle_actors import call
+    from render_pce_state import decode_sprite
+    from pack_stage_state import pack_sprite
+    state=parse(decompress(str(ROOT/'states/stg3a_additional.mc4')))
+    e=make_system(state,SYSCARD.read_bytes())
+    call(e,0x418a)
+    def rgb(c):
+        return np.array([(c>>shift)&14 for shift in (0,4,8)])
+    available=np.array([rgb(c) for c in struct.unpack('>16H',palette)[1:]])
+    colors=np.frombuffer(state['color_table'][2],'<u2')[416:432]
+    lut=[0]+[1+np.argmin(((available-rgb(pce_color_to_md(int(c))))**2).sum(axis=1)) for c in colors[1:]]
+    data=bytearray()
+    for f in range(86,91):
+        ptr=e.read(0xa4f6+2*f)+256*e.read(0xa4f7+2*f)
+        canvas=np.zeros((40,32),dtype='u1')
+        for j in reversed(range(e.read(ptr))):
+            flags,y,x,pattern=struct.unpack('<BbbH',bytes(e.read(ptr+1+5*j+k) for k in range(5)))
+            pixels=np.asarray(decode_sprite(e.vram,pattern,flags<<8,high_byte_first=True))
+            h,w=pixels.shape
+            area=canvas[y+16:y+16+h,x+16:x+16+w]
+            np.copyto(area,np.asarray(lut,dtype='u1')[pixels],where=pixels!=0)
+        assert canvas.any()
+        data.extend(pack_sprite(canvas.tolist()))
+    assert len(data)==100*32
+    return data
+
+
 def build():
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),504,40)
     a,gate=[np.load(ROOT/f'build/phase3b/room{i}.npy') for i in range(2)]
@@ -61,7 +91,7 @@ def build():
     assert len(actors)==525*32
     guards=actor_tiles(504,block,trial=True)
     assert len(guards)==208*32
-    (OUT/'road_sprites.bin').write_bytes(actors+sprites[332*32:]+timing+guards)
+    (OUT/'road_sprites.bin').write_bytes(actors+sprites[332*32:]+timing+guards+trial_bursts(pal[-32:]))
 
 
 if __name__=='__main__':

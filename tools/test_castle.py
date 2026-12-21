@@ -138,6 +138,49 @@ def trial_reference():
     return positions
 
 
+def check_defeats(updates,final_count):
+    from probe_phase3b import sample_at
+    from probe_castle_actors import call,write_work
+    e=sample_at(14,26)
+    e.mem[0x103c3c]=0x60
+    call(e,0xc0be)
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    for addr in (0x2021,0x2f2f):
+        write_work(e,addr,0)
+    timeline=[]
+    for count in range(16):
+        write_work(e,0x3041,179)
+        call(e,0x736c)
+        assert e.read(0x23d9+10)&128
+        e.cpu.x=10
+        call(e,0xc7ee)
+        assert e.read(0x2fc1+10)==37
+        for _ in range(23):
+            assert e.read(0x2f2f)==count and e.read(0x23d9+10)&128
+            if not count:
+                timeline.append(e.read(0x2ff1+10))
+            call(e,0xc15e)
+        assert e.read(0x2f2f)==count+1 and not e.read(0x23d9+10)
+    assert timeline==[86]*3+[87]*5+[88]*5+[89]*5+[90]*5
+    assert final_count==e.read(0x2f2f)
+    defeats=0
+    for j,row in enumerate(updates):
+        for i in range(2):
+            timer=row[20+i]
+            if timer:
+                assert not row[6+7*i]
+                if timer==23:
+                    assert updates[j-1][6+7*i]
+                else:
+                    assert updates[j-1][20+i]==timer+1
+                if timer==1:
+                    defeats+=1
+        assert (updates[j+1][3] if j+1<len(updates) else final_count)==defeats
+    assert defeats==16
+    print('Trial defeat frames',len(timeline), 'completed',defeats)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -190,6 +233,7 @@ def main():
     pursuit=[]
     camera=[0,0]
     trial_log=[]
+    final_count=[]
     page_frames={}
     ascent=[]
     poses=set()
@@ -370,6 +414,7 @@ def main():
                     gx.write_png(args.output/f'dialog-{page}.png',video)
             elif scene==36 and byte(symbols['trial']):
                 if byte(symbols['pan']):
+                    if not final_count: final_count.append(byte(symbols['cleared']))
                     value=word(symbols['ascent'])
                     if value and (not ascent or ascent[-1]!=value):
                         ascent.append(value)
@@ -388,6 +433,9 @@ def main():
                         if f not in poses or n%100==0:
                             poses.add(f)
                             gx.write_png(args.output/f'trial-{f}-{n}.png',video)
+                entry.extend(byte(symbols['burst']+i) for i in range(2))
+                if entry[3]==0 and entry[20] in (22,19,14,9,4):
+                    gx.write_png(args.output/f'burst-{entry[20]}.png',video)
                 trial_log.append(entry)
                 if args.observe_trial:
                     if targets and word(player)>0:
@@ -489,7 +537,9 @@ def main():
         assert collected[i][0]>opened[i][0] and collected[i][2]==16
     assert pages==set(range(9)),pages
     assert ascent==list(range(1024,4,-1)),(ascent[:4],ascent[-4:],len(ascent))
-    assert trial_log[-1][3]==16
+    assert final_count==[16]
+    if args.source:
+        check_defeats(updates,final_count[0])
     assert departure[3][2]>=3822 and departure[3][3]==448
     assert departure[4][5]>0
     print(sorted(seen))
