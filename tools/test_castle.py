@@ -37,13 +37,15 @@ def check_road_arcs(block,arcs):
                 assert offset in (-1,0),(record,t,offset)
             expected=(a['x_pixels'],a['current_frame'])
             assert (sx,frame)==expected,(record,t,sx,frame,expected)
-            if frame==54 and offset is not None:
+            if frame==54 and t and path[t-1][3]==57:
                 landings.append((t,sx))
                 if len(landings)==(3 if record==13 else 1):
                     break
             assert sy+(offset or 0)==int(a['y_pixels']*2),(record,t,sy,offset,a['y_pixels'])
         else:
             raise AssertionError((record,len(path),'missing landing'))
+        if record==13:
+            assert landings==[(94,720),(154,780),(243,838)],landings
         print('Guard',record,'landings',landings,'floor adjustment',offset/2)
 
 
