@@ -60,11 +60,104 @@ enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
   31
 #elif defined(CASTLE_WORLD)
   32
+#elif defined(PHASE4_WORLD)
+  28
 #else
   3
 #endif
 };
-#if defined(CASTLE_WORLD)
+#if defined(PHASE4_WORLD)
+static const StagePickup fourth_stars[][STAGE_PICKUP_COUNT]={
+  { /* STG4A */
+    {344,136,7,0,1}, /* 60 */
+    {408,136,7,0,1}, /* 61 */
+    {488,136,11,0,1}, /* 62 */
+    {616,136,9,0,1}, /* 63 */
+    {664,136,7,0,1}, /* 64 */
+    {904,104,7,0,1}, /* 65 */
+    {1032,40,3,0,1}, /* 66 */
+    {1256,120,8,0,1}, /* 67 */
+    {1528,104,5,0,1}, /* 68 */
+    {1784,120,7,0,1}, /* 69 */
+    {1944,56,9,0,1}, /* 70 */
+    {2104,72,7,0,1}, /* 71 */
+    {2648,152,9,0,1}, /* 72 */
+    {264,136,9,1,1}, /* 73 */
+    {440,104,10,1,1}, /* 74 */
+    {936,136,8,1,1}, /* 75 */
+    {1544,136,8,1,1}, /* 76 */
+    {1800,120,15,1,1}, /* 77 */
+    {2024,40,5,1,1}, /* 78 */
+    {2056,136,9,1,1}, /* 79 */
+    {2184,136,9,1,1}, /* 80 */
+    {24,104,12,0,1}, /* 81 */
+    {2184,136,13,0,1}, /* 82 */
+    {200,152,14,1,1}, /* 83 */
+    {2312,72,12,1,1}, /* 84 */
+    {2424,72,13,1,1}, /* 85 */
+  },
+  { /* STG4B */
+    {264,120,7,0,1}, /* 60 */
+    {392,120,7,0,1}, /* 61 */
+    {504,120,11,0,1}, /* 62 */
+    {808,88,8,0,1}, /* 63 */
+    {1080,104,7,0,1}, /* 64 */
+    {1144,104,7,0,1}, /* 65 */
+    {1272,120,11,0,1}, /* 66 */
+    {1720,88,2,0,1}, /* 67 */
+    {1912,104,8,0,1}, /* 68 */
+    {2104,120,15,0,1}, /* 69 */
+    {2200,120,11,0,1}, /* 70 */
+    {2840,40,9,0,1}, /* 71 */
+    {408,40,7,1,1}, /* 72 */
+    {872,56,10,1,1}, /* 73 */
+    {1000,56,4,1,1}, /* 74 */
+    {1480,104,9,1,1}, /* 75 */
+    {1656,104,6,1,1}, /* 76 */
+    {1832,40,7,1,1}, /* 77 */
+    {2184,40,11,1,1}, /* 78 */
+    {2680,104,15,1,1}, /* 79 */
+    {472,72,9,2,1}, /* 80 */
+    {1032,56,11,2,1}, /* 81 */
+    {2936,104,13,0,1}, /* 82 */
+    {1064,40,12,1,1}, /* 83 */
+    {2376,104,14,1,1}, /* 84 */
+    {1320,168,14,2,1}, /* 85 */
+    {1496,168,13,2,1}, /* 86 */
+  },
+  { /* STG4C */
+    {248,104,7,0,1}, /* 60 */
+    {392,104,9,0,1}, /* 61 */
+    {664,104,11,0,1}, /* 62 */
+    {1000,120,7,0,1}, /* 63 */
+    {1656,136,9,0,1}, /* 64 */
+    {1816,56,1,0,1}, /* 65 */
+    {1848,56,7,0,1}, /* 66 */
+    {1880,56,11,0,1}, /* 67 */
+    {2232,120,9,0,1}, /* 68 */
+    {3160,152,14,0,1}, /* 69 */
+    {1736,120,14,0,1}, /* 70 */
+    {3320,72,13,0,1}, /* 71 */
+    {3336,72,12,0,1}, /* 72 */
+    {3480,136,14,0,1}, /* 73 */
+    {440,104,10,1,1}, /* 74 */
+    {824,136,15,1,1}, /* 75 */
+    {1160,72,9,1,1}, /* 76 */
+    {1976,72,13,1,1}, /* 77 */
+    {936,40,9,2,1}, /* 78 */
+    {1064,136,7,2,1}, /* 79 */
+    {1176,40,8,2,1}, /* 80 */
+    {1624,88,15,2,1}, /* 81 */
+    {1912,88,9,2,1}, /* 82 */
+    {3944,104,12,0,1}, /* 84 */
+    {504,56,14,1,1}, /* 85 */
+    {1240,40,13,1,1}, /* 86 */
+    {1288,24,12,2,1}, /* 87 */
+    {1304,24,14,2,1}, /* 88 */
+  },
+};
+static u8 fourth_index;
+#elif defined(CASTLE_WORLD)
 static const StagePickup zone_stars[]={
   {600,88,7,0,1}, /* 60 */
   {664,88,9,0,1}, /* 61 */
@@ -221,7 +314,7 @@ static const StagePickup ascent_stars[]={
 _Static_assert(sizeof(ascent_stars)/sizeof(*ascent_stars)==STAGE_PICKUP_COUNT,"ascent stars");
 #define PICKUP_AT(i) (&ascent_stars[i])
 #endif
-#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD)
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD) || defined(PHASE4_WORLD)
 #define SOURCE_STARS
 #endif
 #if defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD)
@@ -229,7 +322,14 @@ _Static_assert(sizeof(zone_stars)/sizeof(*zone_stars)==STAGE_PICKUP_COUNT,"zone 
 #define PICKUP_AT(i) (&zone_stars[i])
 #endif
 #ifdef SOURCE_STARS
-#ifdef CASTLE_WORLD
+#ifdef PHASE4_WORLD
+/* Each group has up to 28 stars. Reserve bits 0..2 in the secondary
+ * words for their existing pickups, including the stage 2 boss arena. */
+static const u8 fourth_extra[]={FILE_STAGE2C_B_MMD,FILE_STAGE4A_ALT_MMD,FILE_STAGE2_BOSS_MMD};
+#define PICKUP_AT(i) (&fourth_stars[fourth_index][i])
+#define PICKUP_WORD(i) campaign_items.collected[(i)<16?pickup_scene:fourth_extra[fourth_index]]
+#define TAKEN_BIT(i) (1u << ((i)<16?(i):(i)-13))
+#elif defined(CASTLE_WORLD)
 /* The menu has no pickups. Its word stores the upper 16 STG3A flags. */
 #define PICKUP_WORD(i) campaign_items.collected[(i)<16?FILE_STAGE3A_MMD:FILE_GAME_MMD]
 #define TAKEN_BIT(i) (1u << ((i)&15))
@@ -280,15 +380,8 @@ static u8 star_drop(u8 id)
 }
 #else
 #define PICKUP_WORD(i) campaign_items.collected[pickup_scene]
-#ifdef PHASE4_WORLD
-static StagePickup corridor_pickups[3];
-static u8 corridor_shift;
-#define PICKUP_AT(i) (&corridor_pickups[i])
-#define TAKEN_BIT(i) (1u << (corridor_shift+(i)))
-#else
 #define PICKUP_AT(i) (&stage_pickup_layout[pickup_scene][i])
 #define TAKEN_BIT(i) (1u << (i))
-#endif
 #endif
 static u8 pickup_scene, drop_ticks[STAGE_PICKUP_COUNT], drop_kind[STAGE_PICKUP_COUNT];
 static u8 pickup_fx, magic_fx, magic_kind;
@@ -342,6 +435,9 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
     const StagePickup *item = PICKUP_AT(i);
     u16 *taken = &PICKUP_WORD(i);
     u16 flag = TAKEN_BIT(i);
+#ifdef PHASE4_WORLD
+    if (!item->boxed) continue;
+#endif
     if (item->room != room || (*taken & flag)) continue;
     s16 dx = (s16)item->x - (s16)x, dy = (s16)item->y - (s16)feet;
     u8 kind = item->kind;
@@ -398,6 +494,9 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
 {
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
+#ifdef PHASE4_WORLD
+    if (!item->boxed) continue;
+#endif
     if (item->room != room || (PICKUP_WORD(i) & TAKEN_BIT(i))) continue;
 #ifdef SOURCE_STARS
     /* $69E2 hides bonus records until the first hit. */

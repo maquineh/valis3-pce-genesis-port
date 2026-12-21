@@ -7,6 +7,24 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
+def check_stars(artifacts):
+    import struct
+    from pack_phase4 import ROOT,read_mode1_user_sectors
+    track=(ROOT/'build/extracted/data/track_02.bin').read_bytes()
+    table=bytearray()
+    for sector,count in [(544,26),(584,27),(624,28)]:
+        block=read_mode1_user_sectors(track,sector,40)
+        stars=[]
+        for j in range(60,92):
+            room,row=divmod(block[0x924+j],32)
+            kind=block[0x9dc+j]
+            if kind:
+                stars.append(struct.pack('>HBBBB',block[0x980+j]*16+8,row*16-24,kind,room,1))
+        assert len(stars)==count
+        table.extend(b''.join(stars).ljust(28*6,b'\0'))
+    assert table in (artifacts/'build/stage4a.mmd.elf').read_bytes()
+
+
 def cemetery_reference():
     from probe_castle_actors import (ROOT,
                                      call,write_work,write_u16,snapshot,signed8)
@@ -154,7 +172,15 @@ def route(name):
     hazards={'c0':[(x,88) for x in (3824,3888,3952)],
              'c1':[(x,120) for x in (800,1056,1280)],
              'c2':[(x,40) for x in (128,288,448)]+[(1504,120)]}
-    return plan(width,floor,name,ice=name in hazards,hazards=hazards.get(name,()))
+    # Contact points on the original traversal. Prefer arcs above the
+    # ground enemies and below the airborne ones.
+    patrols={'a0':[(918,66),(1286,152),(1676,152),(1992,57),(2348,30),(2540,152),(2742,92),(2950,80)]}
+    patrols['b0']=[(780,95),(960,135)]
+    hazards['c0'] += [(640,136),(890,168),(1072,99),(2086,120),(3054,113)]
+    result=plan(width,floor,name,ice=name in hazards,hazards=hazards.get(name,patrols.get(name,())))
+    if name=='b1':
+        result[1].append(((968-32)//2,4))
+    return result
 
 
 def main():
@@ -165,6 +191,7 @@ def main():
     parser.add_argument('--source',action='store_true')
     args = parser.parse_args()
     if args.source:
+        check_stars(args.artifacts)
         records,cycles=cemetery_reference()
         checked={k:set() for k in cycles}
     if args.source:
@@ -237,11 +264,15 @@ def main():
         frame,button,duration=gx.button_event(entry)
         pressed.update((n,button) for n in range(frame,frame+duration))
     gx.event_pressed=lambda events,n,key:(n,key) in pressed
+    original=set(pressed)
+    schedule=[(t,(length,buttons.copy())) for t,(length,buttons) in jumps_at.items()]
+    rooms=(10,29,23,30,31,24,32,33)
+    stars={}
     addresses={}
     for module in ('stage4a',):
         symbols=(args.artifacts/f'build/{module}.mmd.elf.sym').read_text()
         addresses[module]={v[2]:int(v[0],16)&65535 for line in symbols.splitlines()
-                           if len(v:=line.split())==3 and v[1] in ('b','B')}
+                           if len(v:=line.split())==3 and v[1] in ('b','B','A')}
     ram=None
     rows=[]
     seen=set()
@@ -269,6 +300,18 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if scene in rooms and colors>10:
+            index=rooms.index(scene)
+            inv=symbols['campaign_items']+6
+            stars[scene]=tuple(word(inv+i*2) for i in (10,9,14,12,15,20))
+            if len(rows)>1 and rows[-2][1]==scene and rows[-2][5]==0 and hp==24 and word(player)<=34:
+                # Rewind the input plan to this room when a life is lost.
+                offset=n-schedule[index][0]
+                pressed.clear()
+                pressed.update((t+offset,key) for t,key in original if t>=schedule[index][0])
+                jumps_at.clear()
+                for first,(length,buttons) in schedule[index:]:
+                    jumps_at[first+offset]=(length,buttons.copy())
         for first,(length,buttons) in jumps_at.items():
             if first<=n+1<first+length+30 and word(player+6):
                 hold=buttons.pop(word(player),0)
@@ -361,7 +404,11 @@ def main():
                     gx.write_png(args.output/'fallen.png',video)
                 pressed.discard((n+1,gx.BUTTONS['right']))
                 pressed.discard((n+1,gx.BUTTONS['a']))
-                if len(duel)>255 and life:
+                if life and tick in (96,145):
+                    # The second volley aims from above. Start descending
+                    # before it fires to draw both shots over the landing.
+                    pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,19 if tick==96 else 12))
+                if any(q[0]==240 for q in duel) and life:
                     if word(player)<widths[-1]-116:
                         pressed.add((n+1,gx.BUTTONS['right']))
                     if n%11==0:
@@ -447,12 +494,17 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['stage4','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+6100),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+12600),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    print('Stars',stars)
+    assert set(stars)==set(rooms)
+    for a,b in zip(rooms,rooms[1:]):
+        assert all(x&y==x for x,y in zip(stars[a],stars[b])),(a,b)
+    assert all(stars[33])
     print('Guardian',len(guard),sorted(set(r[1] for r in guard)),sorted(set(r[2] for r in guard)))
     if args.source:
         print('Guard bolts',len(bolt_checks))

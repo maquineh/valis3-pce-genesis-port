@@ -94,17 +94,8 @@ static void stage_load(void)
   }
   stage_items_begin(sector==544?FILE_STAGE4A_MMD:sector==584?FILE_STAGE4B_MMD:FILE_STAGE4C_MMD,
                     &stage_combat.hp);
-  corridor_shift=room*3;
-  /* Place pickups on the approaches to jumps and on stable landings. */
-  static const u16 positions[][3]={
-    {800,1568,2224},{752,1408,2112},
-    {760,1568,2296},{768,1536,2304},{384,768,1152},
-    {1112,2088,3072},{528,1016,1624},{688,1280,2072}
-  };
-  for (u8 i=0;i<3;++i) {
-    u16 x=positions[room+(sector==544?0:sector==584?2:5)][i];
-    corridor_pickups[i]=(StagePickup){x,support(x)-8,i==1?ITEM_POWER:ITEM_RECOVER,0,0};
-  }
+  fourth_index=sector==544?0:sector==584?1:2;
+
 }
 
 static void stage_input(void)
@@ -252,7 +243,7 @@ static void player_draw(void)
       last=stage_items_sprite(last,swords[i].x/16+zone_base-camera_x-4,swords[i].y/16-4,ITEM_SPARK,256);
   if (ice_active==2) last=guard_draw(last);
   else if (ice_active) last=ice_draw(last);
-  stage_items_draw(last, 0, camera_x, 0, 256);
+  stage_items_draw(last, room, camera_x, 0, 256);
   bios_copy_sprlist();
 }
 
@@ -287,7 +278,7 @@ void main(void)
     }
     stage_input();
     if (stage_items_game_over()) return;
-    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+    stage_items_tick(room, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                      !stage_combat.game_over, stage_combat.facing, stage_combat.attack_flash);
     stage_scroll();
     player_draw();
