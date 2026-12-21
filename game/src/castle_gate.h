@@ -7,7 +7,7 @@ static u8 bell_phase,bell_damage,bell_delay,bell_pose,reinforce;
 
 static void gate_load(void)
 {
-  const u8 *tiles=heights+32;
+  const u8 *tiles=heights+32+384+16;
   swing=tiles+192*32;
   bios_dma_xfer_word_ram(to_vdp_addr(BELL_TILE*32),tiles,192*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");

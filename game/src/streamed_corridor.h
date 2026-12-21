@@ -56,7 +56,7 @@ static void move(void)
     if (p->grounded && (bios_joy1_hit&PAD_B)) {
       jump_hold=18;
 #ifdef CASTLE_WORLD
-      if (room==2) jump_hold=24;
+      jump_hold=24;
 #endif
     }
   }
@@ -71,6 +71,10 @@ static void move(void)
     x=p->x;
     floor=support(x+8);
   }
+#ifdef CASTLE_WORLD
+  if (step>=0) floor=lift_floor(x+8,feet,dest,floor);
+  else riding=0;
+#endif
   if (floor && step>=0 && feet<=floor+8 && (dest>=floor || (p->grounded && floor<=feet+8))) {
     dest=floor; p->grounded=1; p->vy=0;
   } else p->grounded=0;

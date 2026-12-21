@@ -7,13 +7,7 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
-def route(name):
-    data=(Path(__file__).resolve().parents[1]/'game/res/gfx'/f'castle{name}.bin').read_bytes()
-    width=int.from_bytes(data[:2],'big')
-    offset=136+384*32+56*(width//8+width//16+16)
-    floor=data[offset:offset+width//8]
-    from corridor_route import plan
-    return plan(width,floor,name,40 if name==2 else 120,16)
+from castle_route import plan
 
 
 def main():
@@ -27,7 +21,9 @@ def main():
     arrow_start=None
     bases={}
     if args.source:
-        from probe_castle_actors import sample
+        from probe_castle_actors import sample,lift_positions
+        positions=list(lift_positions(600))
+        compared=[set() for _ in range(3)]
         leap=list(sample(1,55))
         arrow=list(sample(7,32))
         flight=[delta>>4 for _,delta,_ in sample(4,128)]
@@ -36,17 +32,14 @@ def main():
     events=['600:start:4','2250:start:4']+[f'{2060+15*i}:right:4' for i in range(5)]
     start=2450
     widths=[]
-    jumps_at={}
-    for name in range(3):
-        width,jumps,length=route(name)
+    controls={}
+    rides=set()
+    for name in range(2):
+        width,path,length=plan(name)
         widths.append(width)
-        if name==2:
-            # The flooded gate uses feedback from the player and bell below.
-            break
-        events.append(f'{start}:right:{length+30}')
-        jumps_at[start]=(length,{120+2*i:hold for i,hold in jumps})
-
+        controls[name]={i:(right,i-first<hold) for first,end,hold,right in path for i in range(first,end)}
         start+=length+180
+    widths.append(256)
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
     for entry in events:
@@ -87,12 +80,29 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
-        for first,(length,buttons) in jumps_at.items():
-            if first<=n+1<first+length+30 and word(player+6):
-                hold=buttons.pop(word(player),0)
-                pressed.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
         def byte(index):
             return ctypes.c_uint8.from_address(ram+(index^1)).value
+        if args.source and scene in (5,34,35):
+            r=(5,34,35).index(scene)
+            t=word(symbols['lift_clock'])
+            count=(2,4,2)[r]
+            if word(symbols['room'])==r and word(symbols['lift_count'])==count and 0<t<len(positions):
+                for j in range(count):
+                    addr=symbols['lifts']+12*j
+                    actual=word(addr),word(addr+2)
+                    expected=positions[t][(0,2,6)[r]+j]
+                    assert actual==expected,(n,r,t,j,actual,expected)
+                compared[r].add(t)
+        if scene in actors and word(symbols['room'])==(scene==34):
+            r=int(scene==34)
+            t=word(symbols['lift_clock'])
+            ride=byte(symbols['riding'])
+            if ride and (r,ride) not in rides:
+                rides.add((r,ride))
+                gx.write_png(args.output/f'ride-{r}-{ride}.png',video)
+            right,jump=controls[r].get(t,(1,0))
+            if right: pressed.add((n+1,gx.BUTTONS['right']))
+            if jump: pressed.add((n+1,gx.BUTTONS['b']))
         if scene==35 and word(symbols['room'])==2:
             phase=byte(symbols['bell_phase'])
             delay=byte(symbols['bell_delay'])
@@ -155,7 +165,7 @@ def main():
                     if key not in seen:
                         seen.add(key)
                         gx.write_png(args.output/f'enemy-{key[0]}-{key[1]}.png',video)
-        if scene in (22,36) and n>=start:
+        if scene in (22,36):
             if byte(symbols['talking']):
                 page=byte(symbols['dialog'])
                 if page not in pages:
@@ -191,8 +201,12 @@ def main():
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     if args.source:
+        print('Platform updates',list(map(len,compared)))
+        assert min(map(len,compared))>=300
         print('PCE samples',list(map(len,measured)))
         assert measured==[set(range(n)) for n in (54,128,32)],measured
+    print('rides',rides)
+    assert {(0,1),(1,2)}<=rides
     print('actors',actors,sorted(seen))
     print('bells',len(bells),sorted(set(bells))[:10],bells[-2:])
     assert all(sum(p==j and d>0 for p,d,_,_ in bells)==90 for j in (1,2,3))

@@ -26,6 +26,7 @@ StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy enemies[8];
 static u8 jump_hold;
+#include "castle_lifts.h"
 #include "streamed_corridor.h"
 
 enum { HERO=384, GUARD=576, ARCHER=728, ARROW=824, WING=832, HEART=922 };
@@ -124,6 +125,7 @@ static void reset(void)
   shot_dx=jump_hold=0;
   bell_phase=bell_damage=bell_delay=bell_pose=reinforce=0;
   vdp_ctrl_16=VDP_REG_WIN_VPOS;
+  lifts_reset();
   loaded=clock16=0;
   for (u8 i=0;i<8;++i) {
     source_id[i]=255;
@@ -139,14 +141,15 @@ static void load_room(void)
   front=castle_room+68+384*16;
   rear=front+28*(width/8);
   heights=(const u8 *)(rear+28*(width/16+16));
-  bios_load_pal_update((Palette *)(castle_room+3));
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(castle_room+68),384*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),castle_sprites,539*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(LIFT_TILE*32),heights+width/8,12*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   if (room==2) gate_load();
   else {
-    const u8 *water=heights+width/8;
+    const u8 *water=heights+width/8+384+(room?32:16);
     records=(const u16 *)(water+300*32);
     bios_dma_xfer_word_ram(to_vdp_addr(976*32),water,300*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -248,6 +251,7 @@ static void input(void)
   stage_combat_face(&stage_combat,bios_joy1_hold&PAD_LEFT,bios_joy1_hold&PAD_RIGHT);
   if ((bios_joy1_hold&PAD_DOWN) && (bios_joy1_hit&PAD_B))
     stage_slide_start(&stage_player,stage_combat.facing);
+  lifts_step();
   move();
   if (stage_combat.game_over) return;
   spawn();
@@ -312,7 +316,19 @@ static void draw(u16 previous)
   if (shot_dx) piece(last-3,1244+arrow_pose*8,shot_x-camera_x-16,(shot_y>>4)-8,4,2,shot_dx<0);
   for (u8 i=0;i<3;++i)
     if (!bell_delay && i*8<stage_combat.hp) piece(last-2+i,HEART,224+i*8,8,1,1,0);
-  stage_items_draw(room==2?gate_draw():last,0,camera_x,0,256);
+  if (room==2) last=gate_draw();
+  for (u8 i=0;i<lift_count;++i) {
+    s16 x=lifts[i].x-camera_x-24;
+    if (x<=-48 || x>=256) continue;
+    bios_sprlist[last].next=last+1;
+    ++last;
+    piece(last,LIFT_TILE,x,lifts[i].y,4,2,0);
+    bios_sprlist[last].next=last+1;
+    ++last;
+    piece(last,LIFT_TILE+8,x+32,lifts[i].y,2,2,0);
+    bios_sprlist[last].next=0;
+  }
+  stage_items_draw(last,0,camera_x,0,256);
   bios_copy_sprlist();
 }
 
@@ -324,7 +340,11 @@ void main(void)
   load_room();
   stage_scroll();
   draw(stage_player.x);
+  bios_load_pal_update((Palette *)(castle_room+3));
   bios_vblank_wait_default();
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=CRAM_W;
+  for (u8 i=0;i<64;++i) vdp_data_16=castle_room[4+i];
   while ((vdp_hvcounter_v&0xf8)!=0xe0) {}
   bios_vdp_disp_enable();
   for (;;) {

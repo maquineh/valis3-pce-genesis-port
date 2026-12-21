@@ -4,6 +4,19 @@ from probe_phase4_floor import (ROOT, SYSCARD, parse, decompress, make_system,
 from probe_stg1a_event_objects import call, snapshot
 
 
+def lift_positions(count):
+    from pack_phase4 import read_mode1_user_sectors
+    state=parse(decompress(str(ROOT/'states/stg3a_additional.mc4')))
+    emu=make_system(state,SYSCARD.read_bytes())
+    block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),464,40)
+    emu.mem[0x10a000:0x10c000]=block[:0x2000]
+    def axis(addr,i):
+        return (emu.read(addr+i)+signed8(emu.read(addr+16+i)))*16+emu.read(addr+80+i)//16
+    for _ in range(count):
+        yield [(axis(0xa044,i),axis(0xa03c,i)-32-256*r) for i,r in enumerate((0,0,1,1,1,1,2,2))]
+        call(emu,0x53f1)
+
+
 def sample(kind, count):
     state=parse(decompress(str(ROOT/'states/stg3a_additional.mc4')))
     emu=make_system(state,SYSCARD.read_bytes())

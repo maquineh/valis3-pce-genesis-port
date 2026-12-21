@@ -237,8 +237,10 @@ from the first tower (`test_stage5.py`).
 Sector 464 supplies three rooms of 3840, 4096 and 256 pixels.
 `tools/probe_phase3_floor.py` samples the two horizontal rooms at
 8px intervals. `tools/pack_castle.py` also loads the gate using the
-longer initializer allowance. It reports ten added static shelves in
-gaps where sampling did not recover moving objects. The waterline
+longer initializer allowance. The eight moving platforms use frame $28
+and tables $A03C through $A09B. Two move in the first corridor, four
+in the second and two in the bell chamber. The player can land from
+above and ride them. The 24-update jump hold is a traversal adaptation. The waterline
 in the third room uses the spawn height. The two corridors scroll
 the distant mountain strip at half speed. The subsequent STG3B implementation is described below.
 
@@ -266,9 +268,12 @@ positions and the existing magic sound. The source routine at $729D
 requests reinforcements every 180 updates.
 
 `tools/test_castle.py` starts five Right presses from CITY. The
-regional pad tests recorded 5 -> 34 -> 35 -> 22, including 30 and 24
-planned jumps in the corridors and a live exit after all three rings.
-Both observed 19 enemy poses and 41 colors at peak. Separate
+regional pad tests recorded 5 -> 34 -> 35 -> 22, including rides on five
+platforms and a live exit after all three rings. The pad route from
+`tools/castle_route.py` uses the room clock so CD stalls do not advance
+the planned inputs. The source check compares platform positions
+with the PC Engine routine at $53F1 from reset in each room.
+Both observed 19 enemy poses and 44 colors at peak. Separate
 tests still cover the current 3B window into 4A and all eight rooms
 of stage 4. These runs do not establish a full campaign playthrough.
 
