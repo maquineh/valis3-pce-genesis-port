@@ -185,11 +185,6 @@ def actor_tiles(sector,block,forest=False):
         for f in (0x2c,0x2d,0x2e):
             pose(f,16,48,8,48)
         pose(0x31,32,48,16,48)
-    elif sector==584:
-        for f in range(0x40,0x46):
-            pose(f,64 if f<0x44 else 80,48,24,48)
-        for f in range(0x48,0x4b):
-            pose(f,48,32,32,24 if f==0x4a else 16)
     else:
         for f in (0x2f,0x30):
             pose(f,64,48,32,48)
@@ -228,7 +223,7 @@ def encode_tiles(b,bat,grouping):
     return tiles,lines,codes
 
 
-def cemetery(block,room):
+def cemetery(block,room,desert=False):
     """Encode original descriptor pieces once, sharing the long lightning strips."""
     from render_pce_state import word,decode_sprite
     from pack_stage_state import pack_sprite
@@ -237,7 +232,7 @@ def cemetery(block,room):
     tiles=bytearray()
     index={}
     descriptors=bytearray()
-    for frame in (41,42,43,44,47,48,49,*range(55,63)):
+    for frame in range(41,75) if desert else (41,42,43,44,47,48,49,*range(55,63)):
         p=word(cd,0xa7e4+2*frame)
         pieces=[]
         for i in range(cd[p]):
@@ -247,23 +242,34 @@ def cemetery(block,room):
                 rows=pixels[j:j+32]
                 raw=bytes(pack_sprite(rows))
                 if raw not in index:
-                    index[raw]=976+len(tiles)//32
+                    start=len(tiles)//32
+                    if desert:
+                        for low,high,base in [(0,192,448),(192,384,762),(384,688,976)]:
+                            if start+len(raw)//32<=high:
+                                start=max(start,low)
+                                tiles.extend(bytes(start*32-len(tiles)))
+                                index[raw]=base+start-low
+                                break
+                        else:
+                            raise ValueError("desert sprite bank overflow")
+                    else:
+                        index[raw]=976+start
                     tiles.extend(raw)
                 pieces.append(struct.pack('>HbbBB',index[raw],x,y+j,len(rows[0])//8,len(rows)//8))
         assert len(pieces)<=8
         descriptors+=b''.join(pieces).ljust(48,bytes(1))
-    assert len(tiles)<=304*32,len(tiles)
+    assert len(tiles)<=(688 if desert else 304)*32,len(tiles)
     records=[]
-    for i in range(12,60):
+    for i in range(12,38 if desert else 60):
         row=block[0x924+i]
         if row//16!=room*2:
             continue
         kind=block[0x9dc+i]&15
         src=156+19*kind
-        assert kind in range(3,9)
+        assert kind in ((1,3,4,5,6) if desert else range(3,9))
         records.append(struct.pack('>HBBBB',16*block[0x980+i],16*(row%16)-16,
                                    kind,block[src+16],block[src+18]))
-    assert len(records)==(27 if room else 21)
+    assert len(records)==((11,9,5)[room] if desert else (27 if room else 21))
     return struct.pack('>HH',len(tiles)//2,len(records))+tiles+descriptors+b''.join(records)
 
 
@@ -304,11 +310,11 @@ def build(s,r,b,bat):
     data+=b''.join(tiles).ljust(640*32,bytes(1))
     data+=struct.pack(f'>{len(front)+len(rear)}H',*front,*rear)+bytes(heights.astype('u1'))
     assert len(data)==8+128+640*32+2*(len(front)+len(rear))+len(heights)
-    if s==544:
-        data+=cemetery(b,r)
+    if s in (544,584):
+        data+=cemetery(b,r,s==584)
     else:
         sprites=actor_tiles(s,b)
-        assert len(sprites)==32*(384 if s==584 else 152)
+        assert len(sprites)==32*152
         data+=sprites
     (OUT/f'{name}.bin').write_bytes(data)
     print(name,len(data),len(tiles),'tiles',int(heights[5]),int(heights[-3]))

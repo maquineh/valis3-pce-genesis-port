@@ -210,19 +210,26 @@ coordinates. Run `tools/test_stage4.py --source` with the disc and
 checkpoint available. The two regional routes visit all 48 records,
 compare 141 falling-trap updates, 24 ground animation updates and
 two 150-update lightning cycles with the PC Engine dispatcher,
-then enter stage 5 after the Ashura duel. Peak color count was 45.
+then enter stage 5 after the Ashura duel. Peak color count was 46.
 The route does not exercise the full column collapse and recovery
-or verify every contact. Placement in the desert and caves remains
-provisional.
+or verify every contact.
 
-STG4B uses its own desert fighter ($40-$45) and leaping fish ($48-$4A).
+STG4B streams 11, 9 and 5 regular encounters from records 12 through
+37, skipping empty record 30. Each room uses eight live slots. The
+packer reads HP and damage from the sector templates and shares sprite
+pieces across frames $29-$4A. Tiles 448-639, 762-953 and 976-1279 leave
+the player and pickup banks intact. The fighter approaches at half a
+pixel per update and starts its 56-update thrust at 48 pixels. The fish
+switches to $46/$47 after a 42-update leap. Check the thrust hit area,
+movement on slopes, projectile releases and the separate room-end actor
+before treating the desert as complete. The source test checks record
+identity and initial coordinates, not the full behavior of each actor.
+
 STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
 Descriptors come from $A7E4 and durations from the reversed lists at
-$A744. Both use their own first sprite palette on MD line 2, selected
-visually. The desert pack uses tiles 448-639 and 762-953, leaving the
-player at 640-761 and the pickup bank starting at 960. The cave pack
-uses 762-913. These are partial enemy rosters. Spawn locations, HP,
-velocities and the reach of the thrust still need source verification.
+$A744. Both sectors use their own first sprite palette on MD line 2,
+selected visually. The cave pack uses 762-913. Cave placement and HP
+remain provisional.
 
 In the final cave, Ashura locks the camera on the last screen.
 `tools/pack_iceboss.py` reads the alternate bank from sector 624.
@@ -238,8 +245,8 @@ fragment trajectories and trigger position are adaptations.
 In Genesis Plus GX, `test_stage4.py` uses pad input and observes X for
 jump timing during CD stalls. Both regions reached module 26 after
 10, 29, 23, 30, 31, 24, 32, 33 and 49, with living, grounded exits and
-a peak of 45 colors over the sampled route. The test observed all
-14 regular enemy poses in memory, an active ice projectile, all 13
+a peak of 46 colors over the sampled route. The test observed
+30 desert poses in memory, an active ice projectile, all 13
 Ashura poses, both volleys, defeat and all six dialogue pages. It holds fire
 briefly so the desert fighter can complete its thrust. Separate regional tests
 cover the handoff from 3B (`test_late.py --exit`) and the four rooms

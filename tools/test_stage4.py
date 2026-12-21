@@ -59,6 +59,15 @@ def main():
     if args.source:
         records,cycles=cemetery_reference()
         checked={k:set() for k in cycles}
+    if args.source:
+        from pack_phase4 import ROOT,read_mode1_user_sectors
+        block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),584,40)
+        spawns=[[],[],[]]
+        for j in range(12,38):
+            y=block[0x924+j]
+            if y!=255:
+                spawns[y//32].append((block[0x980+j]*16+8,(y%16)*16-16,block[0x9dc+j]&15))
+    desert=[set(),set(),set()]
     graves=[set(),set()]
     poses=set()
     from test_story_frames import ActPlayback
@@ -73,7 +82,7 @@ def main():
         events.append(f'{start}:right:{length+30}')
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,11)
-                      if name!="b0" or not 110<=i<=245)
+                      if name!="b0" or not 416<=i<=515)
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -153,7 +162,7 @@ def main():
                 x=(base*16+word(addr))&65535
                 if i in previous:
                     frame,old_scene,old_base,ttl,next_x=previous[i]
-                    if frame==n-1 and scene==old_scene and base==old_base+256 and ttl>1:
+                    if frame==n-1 and scene==old_scene and (base>>8)==(old_base>>8)+1 and ttl>1:
                         assert (life,x)==(ttl-1,next_x),(n,scene,i,life,x,ttl,next_x)
                         crossings.add(sector)
                 previous[i]=(n,scene,base,life,(x+word(addr+4))&65535)
@@ -181,6 +190,20 @@ def main():
                         pressed.add((n+1,gx.BUTTONS['a']))
                 return
             visible=[]
+            if sector==584 and scene in (23,30,31) and word(symbols['room'])==(23,30,31).index(scene):
+                for i in range(8):
+                    actor=symbols['grave']+26*i
+                    kind=byte(actor+18)
+                    if kind:
+                        room=word(symbols['room'])
+                        index=byte(actor+19)
+                        desert[room].add(index)
+                        if args.source:
+                            x,y,expected=spawns[room][index]
+                            assert kind==expected,(n,index,kind,expected)
+                            if word(actor+16)==1:
+                                assert abs(word(actor+12)-x)<=1 and word(actor+14)==y,(n,x,y,index)
+                        visible.append((kind,byte(actor+22)))
             if byte(enemies+9) and byte(symbols['skull_motion']+8):
                 visible.append(('small',byte(symbols['small_pose'])))
             if byte(enemies+12+9):
@@ -223,9 +246,13 @@ def main():
     for row,width in zip(departure[:-2],widths[:-1],strict=True):
         assert row[2]>=width-34 and row[4] and 0<row[5]<=24,row
     print(sorted(seen))
-    for sector,count in ((584,6),(624,2)):
-        assert all((sector,'small',i) in seen for i in range(3))
-        assert all((sector,'large',i) in seen for i in range(count))
+    print('Desert',desert)
+    assert desert==[set(range(k)) for k in (11,9,5)]
+    for kind,frames in ((1,range(58,64)),(3,(41,42,43,45,47,48)),(4,(70,72,73,74)),
+                        (5,range(64,70)),(6,range(50,58))):
+        assert all((584,kind,f) in seen for f in frames),kind
+    assert all((624,'small',i) in seen for i in range(3))
+    assert all((624,'large',i) in seen for i in range(2))
     assert (624,'shot',0) in seen
     assert max(r[-1] for r in rows)<=61
 

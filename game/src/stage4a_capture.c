@@ -62,15 +62,7 @@ static void local_step(s16 px)
     }
     if (skull_motion.awake) {
       u8 t=skull_motion.timer;
-      if (sector==584) {
-        /* $20, 48/49/4A/49 */
-        small_pose=t<4?0:t<6?1:t<10?2:1;
-        if (++skull_motion.timer>=12) skull_motion.timer=0;
-        skull_motion.x+=skull_motion.vx;
-        skull_motion.y+=skull_motion.vy;
-        skull_motion.vy+=2;
-        if (skull_motion.y>240*16) small->alive=0;
-      } else {
+      {
         /* $22, 40/41/42 */
         small_pose=t<31?0:t<35?1:2;
         if (++skull_motion.timer>=50) skull_motion.timer=0;
@@ -88,21 +80,7 @@ static void local_step(s16 px)
   if (large->alive && !large->hit_flash) {
     s16 dx=px-large->x;
     if (!attack_age) large->direction=dx>=0;
-    if (sector==584) {
-      /* $1D idle and $1E thrust. */
-      if (!attack_age && dx>=-80 && dx<=80) attack_age=1;
-      if (attack_age) {
-        large_pose=attack_age<=16?0:attack_age<=21?3:attack_age<=24?4:5;
-        if (large_pose==5 && stg4a_within((stage_player.y-4)*16,(large->y-2)*16,22)
-            && (large->direction?dx:-dx)>=16 && (large->direction?dx:-dx)<=58)
-          stg4a_player_damage(&stage_combat,3);
-        if (++attack_age>56) attack_age=0;
-      } else {
-        u8 t=column_timer;
-        large_pose=t<11?0:t<19?1:t<30?2:1;
-        if (++column_timer>=38) column_timer=0;
-      }
-    } else {
+    {
       /* $1C winds up for five updates and holds the casting pose for 64. */
       if (!attack_age && dx>=-144 && dx<=144) attack_age=1;
       large_pose=attack_age>5;
@@ -128,7 +106,7 @@ static void local_step(s16 px)
 static u16 defeated_large;
 static void encounter(u16 base)
 {
-  if (sector==544) {
+  if (sector!=624) {
     zone_base=0;
     cemetery_reset();
     return;
@@ -189,15 +167,10 @@ static void stage_load(void)
   /* Actor frames are contiguous in stage4a_capture_res.s. */
   bios_dma_xfer_word_ram(to_vdp_addr(PLAYER_TILE*32),res_stage4a_sprites,238*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  if (sector==544) cemetery_load();
+  if (sector!=624) cemetery_load();
   else {
     const u8 *actors=heights+width/8;
-    if (sector==584) {
-      bios_dma_xfer_word_ram(to_vdp_addr(448*32),actors,192*16);
-      asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-      actors+=192*32;
-    }
-    bios_dma_xfer_word_ram(to_vdp_addr(762*32),actors,sector==584?192*16:152*16);
+    bios_dma_xfer_word_ram(to_vdp_addr(762*32),actors,152*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   }
   if (sector==624 && room==2) {
@@ -245,6 +218,7 @@ static void stage_input(void)
     ice_begin();
   if (ice_active && stage_player.x<width-256) stage_player.x=width-256;
   if (sector==544) cemetery_step();
+  else if (sector==584) desert_step();
   else if ((stage_player.x&0xff00)!=zone_base) encounter(stage_player.x&0xff00);
   u16 local_x=stage_player.x-zone_base;
 
@@ -252,7 +226,7 @@ static void stage_input(void)
   if (player_moving) ++anim_tick;
   {
     if (ice_active) ice_step(local_x);
-    else if (sector!=544) local_step(local_x);
+    else if (sector==624) local_step(local_x);
     u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
     u8 damage = 3 + campaign_items.power;
     u8 magic = 0;
@@ -266,7 +240,7 @@ static void stage_input(void)
                             swords, local_x, stage_player.y, attack, 0,
                             damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, sector==544||ice_active?40:24);
   }
-  if (sector==544) { cemetery_hits(); return; }
+  if (sector!=624) { cemetery_hits(); return; }
   if (!stage_enemies[1].alive) defeated_large |= 1u << (zone_base>>8);
   if (!stage_enemies[0].alive) defeated |= 1u << (zone_base>>8);
 }
@@ -289,21 +263,13 @@ static void local_draw(void)
   s16 origin=zone_base-camera_x+8;
   if (a->alive && skull_motion.awake && !(a->hit_flash&1)) {
     s16 x=origin+a->x,y=a->y+16;
-    if (sector==584) {
-      u16 tile=882+small_pose*24;
-      y-=small_pose==2?24:16;
-      piece(2,x-(a->direction?32:0),y,tile,4,4,!a->direction);
-      piece(12,x-(a->direction?0:16),y,tile+16,2,4,!a->direction);
-    } else piece(2,x-16,y-32,866+small_pose*16,4,4,!a->direction);
+    piece(2,x-16,y-32,866+small_pose*16,4,4,!a->direction);
   }
   if (b->alive && !(b->hit_flash&1)) {
-    u8 flip=sector==584?!b->direction:b->direction;
+    u8 flip=b->direction;
     s16 x=origin+b->x, y=b->y-32;
     u16 tile;
-    if (sector==584) {
-      tile=large_pose<4?448+48*large_pose:762+60*(large_pose-4);
-      x-=flip?40:24;
-    } else {
+    {
       tile=762+48*large_pose;
       x-=32;
     }
@@ -311,10 +277,6 @@ static void local_draw(void)
       s16 left=x+32*(j^flip);
       piece(3+2*j,left,y,tile+24*j,4,4,flip);
       piece(4+2*j,left,y+32,tile+24*j+16,4,2,flip);
-    }
-    if (sector==584 && large_pose>=4) {
-      piece(10,flip?x-16:x+64,y,tile+48,2,4,flip);
-      piece(11,flip?x-16:x+64,y+32,tile+56,2,2,flip);
     }
   }
   if (column_shots[0].active)
@@ -329,13 +291,13 @@ static u8 cemetery_draw(u8 last)
     u8 f=a->frame;
     if (!a->kind || !f || (a->flash&1)) continue;
     s16 x=a->x-camera_x,y=a->y;
-    if (f==51 || f==52) {
+    if (sector==544 && (f==51 || f==52)) {
       piece(++last,x-16,y-32,SKULL_ANIM_TILE+16*(f-51),4,4,a->flip);
-    } else if (f==45 || f==46) {
+    } else if (sector==544 && (f==45 || f==46)) {
       for (u8 j=0;j<3;++j)
         piece(++last,x-16,y-80+32*j,COLUMN_ANIM_TILE+40*(f-45)+16*j,4,j==2?2:4,0);
     } else {
-      u8 index=f<=44?f-41:f<=49?f-43:f-48;
+      u8 index=sector==584 || f<=44?f-41:f<=49?f-43:f-48;
       const GravePiece *p=parts+8*index;
       for (u8 j=0;j<8 && p->tile && last<53;++j,++p) {
         s16 left=x+(a->flip?-p->x-8*p->w:p->x);
@@ -357,7 +319,7 @@ static void player_draw(void)
   if (stage_combat.attack_flash) player_frame = ANIM_TILE + 48;
   else if (player_moving) player_frame = ANIM_TILE + ((anim_tick & 8) ? 24 : 0);
   /* The collision body stays 16x16; place the 32x48 art around its feet. */
-  for (i=0; i<(sector==544?56:10+STG4A_SHOTS); ++i) {
+  for (i=0; i<(sector!=624?56:10+STG4A_SHOTS); ++i) {
     bios_sprlist[i].pos_x=0; bios_sprlist[i].pos_y=0;
     bios_sprlist[i].palette=3; bios_sprlist[i].priority=1;
     bios_sprlist[i].h_flip=0;
@@ -372,7 +334,7 @@ static void player_draw(void)
       bios_sprlist[i].pos_y=128 + stage_player.y - 32 + (i ? 32 : 0);
     }
   }
-  if (sector!=544 && !ice_active) local_draw();
+  if (sector==624 && !ice_active) local_draw();
   else if (sector==544) {
     for (i=0; i<STG4A_SHOTS; ++i) {
       u8 slot=10+i;
@@ -402,7 +364,7 @@ static void player_draw(void)
     }
   }
   u8 last=9+STG4A_SHOTS;
-  if (sector==544) last=cemetery_draw(last);
+  if (sector!=624) last=cemetery_draw(last);
   for (i=0;i<STG4A_SWORDS;++i)
     if (swords[i].life)
       last=stage_items_sprite(last,swords[i].x/16+zone_base-camera_x-4,swords[i].y/16-4,ITEM_SPARK,256);
