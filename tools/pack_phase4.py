@@ -86,7 +86,7 @@ def terrain(sector,room,bat):
     return np.where(values,values-32,0)
 
 
-def actor_tiles(sector,block,forest=False):
+def actor_tiles(sector,block,forest=False,*,drops=False):
     """Decode feet-relative PCE descriptors into 32x32 or smaller SAT pieces."""
     from render_pce_state import decode_sprite,word
     cd=bytes(0xa000)+block[:0x6000]
@@ -119,7 +119,10 @@ def actor_tiles(sector,block,forest=False):
                         tile=piece[ty:ty+8,tx:tx+8]
                         result.extend((tile[:,::2]*16+tile[:,1::2]).tobytes())
 
-    if sector==664:
+    if sector==664 and drops:
+        for f in (88,89,91,93,95,96,97,98):
+            pose(f,16,16,8,16)
+    elif sector==664:
         for f in (79,80,81):
             pose(f,32,48,16,48)
         for f,w,x in ((41,48,16),(42,48,16),(43,64,32),(44,64,32),

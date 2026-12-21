@@ -46,6 +46,42 @@ def floor(column):
     return 0,0
 
 
+def ceiling_drops(block,height):
+    """STG5A $9ACE. The final entry of each one-shot animation
+    switches state on entry. Retain the subpixel overshoot before impact."""
+    from pack_phase4 import actor_tiles
+    def frames(anim):
+        p=struct.unpack_from('<H',block,0x744+2*anim)[0]-0xa000
+        return [block[p+2+i*2] for i in reversed(range(block[p]))
+                for _ in range(block[p+1+i*2])]
+    form=frames(47)[:-4]
+    fall=frames(48)
+    splash=frames(49)[:-64]
+    assert len(form)==106 and len(splash)==76
+    data=bytearray()
+    for i in (56,58,59):
+        assert block[0x9dc+i]==9 and block[0x924+i]==0x24
+        x=(block[0x980+i]-64)*16+8
+        data.extend(struct.pack('>HH',x,height[x]))
+    tiles=actor_tiles(664,block,drops=True)
+    assert len(tiles)==32*32
+    data.extend(tiles)
+    for floor in (112,176):
+        seq=[(96,f) for f in form]
+        y=96
+        n=0
+        while y<floor*2:
+            seq.append((y,fall[n%len(fall)]))
+            n+=1
+            y+=min(n,5)
+        seq.append((y,fall[n%len(fall)]))
+        seq.extend((floor*2,f) for f in splash)
+        assert len(seq)==(211 if floor==112 else 237)
+        for y,f in seq:
+            data.extend(struct.pack('>H',(y<<7)|(127 if f==255 else f)))
+    return data
+
+
 def build(room,bat):
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),664,40)
     assert block[:5]==b'STG5A'
@@ -115,6 +151,8 @@ def build(room,bat):
             assert height[x]==16*(block[0x924+i]+1)
             data+=struct.pack('>H',x)
         data+=actor_tiles(664,block)
+    else:
+        data+=ceiling_drops(block,height)
     (OUT/f'gallery{room}.bin').write_bytes(data)
     print(room,len(tiles),len(data),'gaps',[(i,j) for i,j in enumerate(height[::16]) if not j])
 

@@ -87,7 +87,9 @@ def main():
     if args.room==3 and not args.resume:
         events=[e for e in events if int(e.split(':')[0])<3090]
     if args.resume:
-        pause=3110
+        # Start advances Nizetti's dialogue at x=1300. Stop walking
+        # before the trigger so Start actually saves the gallery.
+        pause=3020 if args.room==3 else 3110
         events=[e for e in events if int(e.split(':')[0])<pause]
         events=[f'2450:right:{pause-2450}' if e.startswith('2450:right:') else e for e in events]
         events+=['3140:start:4','3480:down:4','3500:start:4']

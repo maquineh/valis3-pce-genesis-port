@@ -9,6 +9,24 @@ from test_tower import tower_route
 from test_gallery import gallery_route
 
 
+def check_drip_source(index,route):
+    from probe_castle_actors import call,write_work,snapshot
+    from probe_phase2 import capture
+    e=capture((664,3,5,2))
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=index
+    call(e,0x56d2)
+    e.mem[0x103c3c]=0x60
+    for tick,state in enumerate(route):
+        call(e,0x584d)
+        actor=snapshot(e,9)
+        ref_y=(actor['y_12_4_raw']-544*16)//8
+        ref_frame=actor['current_frame']&127
+        assert (state>>7,state&127)==(ref_y,ref_frame),(index,tick,state,ref_y,ref_frame)
+
+
 def check_pit_source(index,route):
     """Drive the resident STG5A handler with the same player coordinates."""
     from probe_castle_actors import call,write_u16,write_work
@@ -75,6 +93,7 @@ def main():
     pages=set()
     ram=None
     rows=[]
+    drips=[[],[],[]]
     pits=[[] for _ in range(3)]
     wall_samples={25:0,28:0}
     previous_wall=None
@@ -95,6 +114,14 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if scene==28 and 190<=word(player)<1300 and not ctypes.c_uint8.from_address(ram+(symbols['duel']^1)).value:
+            for i,center in enumerate((360,1128,1176)):
+                if abs(center-word(player)-8)>144:
+                    continue
+                state=word(symbols['drip_state']+2*i)
+                drips[i].append(state)
+                if len(drips[i])==124:
+                    gx.write_png(args.output/f'drip-{i}.png',video)
         if scene==25 and 900<=word(player)<=3038:
             for i,center in enumerate((1048,1272,2824)):
                 e=symbols['enemies']+12*(2+i)
@@ -195,6 +222,18 @@ def main():
     np.savetxt(args.output/'fight.csv',fight,fmt='%d',delimiter=',',
                header='frame,x,hp,boss_x,boss_y,boss_hp,page,active,pose,age,spell,shot')
     print('pages',pages,'magic',spells)
+    print('ceiling drops',list(map(len,drips)))
+    if args.source:
+        packed=np.fromfile(Path(__file__).resolve().parents[1]/'game/res/gfx/gallery3.bin','>u2')[-448:]
+    for index,route in zip((56,58,59),drips):
+        assert len(route)>=120 and any(v&127==94 for v in route)
+        if args.source:
+            cycle=packed[:211] if index==56 else packed[211:]
+            # In a running traversal the player leaves before the second splash.
+            # Check the live prefix, then replay two full packed cycles in the PCE.
+            expected=np.roll(cycle,-1).tolist()*2
+            assert route==expected[:len(route)]
+            check_drip_source(index,expected)
     for index,center,pit in zip((35,36,42),(1048,1272,2824),pits):
         assert pit and pit[0][:3]==(center-32,304,-64)
         assert any(v[2]==24 for v in pit)
