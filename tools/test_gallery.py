@@ -12,6 +12,8 @@ def gallery_route(room,initial_delay=2):
     events=[]
     if room==1:
         events.append('2450:right:1530')
+        # Clear the first hanging bar before entering the chain of gaps.
+        events.append(f'{2450+1185+initial_delay}:b:16')
         for i in (8,43,51,58,64,71,78,94,104,114,124,157,161,166,170,175,179):
             events.append(f'{2450+(16*i-48)//2+(initial_delay if i!=8 else 0)}:b:{6 if i in (157,166,175) else 11}')
     else:

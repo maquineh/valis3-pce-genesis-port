@@ -32,7 +32,9 @@ def tower_route(second=False,spikes=False,initial_delay=2):
         (52, 72, 32, 71),
         (72, 72, 32, 65),
         (112, 184, 42, 61),
-        (184, 184, 42, 57),
+        # Move left during the ascent to clear the second ceiling bar
+        # before invulnerability from the first one expires.
+        (184, 144, 42, 57),
         (56, 52, 39, 52),
         (52, 52, 39, 47),
         (52, 52, 32, 41),
@@ -91,6 +93,7 @@ def tower_route(second=False,spikes=False,initial_delay=2):
         expected.append((n-1,end,floor*16))
         n+=2
         if spikes and floor==52:
+            n+=100
             events.extend([f"{n}:right:30", f"{n}:b:22"])
             break
         if floor==61:

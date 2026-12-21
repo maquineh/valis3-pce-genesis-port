@@ -36,6 +36,9 @@ static u8 knight_floor(s16 x,s16 y)
   return x>=0 && x<256 && (FLOORS[y>>4]&(1u<<(x>>4)));
 }
 #include "stg5_knights.h"
+#define BAR_TILE 932
+#define BAR_COUNT 8
+#include "stg5_bars.h"
 #include "tower_shooters.h"
 
 static const u16 *walls;
@@ -205,6 +208,7 @@ static void draw(void)
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
   u8 last=draw_crawlers(draw_knights());
   if (!shooter_idle()) last=draw_shooters(last);
+  if (tower_data==tower1_data && camera_y<2144) last=draw_bars(last,0,camera_y);
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,0,-camera_y,256);
@@ -234,6 +238,7 @@ void main(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)sprites,292*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  load_bars(bank+7+168*16);
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
   reset();
   tick=0;
@@ -279,6 +284,7 @@ void main(void)
     if (stage_player.slide_timer)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
+    if (tower_data==tower1_data && camera_y<2144) bar_contact();
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();

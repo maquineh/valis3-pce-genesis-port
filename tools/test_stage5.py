@@ -9,6 +9,38 @@ from test_tower import tower_route
 from test_gallery import gallery_route
 
 
+def check_bars(rows):
+    """Replay tower and gallery damage contacts in the resident $C2A7 routine."""
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16
+    for scene,ids in ((26,(12,22,23,24,26,27,31,33)),(25,(38,39,40,41))):
+        e=capture((664,0,0,8) if scene==26 else (664,1,5,0))
+        for i in range(24):
+            write_work(e,0x23d9+i,0)
+        for i,k in enumerate(ids):
+            e.cpu.x=9+i
+            e.cpu.y=k
+            call(e,0x56d2)
+        e.mem[0x103c3c]=0x60
+        call(e,0x584d)
+        contacts=0
+        for prev,row in zip(rows,rows[1:]):
+            if prev[1]!=scene or row[1]!=scene or prev[5]-row[5]!=10:
+                continue
+            for addr in (0x2378,0x2398,0x23a0,0x24eb,0x2026):
+                write_work(e,addr,0)
+            write_work(e,0x238d,prev[5])
+            write_u16(e,0x20c2,0x20c3,(row[2]+8+(1024 if scene==25 else 0))*16)
+            write_u16(e,0x20c0,0x20c1,(row[3]-24)*16)
+            write_work(e,0x20d4,3)
+            write_work(e,0x20d5,22)
+            call(e,0xc2a7)
+            assert (e.read(0x238d),e.read(0x24eb))==(row[5],90),row
+            contacts+=1
+        assert contacts>0
+        print('bar contacts',scene,contacts)
+
+
 def check_drip_source(index,route):
     from probe_castle_actors import call,write_work,snapshot
     from probe_phase2 import capture
@@ -224,6 +256,7 @@ def main():
     print('pages',pages,'magic',spells)
     print('ceiling drops',list(map(len,drips)))
     if args.source:
+        check_bars(rows)
         packed=np.fromfile(Path(__file__).resolve().parents[1]/'game/res/gfx/gallery3.bin','>u2')[-448:]
     for index,route in zip((56,58,59),drips):
         assert len(route)>=120 and any(v&127==94 for v in route)

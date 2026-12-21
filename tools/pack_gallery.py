@@ -151,6 +151,8 @@ def build(room,bat):
             assert height[x]==16*(block[0x924+i]+1)
             data+=struct.pack('>H',x)
         data+=actor_tiles(664,block)
+        from pack_tower import ceiling_bars
+        data+=ceiling_bars(block,True)
     else:
         data+=ceiling_drops(block,height)
     (OUT/f'gallery{room}.bin').write_bytes(data)

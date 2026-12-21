@@ -61,6 +61,29 @@ def crawler_tiles(block):
     return data
 
 
+def ceiling_bars(block,gallery=False):
+    from render_pce_state import decode_sprite
+    from pack_stage_state import pack_sprite
+    ids=[i for i in range(12,43) if block[0x9dc+i]==8 and (block[0x980+i]>=64)==gallery]
+    assert ids==([38,39,40,41] if gallery else [12,22,23,24,26,27,31,33])
+    template=block[156+8*19:156+9*19]
+    assert template[4:8]==bytes([240,0,8,24]) and template[18]==10
+    data=bytearray()
+    for i in ids:
+        x=block[0x980+i]*16+8-(1024 if gallery else 0)
+        data+=struct.pack('>HH',x,block[0x924+i]*16)
+    vram=bytes(8192)+block[0x6000:]
+    p=struct.unpack_from('<H',block,0x7e4+99*2)[0]-0xa000
+    pixels=np.zeros((16,48),dtype='u1')
+    for j in range(block[p]):
+        flags,y,x,pattern=struct.unpack_from('<BbbH',block,p+1+5*j)
+        assert y==-24
+        part=decode_sprite(vram,pattern,flags<<8,high_byte_first=True)
+        pixels[:,x+24:x+24+len(part[0])]=part
+    assert not pixels[:8].any() and pixels[8:].any()
+    return data+pack_sprite(pixels[8:].tolist())
+
+
 def build(bat,room=0):
     track = (ROOT/"build/extracted/data/track_02.bin").read_bytes()
     block = read_mode1_user_sectors(track,664,40)
@@ -144,6 +167,7 @@ def build(bat,room=0):
         shots=actor_tiles(664,block,shooters=True)
         assert len(shots)==168*32
         data+=shots
+        data+=ceiling_bars(block)
     (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 

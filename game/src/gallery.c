@@ -35,6 +35,9 @@ static const u16 *drips;
 #define knight_camera_y 0
 static u8 knight_floor(s16 x,s16 y) { return x>=0 && x<width && floor_y[x]==y; }
 #include "stg5_knights.h"
+#define BAR_TILE 888
+#define BAR_COUNT 4
+#include "stg5_bars.h"
 static s16 lift_q4[3];
 static s8 lift_speed[3];
 static u8 lift_pose[3];
@@ -234,6 +237,7 @@ static void draw(void)
       sat[3]=128+x;
     }
   }
+  if (!final_room && stage_player.x>2160) last=draw_bars(last,camera_x,0);
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,camera_x,0,256);
@@ -265,6 +269,7 @@ void main(void)
     glames_load();
   }
   else {
+    load_bars((const u16 *)(floor_y+3082+364*32));
     bios_dma_xfer_word_ram(to_vdp_addr(816*32),(u8 *)(floor_y+3082),72*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
     bios_dma_xfer_word_ram(to_vdp_addr(976*32),(u8 *)(floor_y+3082+72*32),292*16);
@@ -338,6 +343,7 @@ void main(void)
       clearing=60;
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     }
+    if (!final_room && stage_player.x>2160) bar_contact();
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();
