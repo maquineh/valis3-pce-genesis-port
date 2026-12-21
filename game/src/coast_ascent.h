@@ -2,6 +2,14 @@
 #define ASCENT_TILE 1024
 #include "coast_scorpion.h"
 #include "coast_storm.h"
+static void hurt(u8 damage)
+{
+  if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
+  stage_combat.invulnerable=60;
+  stage_combat.hp=stage_combat.hp>damage?stage_combat.hp-damage:0;
+  if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
+}
+#include "falls_plants.h"
 static u8 scorpion_pose;
 static u8 flash_age;
 
@@ -30,6 +38,7 @@ static void coast_spawn(u8 band)
 static void ascent_reset(void)
 {
   storm_reset();
+  plants_reset(1);
   flash_age=0;
   coast_cleared=0;
   coast_band=255;
@@ -39,6 +48,7 @@ static void ascent_reset(void)
 static void ascent_step(void)
 {
   storm_step();
+  plants_step(camera_x,0);
   StageEnemy *s = stage_enemies;
 
   s16 px = stage_player.x;

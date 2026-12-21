@@ -21,7 +21,7 @@ def generate(out=OUT):
         if tile not in tiles:
             tiles.append(tile)
         front[bat==k]=640+tiles.index(tile)
-    assert len(tiles)<=320
+    assert len(tiles)<=176  # 816..919 are occupied by plant frames and seeds
     layers=np.array([json.loads((cache/f'344-0-{i}.json').read_text()) for i in (0,1)],dtype='>u2')
     layers[1,layers[1]!=0]+=256
     # The first step of the cliff is above the starting height of the lower probe.

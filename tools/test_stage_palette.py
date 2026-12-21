@@ -47,7 +47,7 @@ class StagePaletteTests(unittest.TestCase):
         data=(GFX/'coast_full.bin').read_bytes()
         self.assertEqual(len(data),320*32+384*2*(3+64))
         for tile, in struct.iter_unpack('>H',data[12544:]):
-            self.assertTrue(tile==0 or 640<=tile<960)
+            self.assertTrue(tile==0 or 640<=tile<816)
         heights=struct.unpack_from('>1152H',data,10240)
         self.assertEqual(heights[384],448)
         self.assertEqual(heights[383],192)

@@ -1,6 +1,6 @@
 /* STG2A coast. The first 320 tiles share VRAM with the soldier close-up.
  * The next three 384-word rows hold independent collision heights. */
-extern const u16 coast_full[];
+extern const u16 coast_full[],coast_plants[];
 static u16 camera_y,last_col,last_row;
 static u8 wide,hold;
 #define COAST_MAP (coast_full+5120+3*384)
@@ -49,7 +49,8 @@ static void coast_start(void)
   wide=1;
   hold=0;
   last_row=last_col=999;
-  bios_dma_xfer_word_ram(to_vdp_addr(640*32),(u8 *)coast_full,320*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(640*32),(u8 *)coast_full,176*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(816*32),(u8 *)coast_plants,104*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
 }
 

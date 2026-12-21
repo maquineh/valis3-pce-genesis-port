@@ -161,7 +161,7 @@ static void enemies(void)
 {
   if (crest) return;
   StageEnemy *bug=stage_enemies+1;
-  plants_step();
+  plants_step(0,camera_y);
   storm_step();
   jumpers_step();
   s16 px=stage_player.x, py=stage_player.y+camera_y;
@@ -205,7 +205,7 @@ static void display(void)
   draw_actor(4,bug->hit_flash?896:SCORPION+offsets[action],x,bug->y-48,w,64,2,
              !bug->direction,bug->alive && bug->y>=24 && bug->y<272,8);
   for (u8 i=4;i<8;++i) bios_sprlist[i].priority=0;
-  u8 last=storm_draw(plants_draw(7),0,0);
+  u8 last=storm_draw(plants_draw(7,0,0),0,0);
   stage_items_draw(jumpers_draw(last),0,0,-camera_y,256);
   bios_copy_sprlist();
   vdp_ctrl_16=VDP_REG_AUTOINC|2;

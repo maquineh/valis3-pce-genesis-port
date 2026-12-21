@@ -1,9 +1,10 @@
 /* STG2A opening assembled from its PCE raster split, VRAM and actor frames. */
 
 #include "shared.h"
+#define STAGE_WIDE_SLIDE
 #include "stage_physics.h"
 #define COAST_WORLD
-#define STAGE_ENEMY_MAX 7
+#define STAGE_ENEMY_MAX 12
 #include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
@@ -260,7 +261,8 @@ static void player_draw(void)
     draw_actor(4, flash_age ? ASCENT_TILE+352 : poses[pose],
                x, s->y-48+lift, width,64,2,!s->direction,
                (s->alive || flash_age) && x > -width && x < 256,8);
-    stage_items_draw(storm_draw(7,camera_x,lift),0,camera_x,lift,256);
+    u8 last=storm_draw(7,camera_x,lift);
+    stage_items_draw(plants_draw(last,camera_x,-lift),0,camera_x,lift,256);
   }
   coast_scroll(wide?0:lift);
   bios_copy_sprlist();

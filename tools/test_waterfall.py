@@ -70,15 +70,17 @@ def check_plant_limits(artifacts):
     print('Directional plant limits',len(PLANT_RECORDS)*2)
 
 
-def check_plants(traces):
+def check_plants(traces,coast=False):
     """Feed each first patrol the player positions observed in Genesis Plus GX."""
     from probe_phase2 import capture
     from probe_castle_actors import call,write_work,write_u16,snapshot
     print('Plant patrols',list(map(len,traces)))
-    for record,trace in zip(PLANT_RECORDS,traces):
+    records=(14,18,21,22,26) if coast else PLANT_RECORDS
+    for record,trace in zip(records,traces):
         assert trace,record
-        page=(trace[0][2]+512)//256
-        e=capture((344,1,0,page))
+        offset=0 if coast else 512
+        page=(trace[0][2]+offset)//256
+        e=capture((344,0 if coast else 1,int(trace[0][1])//256 if coast else 0,page))
         e.mem[0x103c3c]=0x60
         for j in range(24):
             write_work(e,0x23d9+j,0)
@@ -90,7 +92,7 @@ def check_plants(traces):
             write_work(e,0x22d0,t&255)
             call(e,0x584d)
             a=snapshot(e,9)
-            expected=(a['x_pixels'],int(a['y_pixels'])-512,a['current_frame'])
+            expected=(a['x_pixels'],int(a['y_pixels'])-offset,a['current_frame'])
             actual=(x,y,(58,59,60,62,63,64)[pose])
             assert actual==expected,(record,t,actual,expected)
 
@@ -157,17 +159,20 @@ def check_patrols(observed):
     print('Scorpion records',sorted(observed))
 
 
-def check_jumpers(traces):
+def check_jumpers(attempts):
+    traces=attempts[-1]
     from probe_phase2 import capture
     from probe_castle_actors import call,write_work,write_u16,snapshot
     print('Waterfall encounters',list(map(len,traces)))
-    assert all(traces)
+    assert all(any(chain[i] for chain in attempts) for i in range(14))
     e=capture((344,1,0,10))
     e.mem[0x103c3c]=0x60
     for i in range(24):
         write_work(e,0x23d9+i,0)
     leaps=0
-    for record,trace in enumerate(traces,46):
+    for record,trace in (pair for chain in attempts for pair in enumerate(chain,46)):
+        if not trace:
+            continue
         e.cpu.x=9
         e.cpu.y=record
         call(e,0x56d2)
@@ -199,7 +204,7 @@ def main():
     parser.add_argument('--storm',action='store_true')
     parser.add_argument('--plants',action='store_true')
     args=parser.parse_args()
-    jumpers=[[] for _ in range(14)]
+    attempts=[[[] for _ in range(14)]]
     plant_samples={}
     plant_traces=[[] for _ in PLANT_RECORDS]
     rest=0
@@ -228,6 +233,8 @@ def main():
     observations=[]
     symbols=(args.artifacts/'build/stage2.mmd.elf.sym').read_text()
     phase,frame,enemy=map(address,('storm_pos','storm_frame','stage_enemies'))
+    coast_age,coast_pose=map(address,('plant_age','plant_pose'))
+    coast_plants=[[] for _ in range(5)]
     coast,health=map(address,('stage_player','stage_combat'))
     bugs[3]=(address('coast_band'),address('scorpion_home'),address('scorpion_x4'),enemy)
     actor[3]=(address('sting_tick'),address('scorpion_pose'))
@@ -284,6 +291,13 @@ def main():
             x=word(coast)
             feet=word(coast+2)+16
             rows[-1]=(n,colors,x,feet,word(coast+6),0,ctypes.c_uint8.from_address(ram+(health^1)).value,scene)
+            if args.plants and colors>10:
+                read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
+                for i,path in enumerate(coast_plants):
+                    base=enemy+12*(7+i)
+                    age=word(coast_age+2*i)
+                    if read(base+9)==1 and age==len(path)+1 and age<=240:
+                        path.append((x+8,word(base+4)/4,word(base+2)+16,read(coast_pose+i)))
             if args.storm and colors>10:
                 for i,samples in enumerate(storm_samples):
                     base=enemy+12*(i+1)
@@ -337,7 +351,9 @@ def main():
         _,_,x,feet,ground,_,_,_=rows[-1]
         if args.source and not args.resume and not args.coast_resume:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
-            for i,trace in enumerate(jumpers):
+            if feet==2496 and rows[-2][6]==0 and rows[-1][6]==24 and any(attempts[-1]):
+                attempts.append([[] for _ in range(14)])
+            for i,trace in enumerate(attempts[-1]):
                 base=falls_enemy+12*(14+i)
                 mode=read(state+i)
                 if mode not in (1,2) or read(base+9)!=1:
@@ -452,6 +468,7 @@ def main():
         assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
     if args.plants:
         check_plant_limits(args.artifacts)
+        check_plants(coast_plants,True)
         check_plants(plant_traces)
         check_seeds(plant_samples)
     if args.storm:
@@ -471,7 +488,7 @@ def main():
         assert set(range(1,241))<=storm_samples[0].keys()
     if reference:
         if not args.resume and not args.coast_resume:
-            check_jumpers(jumpers)
+            check_jumpers(attempts)
         check_patrols(patrols)
         print('Scorpion ticks',list(map(len,strikes.values())))
         assert all(seen==set(range(1,36)) for seen in strikes.values()),strikes

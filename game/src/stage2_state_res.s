@@ -41,3 +41,6 @@ GLABEL coast_full
 .align 2
 GLABEL coast_storm
 .incbin "../res/gfx/coast_storm.bin"
+.align 2
+GLABEL coast_plants
+.incbin "../res/gfx/stage2a2_state_actors.bin", 896*32, 104*32
