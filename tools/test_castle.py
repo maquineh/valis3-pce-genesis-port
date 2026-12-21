@@ -49,6 +49,19 @@ def check_road_arcs(block,arcs):
         print('Guard',record,'landings',landings,'floor adjustment',offset/2)
 
 
+def check_castle_stars(artifacts):
+    import struct
+    from pack_phase4 import ROOT,read_mode1_user_sectors
+    block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),464,40)
+    stars=[]
+    for i in range(60,92):
+        room,row=divmod(block[0x924+i],16)
+        x=block[0x980+i]*16+8
+        stars.append(struct.pack('>HBBBB',x,row*16-24,block[0x9dc+i],room,1))
+    assert b''.join(stars) in (artifacts/'build/stage3a.mmd.elf').read_bytes()
+    print('Castle star records',len(stars))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -101,6 +114,7 @@ def main():
     volley=[]
     opened={}
     collected={}
+    castle_items={}
     guards={}
     last_age=[0]*9
     arcs=[[] for _ in range(9)]
@@ -143,11 +157,22 @@ def main():
                 compared[r].add(t)
         if scene in actors and word(symbols['room'])==(scene==34):
             r=int(scene==34)
+            if colors>10:
+                inv=symbols['campaign_items']+6
+                castle_items[r]=(word(inv+10),word(inv+2))
+                x=word(player)
+                if (r==0 and x in (630,1972,2384)) or (r==1 and (x in (1923,1922,2434) or (x==1156 and hp>10))):
+                    pressed.add((n+1,gx.BUTTONS['a']))
             t=word(symbols['lift_clock'])
             ride=byte(symbols['riding'])
             if ride and (r,ride) not in rides:
                 rides.add((r,ride))
                 gx.write_png(args.output/f'ride-{r}-{ride}.png',video)
+            # Respawn resets the lift clock before processing the same input.
+            if byte(symbols['stage_combat']+5):
+                if byte(symbols['stage_combat']+6):
+                    return
+                t=0
             right,jump=controls[r].get(t,(1,0))
             if right: pressed.add((n+1,gx.BUTTONS['right']))
             if jump: pressed.add((n+1,gx.BUTTONS['b']))
@@ -206,7 +231,7 @@ def main():
                         enemy=symbols['enemies']+12*i
                         dx=word(enemy)-word(player)
                         dy=word(enemy+2)-word(player+2)
-                        if 2<=dx<=32 and -20<=dy<=20 and byte(symbols['stage_combat']+2)<=1:
+                        if 2<=dx<=30 and -16<=dy<=16 and byte(symbols['stage_combat']+2)<=1:
                             pressed.add((n+1,gx.BUTTONS['a']))
                         actors[scene].add(byte(symbols['source_id']+i))
                     key=(byte(symbols['kind']+i),byte(symbols['pose']+i))
@@ -217,7 +242,7 @@ def main():
             active=[]
             inv=symbols['campaign_items']+6
             x=word(player)
-            if x==390:
+            if x in (390,3094):
                 pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,15))
             for i in range(17):
                 timer=byte(symbols['drop_ticks']+i)
@@ -269,15 +294,15 @@ def main():
                         return
                 # Stay past the first landing to observe the reversal and the
                 # next two uphill jumps without changing emulator memory.
-                if scene==22 and args.source and 820<=word(player)<830 and len(arcs[0])<250:
+                if scene==22 and args.source and 864<=word(player)<870 and len(arcs[0])<250:
                     return
                 dx=word(symbols['enemies'])-word(player)
                 if scene==22 or dx>26:
                     pressed.add((n+1,gx.BUTTONS['right']))
                 elif dx<-26:
                     pressed.add((n+1,gx.BUTTONS['left']))
-                if scene==22 and (372<=word(player)<=442 or 3400<=word(player)<=3480):
-                    if word(player) in (410,3444):
+                if scene==22 and (372<=word(player)<=442 or 3070<=word(player)<=3150 or 3400<=word(player)<=3480):
+                    if word(player) in (410,3116,3444):
                         pressed.add((n+1,gx.BUTTONS['a']))
                 elif n%18==0:
                     pressed.add((n+1,gx.BUTTONS['a']))
@@ -287,7 +312,7 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['castle','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+(12600 if args.pal else 13900)),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+(15000 if args.pal else 16300)),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -301,10 +326,14 @@ def main():
     print('rides',rides)
     assert {(0,1),(1,2)}<=rides
     print('actors',actors,sorted(seen))
+    print('Castle stars',castle_items)
+    assert castle_items[0][0] and castle_items[1][0]==castle_items[0][0] and castle_items[1][1]
     print('bells',len(bells),sorted(set(bells))[:10],bells[-2:])
     assert all(sum(p==j and d>0 for p,d,_,_ in bells)==90 for j in (1,2,3))
     assert set(q[2] for q in bells)==set(range(8))
     movie.finish()
+    if args.source:
+        check_castle_stars(args.artifacts)
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[5,34,35,22,36,46,47,48,10]
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
@@ -327,8 +356,8 @@ def main():
     assert guards=={i:(x*16,6) for i,x in enumerate(cells)}
     assert (3,4) in pairs and strikes==set(range(9))
     print('Stars',opened,collected)
-    assert opened[0][2]==2
-    for i in (0,16):
+    assert opened[0][2]==2 and opened[14][2]==1
+    for i in (0,14,16):
         assert collected[i][0]>opened[i][0] and collected[i][2]==16
     assert pages==set(range(9)),pages
     cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
