@@ -78,7 +78,10 @@ def build():
         (OUT/f'{name}.bin').write_bytes(data)
         print(name,len(data),len(tiles))
     sprites=actor_tiles(384,block)
-    assert len(sprites)==260*32
+    assert len(sprites)==452*32
+    ids=[i for i in range(12,56) if block[0x924+i]//16==2 and block[0x9dc+i]&15]
+    assert len(ids)==7 and all(block[0x9dc+i]==7 and block[0x924+i]==45 for i in ids)
+    sprites+=bytes(block[0x980+i] for i in ids)+bytes([block[156+19*7+16]])
     (OUT/'lake_actors.bin').write_bytes(sprites)
     (OUT/'lake_cham.bin').write_bytes((OUT/'stage1a_roof_pal.bin').read_bytes()[98:130]+cham())
 

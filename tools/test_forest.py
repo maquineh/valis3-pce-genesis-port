@@ -8,6 +8,22 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def lake_motion():
+    from probe_castle_actors import call,write_work,snapshot
+    from probe_phase2 import capture
+    emu=capture((384,1,2,2))
+    for i in range(24):
+        write_work(emu,0x23d9+i,0)
+    emu.cpu.x=9
+    emu.cpu.y=34
+    call(emu,0x56d2)
+    for t in range(48):
+        write_work(emu,0x22d0,t)
+        call(emu,0x584d)
+        actor=snapshot(emu,9)
+        yield actor['current_frame']-74,int(actor['y_pixels'])-544
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -16,11 +32,17 @@ def main():
     parser.add_argument('--cham',action='store_true')
     parser.add_argument('--resume',action='store_true')
     parser.add_argument('--keep',action='store_true')
+    parser.add_argument('--source',action='store_true')
     args=parser.parse_args()
+    motion_ref=list(lake_motion()) if args.source else []
+    leaps=set()
+    sites=set()
     path=[]
     pages=set()
     motion=[]
     if args.keep:
+        from test_story_frames import ActPlayback
+        movie=ActPlayback(args.artifacts,13)
         from keep_route import route
         path=route()
         symbols=(args.artifacts/'build/stage2c.mmd.elf.sym').read_text()
@@ -55,6 +77,8 @@ def main():
         byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
         word=lambda a:ctypes.c_uint16.from_address(ram+a).value
         scene=byte(0xf500)
+        if args.keep:
+            movie.check(scene,n,video,ram)
         if args.keep and scene in (6,39,8,40,9):
             player=keep['stage_player']
             x=word(player)
@@ -99,6 +123,20 @@ def main():
         page=byte(addr['boarding'])
         boat=word(addr['boat'])
         cham=byte(addr['cham'])
+        if scene in (37,38) and not page and colors>1 and 32<=boat<=2512:
+            age=byte(addr['age'])
+            slot=byte(addr['section'])
+            if 1<=age<=48 and slot<7 and byte(addr['enemies']+9):
+                site=word(addr['enemies'])
+                pose=byte(addr['pose'])
+                feet=word(addr['enemies']+2)+16
+                if motion_ref:
+                    assert motion_ref[age-1]==(pose,feet),(n,age,pose,feet,motion_ref[age-1])
+                if pose==2 and site not in sites:
+                    gx.write_png(args.output/f'leap-{site}.png',video)
+                if pose==2:
+                    sites.add(site)
+                leaps.add(age)
         rows.append((n,scene,x,word(player+2)+16,hp,page,boat,cham,colors))
         if n%150==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
@@ -119,7 +157,7 @@ def main():
             keys.add((n+1,gx.BUTTONS['a']))
     sys.argv=['forest','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','12600' if args.keep else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','16000' if args.keep else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -130,7 +168,8 @@ def main():
     if args.keep:
         print('remaining',path[:2],pages)
         assert not path and pages=={1,2,3,5 if args.cham else 4,6,7}
-        assert [c for _,c in changes]==[4,37,39 if args.cham else 6,40 if args.cham else 8,9,20,5]
+        assert [c for _,c in changes]==[4,37,39 if args.cham else 6,40 if args.cham else 8,9,20,45,5]
+        movie.finish()
     elif args.resume:
         assert [c for _,c in changes]==[4,37,1,38 if args.cham else 37,39 if args.cham else 6]
         before=rows[changes[2][0]-2451]
@@ -138,6 +177,10 @@ def main():
         assert abs(restored[6]-before[6])<=2 and before[4]==restored[4] and restored[7]==args.cham
     else:
         assert [c for _,c in changes]==[4,37,39 if args.cham else 6]
+    print('Lake',sorted(sites),len(leaps))
+    if not args.resume:
+        assert sites=={640,864,1120,1376,1632,1888,2080}
+        assert len(leaps)==48
     assert seen=={1,2,3,4}
     assert any(r[1]==4 and r[2]>=3038 and r[4] for r in rows)
     assert any(r[1] in (37,38) and r[6]>=2510 and r[7]==args.cham and r[4] for r in rows)

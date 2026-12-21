@@ -20,7 +20,7 @@
 extern u8 next_module;
 extern const u16 path_room[],lake_cham[];
 extern u8 path_actors[],lake_actors[];
-enum { HERO=256, FOE=688, FERRYMAN=704, FISH=812, BIRD=860, HULL=892, FONT=1000 };
+enum { HERO=256, FOE=688, FERRYMAN=688, HULL=796, LEAP=852, FONT=1000, LEAP_TAIL=1072 };
 static u16 width,room,camera_x,last_a,last_b,boat,cleared;
 static const u16 *front,*rear;
 static const u8 *heights;
@@ -68,12 +68,17 @@ static void passenger(void)
 static void encounter(u8 index)
 {
   section=index; age=pose=0;
-  u16 x=512*index+(room?368:214);
-  u16 h=support(x+8);
-  if (!room) {
+  if (room) {
+    const u8 *sites=lake_actors+452*32;
+    while (index<7 && 16*sites[index]+16<boat) ++index;
+    section=index;
+    enemies[0].alive=0;
+  } else {
+    u16 x=512*index+214;
+    u16 h=support(x+8);
     while (!h && x<width-24) { x+=8; h=support(x+8); }
+    enemies[0]=(StageEnemy){x,h-16,x-64,x+64,3,!(cleared&(1u<<index)),0,0};
   }
-  enemies[0]=(StageEnemy){x,h-16,x-64,x+64,room?2:3,!(cleared&(1u<<index)),0,0};
   enemies[1].alive=0;
   shot_dx=0;
 }
@@ -104,7 +109,11 @@ static void load(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   if (room) {
-    for (u8 i=0;i<sizeof(caption_font)/8;++i) {
+    /* Split the six poses around pickups and the dialogue font. */
+    bios_dma_xfer_word_ram(to_vdp_addr(LEAP_TAIL*32),lake_actors+260*32,192*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    vdp_ctrl_16=VDP_REG_AUTOINC|2;
+    for (u8 i=0;i<='Z'-' ';++i) {
       vdp_ctrl_32=to_vdp_addr((FONT+i)*32)|VRAM_W;
       for (u8 y=0;y<8;++y) {
         u8 bits=caption_font[i][y];
@@ -127,7 +136,7 @@ static void load(void)
         boat=stage_player.x;
       }
       stage_player.y=support(stage_player.x+8)-16;
-      encounter(stage_player.x>>9);
+      encounter(room?0:stage_player.x>>9);
     }
   }
   stage_items_begin(FILE_STAGE2B_MMD,&stage_combat.hp);
@@ -151,40 +160,47 @@ static void hurt(void)
 static void enemy_step(void)
 {
   StageEnemy *e=enemies;
+  if (room) {
+    const u8 *sites=lake_actors+452*32;
+    if (section>=7) return;
+    u16 x=16*sites[section];
+    if (!age) {
+      if (boat+80<x) return;
+      *e=(StageEnemy){x,176,x,x,sites[7],1,0,0};
+    } else if (!e->alive || age>=48) {
+      e->alive=age=0;
+      ++section;
+      return;
+    }
+    /* $584D, class $14. Half-pixel acceleration, then a 2.5px descent. */
+    s16 t=age++;
+    pose=t<7?0:t<15?1:t<29?2:t<37?3:t<44?4:5;
+    static const u8 heights_q0[48]={
+      176,169,162,155,149,144,139,134,130,127,124,121,
+      119,118,117,116,117,118,119,121,124,126,129,131,
+      134,136,139,141,144,146,149,151,154,156,159,161,
+      164,166,169,171,174,176,179,181,184,186,189,191
+    };
+    e->y=heights_q0[t];
+    return;
+  }
   s16 dx=stage_player.x-e->x;
   if (e->alive && !e->hit_flash && dx>=-192 && dx<=192) {
     e->direction=dx>0;
     u8 t=age++;
-    if (!room) {
-      /* $22: 3A,3B,3C,3B for 12,10,12,10 updates. */
-      pose=t<12?1:t<22?2:t<34?0:2;
-      if (t>=43) age=0;
-      if (t==12 && !shot_dx) {
-        shot_x=e->x+8; shot_y=e->y;
-        shot_dx=dx<0?-3:3;
+    /* $22: 3A,3B,3C,3B for 12,10,12,10 updates. */
+    pose=t<12?1:t<22?2:t<34?0:2;
+    if (t>=43) age=0;
+    if (t==12 && !shot_dx) {
+      shot_x=e->x+8; shot_y=e->y;
+      shot_dx=dx<0?-3:3;
+    }
+    if ((t&1) && (dx<-36 || dx>36)) {
+      u16 x=e->x+(dx>0?1:-1);
+      u16 y=support(x+8);
+      if (x>=e->left && x<=e->right && y && y>=e->y+8 && y<=e->y+24) {
+        e->x=x; e->y=y-16;
       }
-      if ((t&1) && (dx<-36 || dx>36)) {
-        u16 x=e->x+(dx>0?1:-1);
-        u16 y=support(x+8);
-        if (x>=e->left && x<=e->right && y && y>=e->y+8 && y<=e->y+24) {
-          e->x=x; e->y=y-16;
-        }
-      }
-    } else if (section&1) {
-      pose=t<3?0:1;
-      if (t>=6) age=0;
-      e->x-=1;
-      if (dx<0 && e->y<142) e->y+=1;
-      else if (dx>=0 && e->y>52) e->y-=2;
-    } else {
-      /* $21: fish breaking the surface. */
-      u8 cycle=t;
-      while (cycle>=10) cycle-=10;
-      pose=cycle<3?0:cycle<5?1:cycle<8?2:1;
-      if (t>=88) age=0;
-      s16 delta=(s16)t-44;
-      e->y=107+((delta*delta)>>4);
-      e->x-=1;
     }
   }
   if (shot_dx) {
@@ -228,7 +244,7 @@ static void input(void)
     if (stage_player.x<boat-20) stage_player.x=boat-20;
   }
   if (stage_combat.game_over) return;
-  if ((room?boat:stage_player.x)>>9!=section) encounter((room?boat:stage_player.x)>>9);
+  if (!room && stage_player.x>>9!=section) encounter(stage_player.x>>9);
   if (stage_player.x==previous+(room?2:0)) walk_tick=0;
   else if (++walk_tick>48) walk_tick=1;
   enemy_step();
@@ -248,7 +264,7 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
-  if (!enemies[0].alive) cleared|=1u<<section;
+  if (!room && !enemies[0].alive) cleared|=1u<<section;
   if (attack && stage_combat.attack_flash==7)
     engine_audio_command(CMD_PLAY_SFX,cham?CITY_SFX_WHIP:CITY_SFX_SWORD);
   if (hit || stage_combat.hp<old)
@@ -301,7 +317,8 @@ static void draw(void)
     for (u8 i=0;i<4;++i)
       piece(10+i,HULL+28*((boat>>4)&1)+8*i,left+i*32,160,i==3?2:4,2,0);
     if (!boarding && e->alive && age && !(e->hit_flash&1))
-      piece(14,((section&1)?BIRD:FISH)+16*pose,ex-16,e->y-16,4,4,!e->direction);
+      draw_actor(14,pose<2?LEAP+48*pose:LEAP_TAIL+48*(pose-2),
+                 ex-32,e->y-48,48,64,2,1,1,21);
   } else {
     draw_actor(6,FOE+48*pose,ex-24,e->y-48,48,64,2,!e->direction,
                e->alive && ex>=-24 && ex<280 && !(e->hit_flash&1),21);

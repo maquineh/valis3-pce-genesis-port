@@ -320,12 +320,17 @@ English dialogue with A and select Yuko or Cham with Left or Right.
 Confirm with A. On the lake, the boat advances automatically. Left
 and Right move on deck, B jumps and A attacks. Cham uses the existing
 party poses and whip. Stage 2C still returns to Yuko. The English
-text condenses the disc passage near STG2B +0xAA0. The encounter
-layout, firing patterns, ferry speed and choice presentation are
-adaptations. Rope and water effects still need reference verification.
+text condenses the disc passage near STG2B +0xAA0. The lake reads seven type 7 positions
+and HP from sector 384. Each leap uses poses $4A through $4F.
+The 80px lead before a jump, contact damage, forest encounters,
+ferry speed and choice presentation remain adaptations. Rope and water effects still need reference verification.
 
 `tools/test_forest.py` drives the forest and ferry with pad input
 through to module 6. Test again with `--cham` for the second choice.
 `--resume` saves mid-crossing and checks the boat position, HP and
 passenger on CONTINUE. All four combinations passed on both regional
-builds. The peaks were 42 colors for Yuko and 43 for Cham.
+builds. The crossing tests peaked at 41 colors.
+Use `--source` to check all 48 visible leap updates against the
+$56D2 loader and $584D dispatcher. With `--keep`, both passengers
+reached STG3A via the tower and movie 13 on both regional builds.
+These longer runs peaked at 43 colors for Yuko and 41 for Cham.

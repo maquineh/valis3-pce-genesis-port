@@ -120,13 +120,12 @@ def actor_tiles(sector,block):
                         result.extend((tile[:,::2]*16+tile[:,1::2]).tobytes())
 
     if sector==384:
-        pose(0x2f,64,16,32,16)
         for f in range(0x32,0x35):
             pose(f,48,48,24,48)
-        for f in (0x36,0x37,0x38,0x50,0x51):
-            pose(f,32,32,16,32)
         for f in (0x29,0x2a):
             pose(f,112,16,48,16)
+        for f in range(0x4a,0x50):
+            pose(f,48,64,16,64)
     elif sector==424:
         for f in (0x33,0x34,0x35):
             pose(f,48,48,24,48)
