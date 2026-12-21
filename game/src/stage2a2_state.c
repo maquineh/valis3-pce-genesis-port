@@ -1,6 +1,6 @@
 #include "shared.h"
 #define STAGE_WIDE_SLIDE
-#define STAGE_ENEMY_MAX 12
+#define STAGE_ENEMY_MAX 14
 #include "stage_physics.h"
 #define WATERFALL_ROOM
 #include "stage_combat.h"
@@ -37,6 +37,7 @@ static u8 walk_tick, shown_hp, defeated, pose;
 static void hurt(u8 damage);
 static u16 floor_height(u16 x,u16 low,u16 high);
 #include "falls_plants.h"
+#include "coast_storm.h"
 extern const u16 falls[];
 static u16 first_row;
 
@@ -80,6 +81,7 @@ static void restart(void)
   first_row=999;
   stage_combat_init(&stage_combat, stage_enemies,64,296,48,74,194,184,170,202);
   plants_reset(1);
+  storm_reset();
   section=255;
   cleared=0;
   scorpion_reset(0);
@@ -96,6 +98,7 @@ static void summit(u16 x)
   scorpion_reset(0);
   walk_tick=jump_extend=pose=0;
   plants_reset(0);
+  storm_reset();
   stage_enemies[0].alive=stage_enemies[1].alive=0;
 }
 
@@ -156,6 +159,7 @@ static void enemies(void)
   if (crest) return;
   StageEnemy *bug=stage_enemies+1;
   plants_step();
+  storm_step();
   s16 px=stage_player.x, py=stage_player.y+camera_y;
   static const u16 land[][6]={
     /* Records 39,34,30. Waterfall local Y starts at world row 512. */
@@ -197,7 +201,7 @@ static void display(void)
   draw_actor(4,bug->hit_flash?896:SCORPION+offsets[action],x,bug->y-48,w,64,2,
              !bug->direction,bug->alive && bug->y>=24 && bug->y<272,8);
   for (u8 i=4;i<8;++i) bios_sprlist[i].priority=0;
-  u8 last=plants_draw(7);
+  u8 last=storm_draw(plants_draw(7),0,0);
   stage_items_draw(last,0,0,-camera_y,256);
   bios_copy_sprlist();
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
@@ -230,6 +234,8 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(PLAYER*32),room_actors,896*16);
   bios_dma_xfer_word_ram(to_vdp_addr(1024*32),room_actors+896*32,64*16);
   bios_dma_xfer_word_ram(to_vdp_addr(1280*32),room_actors+960*32,40*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(1320*32),room_actors+800*32,32*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(1440*32),(u8 *)(falls_storm+8),16*16);
   bios_dma_xfer_word_ram(to_vdp_addr(1088*32),(u8 *)(falls+15360),192*16);
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)(room_map+2208),2048);
   restart();

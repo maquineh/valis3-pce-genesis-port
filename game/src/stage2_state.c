@@ -260,7 +260,7 @@ static void player_draw(void)
     draw_actor(4, flash_age ? ASCENT_TILE+352 : poses[pose],
                x, s->y-48+lift, width,64,2,!s->direction,
                (s->alive || flash_age) && x > -width && x < 256,8);
-    stage_items_draw(storm_draw(7,lift),0,camera_x,lift,256);
+    stage_items_draw(storm_draw(7,camera_x,lift),0,camera_x,lift,256);
   }
   coast_scroll(wide?0:lift);
   bios_copy_sprlist();

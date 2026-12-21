@@ -126,6 +126,9 @@ def main():
     actor={7:(address('sting_tick'),address('pose'))}
     bugs={7:(address('section'),address('scorpion_home'),address('scorpion_x4'),address('stage_enemies')+12)}
     patrols={}
+    falls_phase,falls_frame,falls_enemy=map(address,('storm_tick','storm_frame','stage_enemies'))
+    falls_samples=[{},{}]
+    waits=[0,0]
     plant_age,plant_pose,seeds=map(address,('plant_age','plant_pose','seeds'))
     drops=address('drop_ticks')
     fx=address('pickup_fx')
@@ -239,6 +242,22 @@ def main():
         if n<3100 or scene!=fall or colors<10:
             return
         _,_,x,feet,ground,_,_,_=rows[-1]
+        if args.storm:
+            read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
+            for i,samples in enumerate(falls_samples):
+                base=falls_enemy+12*(12+i)
+                if read(base+9)!=1:
+                    continue
+                t=read(falls_phase+i) or 240
+                y=ctypes.c_int16(word(base+2)).value+word(cam)+632
+                samples.setdefault(t,(word(base)+8,y,68+read(falls_frame+i)))
+                if t==184:
+                    gx.write_png(args.output/f'falls-storm-{i}.png',image)
+            if ground and feet in (1952,1088):
+                i=int(feet==1088)
+                if waits[i]<180:
+                    waits[i]+=1
+                    return
         if args.plants:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
             for i in range(11):
@@ -323,8 +342,13 @@ def main():
         assert plant_seen==set(range(11))
         check_seeds(plant_samples)
     if args.storm:
-        from pack_coast_storm import SITES,patrol
+        from pack_coast_storm import SITES,FALLS,patrol
         from itertools import islice
+        print('Falls storm samples',list(map(len,falls_samples)))
+        for site,samples in zip(FALLS,falls_samples):
+            assert len(samples)==240
+            for t,(x,y,pose) in enumerate(islice(patrol(*site),240),1):
+                assert samples[t]==(int(x),int(y),pose),(site,t,samples[t],x,y,pose)
         print('Storm samples',list(map(len,storm_samples)))
         for site,samples in zip(SITES,storm_samples):
             assert samples,site

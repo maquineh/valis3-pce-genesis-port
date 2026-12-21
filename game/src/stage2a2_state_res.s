@@ -20,3 +20,6 @@ GLABEL room_actors
 
 GLABEL falls
 .incbin "../res/gfx/falls.bin"
+.align 2
+GLABEL falls_storm
+.incbin "../res/gfx/falls_storm.bin"
