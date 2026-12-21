@@ -146,6 +146,12 @@ def actor_tiles(sector,block):
         pose(0x41,32,16,10,9)
         for f in range(0x44,0x47):
             pose(f,48,40,27,40)
+        for f in range(0x2f,0x35):
+            pose(f,48,56,16,56)
+        for f in (0x2d,0x2e):
+            pose(f,32,16,16,16)
+        for f in range(0x40,0x44):
+            pose(f,32,16,16,8)
     elif sector==504:
         for f in range(0x35,0x39):
             pose(f,32,48,16,48)

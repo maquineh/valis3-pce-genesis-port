@@ -21,7 +21,16 @@ def main():
     for key in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--pal',action='store_true')
+    parser.add_argument('--source',action='store_true',help='Compare motion against the PCE checkpoint')
     args = parser.parse_args()
+    measured=[set(),set(),set()]
+    arrow_start=None
+    bases={}
+    if args.source:
+        from probe_castle_actors import sample
+        leap=list(sample(1,55))
+        arrow=list(sample(7,32))
+        flight=[delta>>4 for _,delta,_ in sample(4,128)]
     from test_story_frames import ActPlayback
     movie=ActPlayback(args.artifacts,14,15,16)
     events=['600:start:4','2250:start:4']+[f'{2060+15*i}:right:4' for i in range(5)]
@@ -36,7 +45,7 @@ def main():
             break
         events.append(f'{start}:right:{length+30}')
         jumps_at[start]=(length,{120+2*i:hold for i,hold in jumps})
-        events.extend(f'{start+i}:a:2' for i in range(0,length,18))
+
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -53,6 +62,7 @@ def main():
     rows=[]
     seen=set()
     pages=set()
+    actors={5:set(),34:set()}
     bells=[]
     trial_hp=[]
     rotation={}
@@ -64,6 +74,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,video):
+        nonlocal arrow_start
         if n<2450:
             return
         w,h,pitch,fmt,raw=video
@@ -101,9 +112,45 @@ def main():
                     pressed.update((n+i,gx.BUTTONS['b']) for i in range(1,25))
                 if word(player+2)<=80 and byte(symbols['stage_combat']+2)<=1:
                     pressed.add((n+1,gx.BUTTONS['a']))
+        if args.source and scene in actors and word(symbols['room'])==(scene==34):
+            if word(symbols['shot_dx']):
+                y=word(symbols['shot_y'])
+                if word(symbols['shot_dy'])==(-90&65535):
+                    arrow_start=n,y+90
+                if arrow_start and n-arrow_start[0]<len(arrow):
+                    j=n-arrow_start[0]
+                    assert (64+byte(symbols['arrow_pose']),y-arrow_start[1])==arrow[j][::2],(n,j)
+                    measured[2].add(j)
+            else:
+                arrow_start=None
+            for i in range(8):
+                enemy=symbols['enemies']+12*i
+                if not byte(enemy+9):
+                    continue
+                kind=byte(symbols['kind']+i)
+                pose=byte(symbols['pose']+i)
+                j=byte(symbols['strike']+i)-2
+                rise=word(symbols['rise']+2*i)
+                if kind==3 and j>=0:
+                    frame,delta,_=leap[j]
+                    assert (47+pose,rise)==(frame,delta&65535),(n,j,pose,rise)
+                    measured[0].add(j)
+                if kind==2 and rise:
+                    j=(rise-1)&127
+                    k=scene,byte(symbols['source_id']+i)
+                    base=bases.setdefault(k,word(enemy+2)-flight[j])
+                    assert word(enemy+2)==base+flight[j],(n,j)
+                    measured[1].add(j)
         if scene in (5,34,35):
-            for i in range(2):
+            for i in range(8):
                 if byte(symbols['enemies']+i*12+9):
+                    if scene in actors and word(symbols['room'])==(scene==34):
+                        enemy=symbols['enemies']+12*i
+                        dx=word(enemy)-word(player)
+                        dy=word(enemy+2)-word(player+2)
+                        if 2<=dx<=32 and -20<=dy<=20 and byte(symbols['stage_combat']+2)<=1:
+                            pressed.add((n+1,gx.BUTTONS['a']))
+                        actors[scene].add(byte(symbols['source_id']+i))
                     key=(byte(symbols['kind']+i),byte(symbols['pose']+i))
                     if key not in seen:
                         seen.add(key)
@@ -143,6 +190,10 @@ def main():
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    if args.source:
+        print('PCE samples',list(map(len,measured)))
+        assert measured==[set(range(n)) for n in (54,128,32)],measured
+    print('actors',actors,sorted(seen))
     print('bells',len(bells),sorted(set(bells))[:10],bells[-2:])
     assert all(sum(p==j and d>0 for p,d,_,_ in bells)==90 for j in (1,2,3))
     assert set(q[2] for q in bells)==set(range(8))
@@ -152,6 +203,8 @@ def main():
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
     for row,width in zip(departure,widths):
         assert row[2]>=width-18 and row[4] and 0<row[5]<=24,row
+    for scene,count in [(5,18),(34,28)]:
+        assert actors[scene]==set(range(count)),actors[scene]
     assert pages==set(range(9)),pages
     cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
     assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation
@@ -160,7 +213,7 @@ def main():
     assert departure[3][2]>=3822 and departure[3][3]==448
     assert departure[4][5]>0
     print(sorted(seen))
-    assert all((kind,pose) in seen for kind,count in enumerate([5,3,3]) for pose in range(count))
+    assert all((kind,pose) in seen for kind,count in enumerate([5,3,3,8]) for pose in range(count))
     assert max(r[-1] for r in rows)<=61
 
 

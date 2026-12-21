@@ -4,7 +4,9 @@
 /* Small combat loop for the captured-scene prototypes. Enemy placement and
  * patrol limits are authored placeholders until original gameplay data is
  * available; this is not a reconstruction of the PCE enemy tables. */
+#ifndef STAGE_ENEMY_MAX
 #define STAGE_ENEMY_MAX 2
+#endif
 #define STAGE_PLAYER_HP 3
 
 typedef struct {

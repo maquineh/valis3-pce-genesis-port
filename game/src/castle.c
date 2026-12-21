@@ -1,6 +1,7 @@
 /* STG3A: two ice castle corridors and the flooded gate. */
 #include "shared.h"
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 8
 #include "stage_combat.h"
 #define CASTLE_WORLD
 #include "stage_pickups.h"
@@ -23,38 +24,93 @@ static const u16 *front,*rear;
 static const u8 *heights;
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
+static StageEnemy enemies[8];
 static u8 jump_hold;
 #include "streamed_corridor.h"
 
 enum { HERO=384, GUARD=576, ARCHER=728, ARROW=824, WING=832, HEART=922 };
-enum { KNIGHT, BOW, FLY };
-static u16 group,cleared;
-static u8 kind[2],age[2],pose[2],strike[2];
-static s16 shot_x,shot_y,shot_dx,shot_dy;
+enum { KNIGHT, BOW, FLY, LEAPER };
+static u8 kind[8],age[8],pose[8],strike[8];
+static s16 shot_x,shot_y,shot_dx,shot_dy,shot_fraction;
+static u8 arrow_pose;
+/* Vertical offsets measured at $25B4:$259B over one $90E6 cycle. */
+static const s8 flight[128]={
+  0,1,3,4,6,8,9,11,12,13,15,16,18,19,20,21,
+  22,23,24,25,26,27,28,29,29,30,30,31,31,31,32,32,
+  32,32,32,31,31,31,30,30,29,28,28,27,26,25,24,23,
+  22,21,19,18,17,16,14,13,11,10,8,7,5,4,2,1,
+  0,-2,-3,-5,-6,-8,-10,-11,-12,-14,-15,-17,-18,-19,-21,-22,
+  -23,-24,-25,-26,-27,-28,-28,-29,-30,-30,-31,-31,-32,-32,-32,-32,
+  -32,-32,-32,-32,-31,-31,-31,-30,-30,-29,-28,-27,-26,-25,-24,-23,
+  -22,-21,-20,-19,-17,-16,-15,-13,-12,-10,-9,-7,-6,-4,-3,-1,
+};
 
 static void piece(u8 slot,u16 tile,s16 x,s16 y,u8 w,u8 h,u8 flip);
 #include "castle_gate.h"
 
-static void spawn(u16 base)
+/* Spawn records are sorted by the original world X. Keep one bit per
+ * source record so scrolling back never resurrects a defeated actor. */
+static const u16 *records;
+static u32 cleared,loaded;
+static u8 source_id[8],clock16;
+static s16 rise[8];
+
+static void spawn(void)
 {
-  group=base;
-  if (room==2) {
-    enemies[0].alive=enemies[1].alive=0;
-    return;
+  if (room==2) return;
+  s16 player=stage_player.x+8;
+  for (u8 i=0;i<8;++i) {
+    if (source_id[i]==255) continue;
+    u8 id=source_id[i];
+    s16 dx=(s16)records[1+2*id]-player;
+    if (enemies[i].alive && dx>=-184 && dx<=184) continue;
+    if (!enemies[i].alive) cleared|=1UL<<id;
+    loaded&=~(1UL<<id);
+    enemies[i].alive=0;
+    source_id[i]=255;
   }
-  for (u8 i=0;i<2;++i) {
-    u16 x=base+(i?376:216);
-    u8 valid=x+16<=width;
-    if (!valid) x=base+168;
-    u8 type=((base>>9)+i+room)&3;
-    if (type>FLY || !support(x+8)) type=FLY;
-    u16 floor=support(x+8);
-    if (type==FLY) floor=104;
-    u8 enabled=valid && !(cleared&(1u<<((base>>8)+i)));
-    enemies[i]=(StageEnemy){x,floor-16,x-56,x+56,2,enabled,0,0};
-    kind[i]=type;
-    age[i]=pose[i]=strike[i]=0;
+  for (u8 id=0;id<records[0];++id) {
+    s16 x=records[1+id*2];
+    if (x>player+160) break;
+    if (x<player-160 || ((loaded|cleared)&(1UL<<id))) continue;
+    u8 slot=0;
+    while (slot<8 && source_id[slot]!=255) ++slot;
+    if (slot==8) break;
+    u16 entry=records[2+id*2];
+    u8 type=entry&255;
+    u16 feet=entry>>8;
+    enemies[slot]=(StageEnemy){x-8,feet-16,x-64,x+48,2,1,x<player,0};
+    source_id[slot]=id;
+    kind[slot]=type==1?LEAPER:type-2;
+    rise[slot]=0;
+    age[slot]=strike[slot]=0;
+    pose[slot]=type==1?6:0;
+    loaded|=1UL<<id;
+    stage_player.slide_hit&=~(1u<<slot);
+  }
+}
+
+static void leap(u8 i,s16 dx)
+{
+  StageEnemy *e=&enemies[i];
+  s16 ground=(records[2+source_id[i]*2]>>8)-16;
+  if (!strike[i]) {
+    pose[i]=6+(age[i]/6);
+    if (++age[i]>=12) age[i]=0;
+    if (dx<0) dx=-dx;
+    if (clock16 || dx<16 || dx>=48) return;
+    strike[i]=1;
+    rise[i]=0;
+  }
+  /* $8EB5, measured via the $584D dispatcher. Signed 12.4 offsets.
+   * The first falling step reaches 32 before the 30-unit clamp. */
+  u8 t=strike[i]-1;
+  if (t) rise[i]+=t>24?30:-112+6*t;
+  e->y=ground+(rise[i]>>4);
+  pose[i]=t<7?0:t<15?1:t<29?2:t<37?3:t<44?4:5;
+  if (++strike[i]>55) {
+    strike[i]=age[i]=0;
+    e->y=ground;
   }
 }
 
@@ -68,7 +124,12 @@ static void reset(void)
   shot_dx=jump_hold=0;
   bell_phase=bell_damage=bell_delay=bell_pose=reinforce=0;
   vdp_ctrl_16=VDP_REG_WIN_VPOS;
-  spawn(0);
+  loaded=clock16=0;
+  for (u8 i=0;i<8;++i) {
+    source_id[i]=255;
+    enemies[i].alive=enemies[i].hit_flash=0;
+  }
+  spawn();
 }
 
 static void load_room(void)
@@ -84,13 +145,19 @@ static void load_room(void)
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),castle_sprites,539*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   if (room==2) gate_load();
+  else {
+    const u8 *water=heights+width/8;
+    records=(const u16 *)(water+300*32);
+    bios_dma_xfer_word_ram(to_vdp_addr(976*32),water,300*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  }
   cleared=0;
   reset();
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
     if (stage_player.x>width-16 || !support(stage_player.x+8)) reset();
     else {
       stage_player.y=support(stage_player.x+8)-16;
-      spawn(stage_player.x&0xfe00);
+      spawn();
     }
   }
   stage_items_begin(FILE_STAGE3A_MMD,&stage_combat.hp);
@@ -113,24 +180,28 @@ static void hit(u8 damage)
 
 static void enemies_step(void)
 {
-  for (u8 i=0;i<2;++i) {
+  for (u8 i=0;i<8;++i) {
     StageEnemy *e=&enemies[i];
     s16 dx=stage_player.x-e->x, dy=stage_player.y-e->y;
     if (!e->alive || e->hit_flash || dx < -180 || dx>180) continue;
-    if (!strike[i]) e->direction=dx>=0;
+    if (!strike[i] && kind[i]!=FLY) e->direction=dx>=0;
+    if (kind[i]==LEAPER) { leap(i,dx); continue; }
     u8 t=age[i]++;
     if (kind[i]==FLY) {
       /* Animation $28: 44,45,46,45. */
       pose[i]=t<9?0:t<15?1:t<24?2:1;
       if (t>=30) age[i]=0;
-      if (dx) e->x+=dx>0?1:-1;
-      if ((t&1) && dy) e->y+=dy>0?1:-1;
+      if (!(t&1)) e->x+=e->direction?1:-1;
+      e->y=(records[2+source_id[i]*2]>>8)-16+flight[rise[i]++&127];
     } else if (kind[i]==BOW) {
       pose[i]=t<32?0:t<80?1:2;
       if (t==80 && !shot_dx) {
-        shot_x=e->x+8; shot_y=e->y-24;
-        shot_dx=dx<0?-3:3;
-        shot_dy=dy>32?2:dy<-32?-2:1;
+        shot_x=e->x+8+(dx<0?-16:16);
+        shot_y=(e->y-24)*16;
+        shot_fraction=0;
+        shot_dx=dx>>2;
+        if (!shot_dx) shot_dx=1;
+        shot_dy=-96;
       }
       if (t>=96) age[i]=0;
     } else if (strike[i]) {
@@ -153,9 +224,15 @@ static void enemies_step(void)
     }
   }
   if (shot_dx) {
-    shot_x+=shot_dx; shot_y+=shot_dy;
-    s16 dx=shot_x-stage_player.x,dy=shot_y-stage_player.y;
-    if (dx < -256 || dx>256 || shot_y<0 || shot_y>224) shot_dx=0;
+    /* $90A9 picks the pose before applying gravity, in 12.4 units. */
+    arrow_pose=shot_dy<-28?0:shot_dy<0?1:shot_dy<28?2:3;
+    shot_fraction+=shot_dx;
+    shot_x+=shot_fraction>>4;
+    shot_fraction&=15;
+    shot_dy=shot_dy>=30?30:shot_dy==-6?1:shot_dy+6;
+    shot_y+=shot_dy;
+    s16 dx=shot_x-stage_player.x,dy=(shot_y>>4)-stage_player.y;
+    if (dx < -256 || dx>256 || shot_y<0 || shot_y>224*16) shot_dx=0;
     else if (dx>=-2 && dx<=18 && dy>=-24 && dy<=16) { hit(2); shot_dx=0; }
   }
 }
@@ -173,7 +250,8 @@ static void input(void)
     stage_slide_start(&stage_player,stage_combat.facing);
   move();
   if (stage_combat.game_over) return;
-  if ((stage_player.x&0xfe00)!=group) spawn(stage_player.x&0xfe00);
+  spawn();
+  clock16=(clock16+1)&15;
   enemies_step();
   stage_items_attack(&stage_combat,enemies,(bios_joy1_hit&(PAD_A|PAD_C))!=0,
                      stage_player.x,stage_player.y,32,0,0,stage_player.slide_timer!=0);
@@ -181,7 +259,7 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
-  for (u8 i=0;i<2;++i) if (!enemies[i].alive) cleared|=1u<<((group>>8)+i);
+
 }
 
 static void piece(u8 slot,u16 tile,s16 x,s16 y,u8 w,u8 h,u8 flip)
@@ -202,23 +280,27 @@ static void draw(u16 previous)
   u8 flip=!stage_combat.facing;
   u8 frame=previous==stage_player.x?0:1+((stage_player.x>>4)&1);
   if (stage_combat.attack_flash || stage_player.slide_timer) frame=3;
+  u8 last=room==2?15:39;
   draw_actor(0,HERO+frame*48,stage_player.x-camera_x-(flip?40:8),
              stage_player.y-(stage_player.slide_timer?24:32),64,48,3,flip,
-             !stage_combat.game_over && !(stage_combat.invulnerable&4),15);
-  for (u8 slot=4;slot<=15;++slot) {
+             !stage_combat.game_over && !(stage_combat.invulnerable&4),last);
+  for (u8 slot=4;slot<=last;++slot) {
     bios_sprlist[slot].pos_y=0;
     bios_sprlist[slot].pos_x=0;
-    bios_sprlist[slot].next=slot==15?0:slot+1;
+    bios_sprlist[slot].next=slot==last?0:slot+1;
   }
-  for (u8 i=0;i<2;++i) {
+  for (u8 i=0;i<8;++i) {
     StageEnemy *e=&enemies[i];
     s16 x=e->x+8-camera_x,y=e->y+16;
     if (!e->alive || x < -48 || x>304 || (e->hit_flash&1)) continue;
     u8 slot=4+4*i, f=pose[i], mirror=!e->direction;
-    if (kind[i]==FLY)
-      draw_actor(slot,WING+30*f,x-(mirror?21:27),y-40,48,40,2,mirror,1,15);
+    if (kind[i]==LEAPER) {
+      if (f>=6) piece(slot,976+252+(f-6)*8,x-16,y-16,4,2,0);
+      else draw_actor(slot,976+42*f,x-(mirror?32:16),y-56,48,56,2,mirror,1,last);
+    } else if (kind[i]==FLY)
+      draw_actor(slot,WING+30*f,x-(mirror?21:27),y-40,48,40,2,mirror,1,last);
     else if (kind[i]==KNIGHT && f==4)
-      draw_actor(slot,GUARD+104,x-(mirror?48:16),y-48,64,48,2,mirror,1,15);
+      draw_actor(slot,GUARD+104,x-(mirror?48:16),y-48,64,48,2,mirror,1,last);
     else {
       u16 tile=kind[i]==BOW?ARCHER+32*f:GUARD+24*f;
       u8 h=kind[i]==BOW || f==3?8:6;
@@ -227,10 +309,10 @@ static void draw(u16 previous)
       piece(slot+1,tile+16,x,y-h*8+32,4,h-4,mirror);
     }
   }
-  if (shot_dx) piece(12,ARROW,shot_x-camera_x-(shot_dx<0?22:10),shot_y-9,4,2,shot_dx<0);
+  if (shot_dx) piece(last-3,1244+arrow_pose*8,shot_x-camera_x-16,(shot_y>>4)-8,4,2,shot_dx<0);
   for (u8 i=0;i<3;++i)
-    if (!bell_delay && i*8<stage_combat.hp) piece(13+i,HEART,224+i*8,8,1,1,0);
-  stage_items_draw(room==2?gate_draw():15,0,camera_x,0,256);
+    if (!bell_delay && i*8<stage_combat.hp) piece(last-2+i,HEART,224+i*8,8,1,1,0);
+  stage_items_draw(room==2?gate_draw():last,0,camera_x,0,256);
   bios_copy_sprlist();
 }
 

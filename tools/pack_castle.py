@@ -61,12 +61,32 @@ def gate_art(block):
     return data+bytes(1)
 
 
+def castle_spawns(block,room):
+    # $56E8 converts the coordinate bytes to feet and looks up the template.
+    entries=[]
+    for i in range(12,59):
+        row=block[0x924+i]
+        kind=block[0x9dc+i]&15
+        if row//16!=room or not kind:
+            continue
+        assert 1<=kind<=4
+        x=block[0x980+i]*16+8
+        y=(row%16)*16-16
+        entries.append((x,y,kind))
+    entries.sort()
+    assert len(entries)==(18,28)[room]
+    return struct.pack('>H',len(entries))+b''.join(struct.pack('>HBB',*e) for e in entries)
+
+
 def build():
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),464,40)
     sky=sample(464,0,block)[10:14,48:56].copy()
     actors=(OUT/'stage3a_state_actors.bin').read_bytes()
     heart=bytes((15 if v&15 else 0)|(240 if v&240 else 0) for v in actors[-32:])
-    sprites=actors[:192*32]+actor_tiles(464,block)+heart
+    enemy_art=actor_tiles(464,block)
+    sprites=actors[:192*32]+enemy_art[:346*32]+heart
+    water=enemy_art[346*32:]
+    assert len(water)==300*32
     assert len(sprites)==539*32
     (OUT/'castle_actors.bin').write_bytes(sprites)
     for r in range(3):
@@ -96,6 +116,8 @@ def build():
         data+=bytes(h-32 if h else 0 for h in floor)
         if r==2:
             data+=gate_art(block)
+        else:
+            data+=water+castle_spawns(block,r)
         (OUT/f'castle{r}.bin').write_bytes(data)
         print(r,len(data),len(tiles))
 

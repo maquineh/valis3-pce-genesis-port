@@ -242,10 +242,19 @@ gaps where sampling did not recover moving objects. The waterline
 in the third room uses the spawn height. The two corridors scroll
 the distant mountain strip at half speed. The subsequent STG3B implementation is described below.
 
-The player uses the captured 3A poses. The guard, archer and winged
-enemy use descriptors $36-$3A, $3D-$3F, $44-$46 and arrow $41.
-The encounter positions, attack triggers, arrow trajectory, pickups,
-and water collision are provisional.
+The two corridors read 18 and 28 spawn positions from sector 464.
+The $56E8 loader uses tables $A924, $A980 and $A9DC. The port sorts the
+records by X, tracks defeated actors by record and supports eight active
+slots. The leaper uses $2D-$34, guards $36-$3A, archers $3D-$3F,
+arrows $40-$43 and winged enemies $44-$46. The player uses the captured
+3A poses. Trigger distances, HP, pickups, the single simultaneous arrow
+and water collision remain adaptations.
+
+Run `tools/probe_castle_actors.py` with the PCE checkpoint to inspect
+individual $584D updates. `tools/test_castle.py --source` compares the
+observed leap poses and vertical offsets for 54 updates, 128 vertical
+flight offsets and 32 arrow poses and heights with those measurements.
+These are isolated object comparisons, not a synchronized gameplay replay.
 
 The flooded gate loads templates 8 and 9 from the first two records of
 the $56B4 spawn routine. The bell uses frames $47-$4E in the alternate
@@ -258,8 +267,8 @@ requests reinforcements every 180 updates.
 
 `tools/test_castle.py` starts five Right presses from CITY. The
 regional pad tests recorded 5 -> 34 -> 35 -> 22, including 30 and 24
-planned jumps in the corridors and a live exit after the guard.
-Both observed eleven enemy poses and 41 colors at peak. Separate
+planned jumps in the corridors and a live exit after all three rings.
+Both observed 19 enemy poses and 41 colors at peak. Separate
 tests still cover the current 3B window into 4A and all eight rooms
 of stage 4. These runs do not establish a full campaign playthrough.
 
