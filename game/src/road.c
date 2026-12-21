@@ -2,7 +2,8 @@
 #include "shared.h"
 #define STAGE_WIDE_SLIDE
 #include "stage_physics.h"
-#define STAGE_ENEMY_MAX 9
+#define STAGE_ENEMY_MAX 10
+#define GUARDS 9
 #include "stage_combat.h"
 #define ROAD_WORLD
 #include "stage_pickups.h"
@@ -136,19 +137,72 @@ static void conversation(void)
   talking=0;
 }
 
+#include "aim_angle.h"
+static u16 mirror_delay, face_tile;
+static u8 pause_turn,rotation, turns, waiting, loaded_face;
+static s16 mirror_vx,mirror_vy;
+
+/* $7307 / $76FF spawn template 1 ahead of the camera on pages 3..11.
+ * $916E dispatches to $8849. Keep fractional coordinates in left/right. */
+static void pursue(void)
+{
+  static const s8 wave[]={0,4,8,11,12,11,8,4,0,-4,-8,-11,-12,-11,-8,-4};
+  StageEnemy *e=&enemies[9];
+  if (mirror_delay) --mirror_delay;
+  if (!e->alive && !mirror_delay && camera_x>=768 && camera_x<3072) {
+    u16 x=(camera_x&~15)+320;
+    u16 y=(camera_y&~15)+32+16*((camera_x>>4)%6);
+    *e=(StageEnemy){x-8,y-16,0,0,8,1,0,0};
+    mirror_delay=360;
+    waiting=1; pause_turn=30;
+    turns=rotation=0;
+  }
+  if (!e->alive || e->hit_flash) return;
+  s16 dx=stage_player.x-e->x,dy=stage_player.y-e->y;
+  if (dx>192 || dx< -224 || dy>256 || dy< -256) { waiting=0; e->alive=0; return; }
+  if (waiting && (dx< -80 || dx>=80)) return;
+  if (!turns) {
+    u8 angle=tower_angle(dx*16-e->left,dy*16-e->right);
+    if (!(angle&7)) ++angle;
+    else if ((angle&7)==7) --angle;
+    angle=((angle+1)>>1)&15;
+    mirror_vx=wave[angle];
+    mirror_vy=wave[(angle+12)&15];
+    turns=30;
+    waiting=0;
+  }
+  if (rotation==26) rotation=0;
+  pose=road_sprites[681*32+rotation++];
+  if (!pause_turn || pause_turn==30) {
+    e->left+=mirror_vx;
+    e->right+=mirror_vy;
+    e->x+=e->left>>4;
+    e->y+=e->right>>4;
+    e->left&=15;
+    e->right&=15;
+  }
+  if (pause_turn) --pause_turn;
+  --turns;
+}
+
 static void encounters(void)
 {
   /* STG3B records 13..21, template 3. The sloping surface supplies
    * the exact foot height between adjacent 16-pixel map cells. */
   static const u8 cells[]={52,76,88,115,119,172,188,196,216};
   static const u8 rows[]={103,91,84,74,73,43,35,31,23};
-  for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
+  for (u8 i=0;i<GUARDS;++i) {
     s16 x=cells[i]*16;
     enemies[i]=(StageEnemy){x,floor_at(x+8)-16,x-88,x+56,6,!trial,0,0};
     guard_y2[i]=(rows[i]+1)*32;
     guard_tick[i]=guard_pose[i]=0;
   }
   if (trial) enemies[0]=(StageEnemy){176,floor_at(184)-16,88,232,12,1,0,0};
+  enemies[9].alive=0;
+  waiting=0;
+  mirror_delay=0;
+  loaded_face=255;
+  face_tile=800;
   tick=pose=0;
   for (u8 i=0;i<3;++i) bolts[i].dx=0;
 }
@@ -325,7 +379,8 @@ static void input(void)
       return;
     }
   }
-  for (u8 i=0;i<(trial?1:STAGE_ENEMY_MAX);++i) challenge(i);
+  if (!trial) pursue();
+  for (u8 i=0;i<(trial?1:GUARDS);++i) challenge(i);
   for (u8 i=0;i<3;++i) if (bolts[i].dx) {
     Bolt *b=&bolts[i];
     b->x+=b->dx; b->y+=b->dy;
@@ -333,11 +388,13 @@ static void input(void)
     if (b->x<0 || b->x>=256 || b->y>=480 || b->y<288) b->dx=0;
     else if (dx>=-3 && dx<=19 && dy>=-30 && dy<=16) { damage(2); b->dx=0; }
   }
+  if (!trial && waiting) enemies[9].alive=0;
   stage_items_attack(&stage_combat,enemies,(bios_joy1_hit&(PAD_A|PAD_C))!=0,
                      stage_player.x,stage_player.y,120,0,0,stage_player.slide_timer!=0);
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
+  if (!trial && waiting) enemies[9].alive=1;
 }
 
 static void narrow(u8 slot,u16 tile,s16 x,s16 feet,u8 w,u8 h,u8 flip)
@@ -370,7 +427,27 @@ static void draw(u16 previous)
     bios_sprlist[slot].next=slot==14?0:slot+1;
   }
   u8 base=4;
-  for (u8 j=0;j<(trial?1:STAGE_ENEMY_MAX) && base<12;++j) {
+  if (!trial && !talking && enemies[9].alive && !waiting && !(enemies[9].hit_flash&1)) {
+    s16 x=enemies[9].x+8-camera_x,y=enemies[9].y+16-camera_y;
+    if (x>=-24 && x<280 && y>=0 && y<272) {
+      static const u16 offsets[]={525,561,597,621,633,645,416,440,657,476,488,500};
+      static const u8 widths[]={6,6,4,2,2,2,4,6,4,2,2,4};
+      u8 w=widths[pose];
+      if (loaded_face!=pose) {
+        /* The BIOS publishes the new SAT on the next VBlank. Leave its
+         * current face intact while the next one loads. Road-only slots
+         * 800..835 and 910..945 are clear of both NPCs and pickups. */
+        face_tile=face_tile==800?910:800;
+        bios_dma_xfer_word_ram(to_vdp_addr(face_tile*32),road_sprites+offsets[pose]*32,w*96);
+        asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+        loaded_face=pose;
+      }
+      if (w==6) draw_actor(4,face_tile,x-24,y-48,48,48,2,0,1,14);
+      else narrow(4,face_tile,x-w*4-(pose>=9),y,w,6,0);
+      base=w==6?8:6;
+    }
+  }
+  for (u8 j=0;j<(trial?1:GUARDS) && base<12;++j) {
     StageEnemy *e=&enemies[j];
     s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
     if (!pan && (!talking || trial) && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {

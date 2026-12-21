@@ -10,6 +10,48 @@ import test_megacd_libretro as gx
 from castle_route import plan
 
 
+def check_pursuit(path):
+    from probe_phase3b import sample_at
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    # Reuse the port's spawn height and player path. Compare the PCE
+    # dispatcher's subpixel pursuit and animation independently of its RNG.
+    checked=spawns=0
+    poses=set()
+    for n,px,py,x,y,fx,fy,pose,waiting,delay,flash,face in path:
+        if delay==360:
+            spawns+=1
+            e=sample_at((x-320)//256,y//16)
+            for i in range(24):
+                write_work(e,0x23d9+i,0)
+            e.mem[0x103c3c]=0x60
+            for addr in (0x2021,0x303b,0x303c):
+                write_work(e,addr,0)
+            call(e,0x7307)
+            assert e.read(0x303b)+256*e.read(0x303c)==360
+            assert snapshot(e,10)['object_type']==1
+            write_u16(e,0x2870+10,0x2889+10,x*16)
+            write_u16(e,0x283e+10,0x2857+10,y*16)
+            write_u16(e,0x2569+10,0x2582+10,x*16)
+            write_u16(e,0x2537+10,0x2550+10,y*16)
+            prev=361
+        if delay==prev or flash:
+            continue
+        prev=delay
+        write_u16(e,0x2568,0x2581,px*16)
+        write_u16(e,0x2536,0x254f,py*16)
+        call(e,0x584d)
+        a=snapshot(e,10)
+        expected=(a['x_12_4_raw'],a['y_12_4_raw'],a['current_frame'])
+        actual=(16*x+fx,16*y+fy,255 if waiting else pose+41)
+        assert actual==expected,(n,delay,actual,expected)
+        if not waiting and abs(x-px)<140:
+            assert face==pose,(n,x,px,pose,face)
+            poses.add(face)
+            checked+=1
+    assert spawns==4 and checked>=450 and poses==set(range(12))-{1}
+    print('Pursuit',checked,sorted(poses))
+
+
 def check_road_arcs(block,arcs):
     """Replay the opening jumps of each sentry with the observed player X."""
     from probe_phase3b import sample_at
@@ -111,6 +153,7 @@ def main():
     bells=[]
     trial_hp=[]
     rotation={}
+    pursuit=[]
     volley=[]
     flying={}
     impacts=[]
@@ -251,6 +294,15 @@ def main():
             x=word(player)
             if x in (390,3094):
                 pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,15))
+            actor=symbols['enemies']+108
+            if byte(actor+9) and not byte(symbols['talking']):
+                pursuit.append((n,x+8,word(player+2)+16,word(actor)+8,word(actor+2)+16,
+                                word(actor+4),word(actor+6),byte(symbols['pose']),byte(symbols['waiting']),
+                                word(symbols['mirror_delay']),byte(actor+11),byte(symbols['loaded_face'])))
+                if not byte(symbols['waiting']) and 29<=word(actor)-x<=30 and word(player+6) and abs(word(actor+2)-word(player+2))<25:
+                    pressed.update((n+1,gx.BUTTONS[k]) for k in ('down','b'))
+                if byte(symbols['rotation'])<=3 and not byte(symbols['waiting']) and abs(word(actor)-x)<96:
+                    gx.write_png(args.output/f'pursuit-{n}.png',video)
             for i in range(17):
                 timer=byte(symbols['drop_ticks']+i)
                 if timer==240 and i not in opened:
@@ -348,6 +400,7 @@ def main():
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
+    np.savetxt(args.output/'pursuit.csv',pursuit,fmt='%d',delimiter=',')
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     if args.source:
@@ -365,6 +418,7 @@ def main():
     assert set(q[2] for q in bells)==set(range(8))
     movie.finish()
     if args.source:
+        check_pursuit(pursuit)
         check_castle_stars(args.artifacts)
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[5,34,35,22,36,46,47,48,10]

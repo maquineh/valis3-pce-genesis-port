@@ -122,7 +122,9 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
-#if defined(COAST_WORLD)
+#if defined(ROAD_WORLD)
+      unsigned char damage=i==9?5:style.contact_damage;
+#elif defined(COAST_WORLD)
       unsigned char damage=i>=7?2:i?3:4;
 #elif defined(WATERFALL_ROOM)
       unsigned char damage=i==1?4:(i==12 || i==13)?3:2;
