@@ -201,13 +201,23 @@ static void tower_step(void)
     if (a->kind==4) {
       if (a->phase) {
         a->frame=a->phase<8?54:55;
-        if (a->phase==8 && dx>=-22 && dx<=22 && dy>=-42 && dy<=16)
-          tower_hurt(a->kind);
-        if (++a->phase>40) { a->phase=a->anger=0; a->age=0; }
+        /* $8B5A checks the second command of $1E, still pose $36.
+         * Its post-windup window is wider than the activation box. */
+        if (a->phase==7) {
+          s16 reach=dx-(e->direction?16:-16);
+          if (reach>-192 && reach<192 && dy>-272 && dy<240) {
+            tower_hurt(a->kind);
+            e->direction=!e->direction;
+            e->left=e->x-24;
+            e->right=e->x+24;
+            a->anger=0;
+          }
+        }
+        if (++a->phase==40) { a->phase=0; a->age=0; }
         continue;
       }
       if (a->anger) {
-        e->direction=dx>0;
+        e->direction=dx>=0;
         if (dx>-20 && dx<20 && dy>=-32 && dy<32) {
           a->phase=1;
           a->frame=54;

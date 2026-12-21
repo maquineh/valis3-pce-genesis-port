@@ -8,6 +8,44 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def strike_reference():
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    e=capture((424,0,0,8))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    def run(dx,dy,left,count=8):
+        e.cpu.x=9
+        e.cpu.y=15
+        call(e,0x56d2)
+        actor=snapshot(e,9)
+        x=actor['x_12_4_raw']
+        y=actor['y_12_4_raw']
+        write_u16(e,0x2568,0x2581,x+(-256 if left else 256))
+        write_u16(e,0x2536,0x254f,y)
+        for a,v in ((0x2906+9,1),(0x238d,24),(0x24eb,0),(0x2026,0),(0x2398,0),(0x23a0,0),(0x2378,0)):
+            write_work(e,a,v)
+        cycle=[]
+        for t in range(count):
+            if t==7:
+                write_u16(e,0x2568,0x2581,x+16*dx)
+                write_u16(e,0x2536,0x254f,y+16*dy)
+            call(e,0x584d)
+            cycle.append((snapshot(e,9)['current_frame'],e.read(0x238d)))
+        return cycle
+    for left in (False,True):
+        center=-16 if left else 16
+        for dx in (-192,-191,191,192):
+            assert run(center+dx,0,left)[7][1]==(20 if abs(dx)<192 else 24)
+        for dy in (-256,-255,255,256):
+            assert run(center,dy-16,left)[7][1]==(20 if abs(dy)<256 else 24)
+        cycle=run(center,0,left,40)
+        assert all(hp==(24 if t<7 else 20) for t,(_,hp) in enumerate(cycle))
+    return [f for f,_ in cycle]
+
+
+
 def tower_damage_reference(cham):
     """Probe both sides of all four contact edges in the resident routine."""
     from probe_castle_actors import call,write_work,write_u16
@@ -238,6 +276,8 @@ def main():
             damage_expected=tower_damage_reference(args.cham)
             bolt_ref=[list(tower_bolt_reference(left)) for left in (False,True)]
             tower_cycles,volley=tower_reference()
+            swing=strike_reference()
+            strikes=set()
         from test_story_frames import ActPlayback
         movie=ActPlayback(args.artifacts,13)
         from keep_route import route
@@ -302,6 +342,10 @@ def main():
                     if frame not in tower_frames:
                         gx.write_png(args.output/f'tower-{frame}.png',video)
                     tower_frames.add(frame)
+                    if args.source and kind==4 and frame>=54:
+                        j=(byte(g+4) or 40)-1
+                        assert swing[j]==frame,(n,index,j,frame)
+                        strikes.add(j)
                     if args.source and (kind!=4 or not byte(g+4)) and (kind!=5 or age):
                         j=(age or len(tower_cycles[kind]))-1
                         if kind==4 and frame>=54:
@@ -495,6 +539,8 @@ def main():
         assert tower_frames=={42,43,44,46,47,48,*range(51,61)},tower_frames
         if args.source:
             assert all(cycles_seen[k]==set(range(len(v))) for k,v in tower_cycles.items())
+            print('Guard strike',len(strikes))
+            assert strikes==set(range(40)),strikes
             assert len(seed_samples)==88
             print('Tower damage',sorted(damage_seen),'bolt',len(flight_steps),'slide',len(slide_frames),'hit masks',sorted(slide_hits))
             assert flight_steps==set(range(48))

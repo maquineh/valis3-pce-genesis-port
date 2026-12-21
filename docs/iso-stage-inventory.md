@@ -393,7 +393,11 @@ target fields to the loaded actor. Projectiles and enemies deal 2 to
 all three amounts per character and a 90-update recovery counter.
 The slide inflicts 3 damage via the contact rectangle and uses a
 10-update enemy hit timer. The port still limits each enemy to one
-hit per slide. The close guard strike is an approximation.
+hit per slide. The close guard strike starts within 20 horizontal pixels after
+damage. The $8B5A check on update 7 uses a larger window centered
+16 pixels forward and 16 above the feet. The test checks the edges
+in both directions on the source and compares all 40 pose updates
+during traversal. Player knockback remains an adaptation.
 
 At $8C56 the long-range guard emits effect 5 two updates into frame
 $3C. The shot starts 48 pixels forward and 33 above the feet. It
