@@ -318,7 +318,9 @@ def build(s,r,b,bat):
             assert len(tileset)==124 and b[0x9dc]==8
             src=156+19*8
             data+=struct.pack('>HBB',16*b[0x980]+8,b[src+16],b[src+18])
-            data+=b''.join(frames)+b''.join(tileset)
+            rising,extra=alternate_frames(b,(99,100,103,104),448)
+            assert len(extra)==6
+            data+=b''.join(frames+rising)+b''.join(extra+tileset)
     else:
         sprites=actor_tiles(s,b)
         assert len(sprites)==32*152

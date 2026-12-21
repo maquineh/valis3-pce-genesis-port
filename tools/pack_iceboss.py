@@ -5,7 +5,7 @@ import numpy as np
 import struct
 
 
-def alternate_frames(block,frames):
+def alternate_frames(block,frames,base=976):
     cd=bytes(0xa000)+block[:0x6000]
     vram=bytes(8192)+block[0x6000:]
     vram=vram[0x4000:]+bytes(0x4000)
@@ -26,7 +26,7 @@ def alternate_frames(block,frames):
                     if packed not in tiles:
                         tiles.append(packed)
                     idx=tiles.index(packed)
-                    tile=976+4*idx
+                    tile=base+4*idx
                     parts.append(struct.pack('>bbH',x+i,y+j,tile))
         assert len(parts)<=28
         lists.append(struct.pack('>H',len(parts))+b''.join(parts).ljust(112,b'\0'))

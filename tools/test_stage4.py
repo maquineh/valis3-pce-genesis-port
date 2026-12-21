@@ -40,6 +40,28 @@ def cemetery_reference():
     return records,cycles
 
 
+def summon_reference():
+    from probe_castle_actors import call,write_work,snapshot
+    from probe_phase2 import capture
+    e=capture((584,2,5,4))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=0
+    call(e,0x56d2)
+    write_work(e,0x2021,128)
+    e.cpu.x=9
+    call(e,0x9743)
+    write_work(e,0x23d9+9,128)
+    for t in range(300):
+        write_work(e,0x22d0,t)
+        call(e,0x584d)
+        xs=[snapshot(e,j)['x_pixels']-1280 if e.read(0x23d9+j)&128 else None
+            for j in range(10,16)]
+        yield snapshot(e,9)['current_frame']-75,xs
+
+
 def desert_reference(pattern=4):
     from probe_castle_actors import call,write_work,write_u16
     from probe_phase2 import capture
@@ -87,6 +109,8 @@ def main():
         arcs=list(desert_reference())
         bolts={p:list(desert_reference(p)) for p in (10,11)}
         bolt_checks=set()
+        summons=list(summon_reference())
+        summon_checks=set()
         tracking={}
         arc_checks=set()
         spawns=[[],[],[]]
@@ -108,8 +132,8 @@ def main():
         widths.append(width)
         if name=='b2':
             events.append(f'{start}:right:695')
-            length+=820
-            events.append(f'{start+1515}:right:{length+30-1515}')
+            length+=1120
+            events.append(f'{start+1815}:right:{length+30-1815}')
         elif name=='b0':
             # Hold near the first totem so both leftward arcs remain in view.
             events.append(f'{start}:right:1288')
@@ -120,7 +144,7 @@ def main():
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,11)
                       if (name!="b0" or not 416<=i<=515)
-                      and (name!="b2" or not 650<=i<=1060))
+                      and (name!="b2" or not 650<=i<=1205))
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -212,7 +236,19 @@ def main():
                 tick=word(symbols['guard_tick'])
                 shot=byte(symbols['guard_shot'])
                 guard.append((n,life,pose,tick,shot))
+                # Dodge the low bolt and the charge before watching the summons.
+                if tick in (72,295) and life:
+                    pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,19))
                 if args.source and life:
+                    if 363<=tick<663:
+                        t=tick-363
+                        expected,positions=summons[t]
+                        assert pose==expected,(tick,pose,expected)
+                        if t<128:
+                            addr=symbols['rising']
+                            actual=[byte(addr+2*j) if byte(addr+2*j+1) else None for j in range(6)]
+                            assert actual==positions,(tick,actual,positions)
+                        summon_checks.add(t)
                     addr=symbols['column_shots']
                     for pattern,release in ((11,66),(10,215)):
                         dt=tick-release
@@ -221,7 +257,7 @@ def main():
                             actual=word(addr)-200*16,word(addr+2)-176*16
                             assert actual==bolts[pattern][dt],(n,pattern,dt,actual)
                             bolt_checks.add((pattern,dt))
-                if tick in (15,68,176,217,318) and life:
+                if tick in (15,68,176,217,318,430,484,552) and life:
                     gx.write_png(args.output/f'guard-{tick}.png',video)
                 return
             if scene==33 and byte(symbols['ice_active'])==1:
@@ -303,6 +339,7 @@ def main():
     if args.source:
         print('Guard bolts',len(bolt_checks))
         assert len(bolt_checks)==144
+        assert len(summon_checks)==300
     assert guard[0][1]==120 and guard[-1][1]==0
     assert {r[4] for r in guard}=={0,10,14}
     print('Cemetery',list(map(len,graves)),sorted(poses))

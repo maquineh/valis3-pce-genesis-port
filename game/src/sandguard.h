@@ -4,12 +4,62 @@ static u16 guard_tick;
 static u8 guard_load,guard_pose,guard_clear,guard_shot;
 static s16 guard_x;
 
+/* $9756 runs the summoning pose for $012C updates. Six free
+ * actor slots follow the guardian. Each type 9 has one hit point. */
+typedef struct { u8 x,age; } RisingEnemy;
+static RisingEnemy rising[6];
+static u16 guard_seed;
+static u8 summon_timer,summon_pose;
+
+static void guard_summon(void)
+{
+  /* $7A06 followed by the high byte of a multiply by 13. */
+  u16 v=guard_seed*3;
+  u16 next=(v&255)+129;
+  u8 random=(v>>8)+v+(next>>8);
+  guard_seed=(next<<8)|random;
+  u8 x=16+16*((random*13)>>8);
+  if (x>=guard_x-32 && x<guard_x+32) return;
+  for (u8 i=0;i<6;++i) if (!rising[i].age) {
+    rising[i].x=x;
+    rising[i].age=1;
+    return;
+  }
+}
+
+static s16 rise_y(u8 age)
+{
+  return age<=32?176:176-2*(age-32);
+}
+
+static void guard_minions(s16 px)
+{
+  for (u8 i=0;i<6;++i) {
+    RisingEnemy *r=&rising[i];
+    if (!r->age) continue;
+    s16 y=rise_y(++r->age);
+    if (y < -16) { r->age=0; continue; }
+    for (u8 j=0;j<STG4A_SWORDS;++j) {
+      Stage4aSword *s=&swords[j];
+      if (s->life && stg4a_within(s->x,r->x*16,6) && stg4a_within(s->y,y*16,26)) {
+        r->age=0;
+        break;
+      }
+    }
+    if (r->age && stg4a_within((px+8)*16,r->x*16,7) &&
+        stg4a_within((stage_player.y-8)*16,y*16,26))
+      stg4a_player_damage(&stage_combat,2);
+  }
+}
+
 static void guard_begin(void)
 {
   const u8 *header=(const u8 *)(sites+site_count);
   ice_art=header+4;
   guard_x=((header[0]<<8)|header[1])-width+256;
   guard_tick=0;
+  guard_seed=0x7a16;
+  for (u8 i=0;i<6;++i) rising[i].age=0;
   guard_load=0;
   guard_clear=0;
   guard_shot=0;
@@ -31,8 +81,13 @@ static void guard_step(void)
   ColumnShot *shot=&column_shots[0];
   if (guard_load<16) {
     /* 31 tiles per blank, ending immediately before the SAT. */
+    const u8 *art=ice_art+22*ICE_LIST;
+    if (!guard_load) {
+      bios_dma_xfer_word_ram(to_vdp_addr(448*32),art,24*16);
+      asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    }
     u16 tile=guard_load*31;
-    bios_dma_xfer_word_ram(to_vdp_addr((976+tile)*32),ice_art+18*ICE_LIST+tile*32,31*16);
+    bios_dma_xfer_word_ram(to_vdp_addr((976+tile)*32),art+(24+tile)*32,31*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
     if (++guard_load==16) boss->alive=1;
     return;
@@ -50,7 +105,16 @@ static void guard_step(void)
     if (shot->x < -256) shot->active=0;
   }
   u16 t=guard_tick;
-  if (t>=298) {
+  guard_minions(stage_player.x-zone_base);
+  if (t>=362) {
+    u16 age=t-362;
+    if (!age) { summon_timer=8; summon_pose=1; }
+    if (age<=300) {
+      guard_pose=summon_pose;
+      if (!--summon_timer) { summon_timer=9; summon_pose=3-summon_pose; }
+      if (age<300 && (age&15)==12) guard_summon();
+    } else guard_pose=0;
+  } else if (t>=298) {
     guard_pose=9;
     if (t<330) guard_x-=2;
     else guard_x+=2;
@@ -67,7 +131,7 @@ static void guard_step(void)
       shot->y=(high?128:176)*16;
     }
   }
-  if (++guard_tick==362) guard_tick=0;
+  if (++guard_tick==753) guard_tick=0;
 }
 
 static u8 guard_draw(u8 last)
@@ -76,7 +140,13 @@ static u8 guard_draw(u8 last)
   if (guard_load<16) return last;
   if ((boss->alive && !(boss->hit_flash&1)) ||
       (!boss->alive && guard_clear<32 && !(guard_clear&2)))
-    last=ice_frame(last,guard_pose,guard_x,176);
+    last=ice_frame(last,guard_pose,guard_x,boss->y+16);
+  if (boss->alive) for (u8 i=0;i<6;++i) {
+    u8 age=rising[i].age;
+    if (!age) continue;
+    u8 pose=age<32?20+(((age-1)>>1)&1):18+(((age-32)>>1)&1);
+    last=ice_frame(last,pose,rising[i].x,rise_y(age));
+  }
   if (column_shots[0].active)
     last=ice_frame(last,guard_shot+((guard_tick>>1)&3),column_shots[0].x/16,column_shots[0].y/16);
   for (u8 i=0,x=136;i<boss->hp;i+=12,x+=8) {

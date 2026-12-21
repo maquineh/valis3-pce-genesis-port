@@ -241,7 +241,16 @@ to the left, at foot height and 48 pixels above it respectively.
 The route holds fire to observe both releases and the charge before
 defeating the guardian. Attack order, charge range, arena lock and
 48-update exit delay are port choices pending reference checks.
-The jumping attack and secondary spawns still need work.
+The $22 sequence is a stationary summon. Calling $9743 with record
+zero in slot 9 and stepping $584D shows no vertical movement for
+300 updates. $9756 attempts a spawn every 16 updates with the first
+at offset 12. Slots 10-15 hold type 9 actors that flash at the base
+and rise two pixels per update after a 31-update warning. Their four
+poses use another 24 tiles at 448. The port initializes $7A06's
+generator from the capture seed $7A16 on arena entry. The sequence
+does not track unrelated random draws earlier in the stage.
+The source test compares the 300 guardian poses and the six slots'
+X coordinates through update 128, before the first offscreen removal.
 
 STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
 Descriptors come from $A7E4 and durations from the reversed lists at
