@@ -258,6 +258,9 @@ def main():
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
         if scene in (26,25,27,28) and colors>10:
+            if (scene==27 and hp==24 and rows[-2][1]==scene and rows[-2][5]==0
+                    and rows[-2][-1]>10):
+                gx.check_pickup_retry(ram,symbols,12,n)
             inv=symbols['campaign_items']+6
             stars[scene]=tuple(word(inv+2*i) for i in range(16,20))
         if scene==28 and 190<=word(player)<1300 and not ctypes.c_uint8.from_address(ram+(symbols['duel']^1)).value:

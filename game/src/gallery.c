@@ -328,7 +328,7 @@ void main(void)
     if (stage_combat.game_over) {
       if (stage_combat.death_timer) --stage_combat.death_timer;
       else {
-        campaign_lose_life();
+        stage_items_lose_life();
         if (stage_items_game_over()) return;
         reset();
         encounter();

@@ -263,7 +263,10 @@ def main():
     parser.add_argument('--keep',action='store_true')
     parser.add_argument('--source',action='store_true')
     parser.add_argument('--backtrack',action='store_true')
+    parser.add_argument('--retry',action='store_true',help='Climb without attacking until the first retry')
     args=parser.parse_args()
+    if args.retry: args.keep=True
+    retries=[]
     leg=0
     loaded={}
     prior=set()
@@ -426,6 +429,8 @@ def main():
                 pages.add(page)
                 return
             if scene in (6,39) and hp==24 and rows[-2][4]==0 and (x,feet)==(248,2496):
+                gx.check_pickup_retry(ram,keep,31,n)
+                retries.append(n)
                 motion.clear()
                 path[:]=full_path
             if scene in (6,39) and path and path[0][0]==(x,feet) and word(player+6):
@@ -451,6 +456,8 @@ def main():
                     if byte(player+10):
                         slide_hits.add(byte(player+10))
                 keys.add((n+1,gx.BUTTONS['right']))
+            if args.retry and not retries and scene in (6,39):
+                return
             healing=(x==32 and 1200<=feet<=1312) or (x==412 and 700<=feet<=800)
             if scene not in (8,40) and (feet in (1244,732) if healing else n%18==0):
                 keys.add((n+1,gx.BUTTONS['a']))
@@ -555,13 +562,14 @@ def main():
             keys.add((n+1,gx.BUTTONS['a']))
     sys.argv=['forest','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','16000' if args.keep else '7000' if args.backtrack else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','19000' if args.retry else '16000' if args.keep else '7000' if args.backtrack else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     if args.source:
         check_zone_stars(args.artifacts)
     print('Star masks',star_flags)
+    if args.retry: assert retries
     if args.keep:
         forest,lake=star_flags[4],star_flags[37]
         shaft=star_flags[39 if args.cham else 6]

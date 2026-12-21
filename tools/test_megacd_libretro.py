@@ -68,6 +68,16 @@ def button_event(value):
     return frame, BUTTONS[parts[1]], duration
 
 
+def check_pickup_retry(ram, symbols, count, frame):
+    """Check transient item state on the first frame after a life loss."""
+    def byte(addr):
+        return ct.c_uint8.from_address(ram+(addr^1)).value
+    timers=[byte(symbols['drop_ticks']+i) for i in range(count)]
+    assert not any(timers), (frame,timers)
+    assert not byte(symbols['pickup_fx']) and not byte(symbols['magic_fx']), frame
+    print('Pickup retry',frame,count)
+
+
 def event_pressed(events, frame, button):
     return any(key == button and start <= frame < start + duration
                for start, key, duration in events)

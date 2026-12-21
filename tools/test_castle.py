@@ -142,6 +142,9 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if (scene in (5,34,35) and hp==24 and len(rows)>1 and rows[-2][1]==scene
+                and rows[-2][5]==0 and rows[-2][-1]>10 and colors>10):
+            gx.check_pickup_retry(ram,symbols,32,n)
         def byte(index):
             return ctypes.c_uint8.from_address(ram+(index^1)).value
         if args.source and scene in (5,34,35):

@@ -447,12 +447,25 @@ static inline void stage_items_upload(void)
   for (u16 i = 0; i < ITEM_TILE_COUNT * 16; ++i) vdp_data_16 = city_item_bin[i];
 }
 
+/* A retry abandons loose drops and visual effects. Keep campaign pickup
+ * flags intact so an item already taken cannot be farmed on a new life. */
+static inline void stage_items_clear_pending(void)
+{
+  pickup_fx = magic_fx = 0;
+  for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) drop_ticks[i] = 0;
+}
+
+static inline u8 stage_items_lose_life(void)
+{
+  stage_items_clear_pending();
+  return campaign_lose_life();
+}
+
 static inline void stage_items_begin(u8 scene, u8 *hp)
 {
   pickup_scene = scene >= FILE_STAGE3B_MMD ? 13 + scene - FILE_STAGE3B_MMD : scene;
   if (hp) *hp = campaign_items.hp;
-  pickup_fx = magic_fx = 0;
-  for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) drop_ticks[i] = 0;
+  stage_items_clear_pending();
 }
 
 static inline u8 stage_items_cast(s16 x, s16 y)

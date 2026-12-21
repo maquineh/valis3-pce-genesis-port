@@ -250,7 +250,7 @@ static void input(void)
   if (script) { advance(); return; }
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
-    if (campaign_lose_life()) reset();
+    if (stage_items_lose_life()) reset();
     return;
   }
   u16 prev=stage_player.x;

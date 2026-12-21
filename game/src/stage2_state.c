@@ -181,7 +181,7 @@ static void stage_input(void)
 {
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
-    if (!campaign_lose_life()) return;
+    if (!stage_items_lose_life()) return;
     stage_player.x=SPAWN_X; stage_player.y=wide?432:SPAWN_Y;
     stage_player.vy=0; stage_player.grounded=0;
     stage_player.slide_timer=0; stage_player.slide_hit=0;

@@ -238,7 +238,7 @@ static void input(void)
 {
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
-    if (!campaign_lose_life()) return;
+    if (!stage_items_lose_life()) return;
     reset();
     stage_combat.invulnerable=90;
   }
