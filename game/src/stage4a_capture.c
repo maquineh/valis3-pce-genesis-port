@@ -95,6 +95,20 @@ static void stage_load(void)
   stage_items_begin(sector==544?FILE_STAGE4A_MMD:sector==584?FILE_STAGE4B_MMD:FILE_STAGE4C_MMD,
                     &stage_combat.hp);
   fourth_index=sector==544?0:sector==584?1:2;
+  /* The single-height collision map closes recesses under six ledges.
+   * Preserve their lower route and the source inventory indices. */
+  for (u8 i=0;i<STAGE_PICKUP_COUNT;++i) {
+    StagePickup *star=&room_stars[i];
+    *star=fourth_stars[fourth_index][i];
+    if (!star->boxed || star->room!=room) continue;
+    u16 floor=heights[star->x>>3];
+    if (floor && floor<=star->y) {
+      if (star->x+24<width && heights[(star->x+24)>>3]>=star->y+8)
+        star->x+=24;
+      else
+        star->y=floor-8; /* Shelf above the ice gap. */
+    }
+  }
 
 }
 

@@ -12,6 +12,8 @@ def check_stars(artifacts):
     from pack_phase4 import ROOT,read_mode1_user_sectors
     track=(ROOT/'build/extracted/data/track_02.bin').read_bytes()
     table=bytearray()
+    placed={}
+    shifted={(544,76),(544,77),(544,79),(544,82),(624,64),(624,70)}
     for sector,count in [(544,26),(584,27),(624,28)]:
         block=read_mode1_user_sectors(track,sector,40)
         stars=[]
@@ -20,9 +22,16 @@ def check_stars(artifacts):
             kind=block[0x9dc+j]
             if kind:
                 stars.append(struct.pack('>HBBBB',block[0x980+j]*16+8,row*16-24,kind,room,1))
+                x,y,_,_,_=struct.unpack('>HBBBB',stars[-1])
+                if (sector,j) in shifted:
+                    x+=24
+                if (sector,j)==(624,75):
+                    y=120
+                placed.setdefault((sector,room),[]).append((len(stars)-1,x,y,kind))
         assert len(stars)==count
         table.extend(b''.join(stars).ljust(28*6,b'\0'))
     assert table in (artifacts/'build/stage4a.mmd.elf').read_bytes()
+    return placed
 
 
 def cemetery_reference():
@@ -191,7 +200,8 @@ def main():
     parser.add_argument('--source',action='store_true')
     args = parser.parse_args()
     if args.source:
-        check_stars(args.artifacts)
+        placements=check_stars(args.artifacts)
+        verified=set()
         records,cycles=cemetery_reference()
         checked={k:set() for k in cycles}
     if args.source:
@@ -302,6 +312,12 @@ def main():
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
         if scene in rooms and colors>10:
             index=rooms.index(scene)
+            if args.source and scene not in verified and hp and word(player)>40 and word(player)<100:
+                key=((544,584,624)[(index>=2)+(index>=5)],(0,1,0,1,2,0,1,2)[index])
+                for i,x,y,kind in placements.get(key,[]):
+                    addr=symbols['room_stars']+6*i
+                    assert (word(addr),word(addr+2))==(x,y*256+kind),(key,i,x,y)
+                verified.add(scene)
             inv=symbols['campaign_items']+6
             stars[scene]=tuple(word(inv+i*2) for i in (10,9,14,12,15,20))
             if len(rows)>1 and rows[-2][1]==scene and rows[-2][5]==0 and hp==24 and word(player)<=34:
@@ -502,6 +518,7 @@ def main():
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     print('Stars',stars)
     assert set(stars)==set(rooms)
+    if args.source: assert verified==set(rooms), verified
     for a,b in zip(rooms,rooms[1:]):
         assert all(x&y==x for x,y in zip(stars[a],stars[b])),(a,b)
     assert all(stars[33])

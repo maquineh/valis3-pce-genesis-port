@@ -201,6 +201,7 @@ static const StagePickup fourth_stars[][STAGE_PICKUP_COUNT]={
   },
 };
 static u8 fourth_index;
+static StagePickup room_stars[STAGE_PICKUP_COUNT];
 #elif defined(CASTLE_WORLD)
 static const StagePickup zone_stars[]={
   {600,88,7,0,1}, /* 60 */
@@ -376,7 +377,7 @@ _Static_assert(sizeof(zone_stars)/sizeof(*zone_stars)==STAGE_PICKUP_COUNT,"zone 
 /* Each group has up to 28 stars. Reserve bits 0..2 in the secondary
  * words for their existing pickups, including the stage 2 boss arena. */
 static const u8 fourth_extra[]={FILE_STAGE2C_B_MMD,FILE_STAGE4A_ALT_MMD,FILE_STAGE2_BOSS_MMD};
-#define PICKUP_AT(i) (&fourth_stars[fourth_index][i])
+#define PICKUP_AT(i) (&room_stars[i])
 #define PICKUP_WORD(i) campaign_items.collected[(i)<16?pickup_scene:fourth_extra[fourth_index]]
 #define TAKEN_BIT(i) (1u << ((i)<16?(i):(i)-13))
 #elif defined(CASTLE_WORLD)
