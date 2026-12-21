@@ -54,11 +54,14 @@ def main():
     pages=set()
     ram=None
     rows=[]
+    wall_samples={25:0,28:0}
+    previous_wall=None
     def before(core,n):
         nonlocal ram
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,video):
+        nonlocal previous_wall
         if n<2450:
             return
         w,h,pitch,fmt,raw=video
@@ -70,6 +73,21 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if scene in wall_samples and 240<=word(player)<900:
+            # Compare both halves of each brick course over two ticks.
+            # A 4px pan must shift the wall by 2px, including between tiles.
+            y=80 if scene==25 else 64
+            wall=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))[y:y+32,8:88]
+            if previous_wall is None or previous_wall[0]!=scene:
+                previous_wall=scene,n,word(player),wall.copy()
+            elif n==previous_wall[1]+2:
+                _,_,x,old=previous_wall
+                previous_wall=None
+                if word(player)==x+4:
+                    errors=[(old[:,dx:dx+76]!=wall[:,:76]).reshape(4,-1).sum(1)
+                            for dx in (0,2,4)]
+                    if np.all(errors[1]<np.minimum(errors[0],errors[2])):
+                        wall_samples[scene]+=1
         if 41<=scene<=44:
             if not args.ending:
                 if n%24==0:
@@ -145,6 +163,8 @@ def main():
     np.savetxt(args.output/'fight.csv',fight,fmt='%d',delimiter=',',
                header='frame,x,hp,boss_x,boss_y,boss_hp,page,active,pose,age,spell,shot')
     print('pages',pages,'magic',spells)
+    print('half-speed brick courses',wall_samples)
+    assert min(wall_samples.values())>=30
     assert pages=={1,2,3,4}
     assert any(r[5]==20 and r[6]==1 for r in fight)
     assert any(r[5]==0 and r[6]==4 and r[2]>0 for r in fight)

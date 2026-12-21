@@ -85,14 +85,17 @@ def build(room,bat):
     front=[]
     for y in range(28):
         row=bat[y+crop//8]
+        # Each 16px course uses two banks of 8px tiles. The first
+        # screen can hide the upper courses behind the ceiling.
+        dy=y+crop//8-(6 if room==1 else 8)
+        base=0x180+(dy&~1)+16*(dy&1)
+        wall=0<=dy<16 and base in row and base+1 in row
         for x in range(64):
-            rear.append(codes[int(row[24+x%8 if room==1 else x%8])])
-    for x in range(bat.shape[1]):
-        for y in range(28):
-            row=bat[y+crop//8]
-            w=int(row[x])
-            brick=(w&4095) in range(0x180,0x190)
-            front.append(0 if brick and (room==1 or x<144) else codes[w])
+            rear.append(codes[base+x%2] if wall else 0)
+        for x,w in enumerate(map(int,row)):
+            scroll=wall and w==base+x%2 and (room==1 or x<144)
+            front.append(0 if scroll else codes[w])
+    front=np.array(front).reshape(28,-1).T.flatten().tolist()
     actors=(OUT/'stage2a2_state_pal.bin').read_bytes()[64:]
     data=bytes([0,63])+b''.join(struct.pack('>16H',*(line+[0]*(16-len(line)))) for line in lines)+actors
     data+=b''.join(tiles).ljust(352*32,bytes(1))
