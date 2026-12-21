@@ -19,8 +19,11 @@ def main():
     args=parser.parse_args()
     if args.ending:
         from test_story_frames import reference,digest
-        from test_story_subtitles import subtitles
-        refs={t:reference(t) for t in range(18,22)}
+        from test_story_subtitles import subtitles,caption_top
+        overlays={(t,a):(b,m,r) for t,a,b,m,r in subtitles() if 18<=t<=20}
+        composites={t:{} for t in range(18,21)}
+        refs={t:reference(t,overlays,composites[t]) for t in composites}
+        refs[21]=reference(21)
         seen={t:set() for t in refs}
         bad=[]
         cues=list(c for c in subtitles() if c[0]>=18)
@@ -76,9 +79,9 @@ def main():
             pix=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
             active=pix if track==21 else pix[:192]
             key=digest(active)
-            if key in refs[track]:
+            if key in refs[track] and (track==21 or digest(pix[192:]) in composites[track][key]):
                 seen[track].add(key)
-            elif seen[track] and np.any(active):
+            elif seen[track] and np.any(pix):
                 if len(bad)<4:
                     gx.write_png(args.output/f'bad-{track}-{n}.png',video)
                 bad.append((track,n))
@@ -96,7 +99,7 @@ def main():
                     keys.add((n+1,gx.BUTTONS['start']))
                 for k,a,b,mask,lines in cues:
                     if k==track and abs(t-(a+b)/2)<(b-a)/4:
-                        top=0 if lines==2 else 16
+                        top=caption_top(track,lines)
                         if np.array_equal((pix[192+top:]>>11)>=27,mask[top:]):
                             captions.add((k,a))
                         else:

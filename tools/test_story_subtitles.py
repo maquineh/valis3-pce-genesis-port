@@ -15,6 +15,14 @@ from stg1a_roof_route import ROOF_EVENTS
 SRC = Path(__file__).resolve().parents[1] / 'game/src'
 
 
+def line_spacing(track):
+    return 8 if track in (8,10,12,18,19,20) else 16
+
+
+def caption_top(track,rows):
+    return 32-rows*line_spacing(track)
+
+
 def subtitles():
     font = {' ': [0]*8}
     for line in (SRC/'story_font.h').read_text().splitlines():
@@ -34,7 +42,8 @@ def subtitles():
             lines = ast.literal_eval(match[3]).split('\n')
             assert 1 <= len(lines) <= 2
             mask = np.zeros((32, 256), dtype=bool)
-            for y, text in zip((0, 16) if len(lines) == 2 else (16,), lines):
+            top=caption_top(chapter,len(lines))
+            for y,text in zip(range(top,32,line_spacing(chapter)),lines,strict=True):
                 assert 0 < len(text) <= 30, text
                 x = 8*((32-len(text))//2) + 1
                 for ch in text:
@@ -94,7 +103,7 @@ def main():
             assert fmt == 2 and height == 224
             rgb = np.frombuffer(pixels, '<u2').reshape(height, pitch//2)
             white = (rgb[192:224, :256] >> 11) >= 27
-            top = 0 if rows == 2 else 16
+            top = caption_top(track,rows)
             if not np.array_equal(white[top:], mask[top:]):
                 if key not in failed:
                     print('Mismatch', key, frame, int(white.sum()), int(mask.sum()))

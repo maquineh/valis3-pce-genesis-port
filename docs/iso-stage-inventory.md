@@ -41,8 +41,8 @@ Genesis Plus GX PAL and NTSC checks used `tools/test_late.py` with each
 exits passed in both regions, with a maximum of 45 colors including transitions.
 `tools/test_waterfall.py` recorded eight landing heights and 54 colors in both regions.
 `tools/test_story_subtitles.py` passed 62 cues and another 19 with `--rescue`
-on NTSC. The window now uses a dedicated blank glyph and the display waits
-for a complete first frame. These checks do not cover tearing at every cut.
+on PAL and NTSC. The window uses a dedicated blank glyph and the display
+waits for a complete first frame.
 
 Still to verify against gameplay captures are the actual room maps, original
 spawn tables, attack cadence, remaining boss encounters and ending. Test a
@@ -107,7 +107,24 @@ Genesis Plus GX tests in both regions:
   HP and module on return from the menu.
 * `test_stage4.py` still enters the first tower from 4C.
 * `test_story_frames.py` with and without `--rescue` still matches all
-  482 distinct movie images outside the subtitle area.
+  482 distinct movie images and the visible subtitle bands.
+
+### Full-frame movie checks
+
+The movie player updates the window outside scanlines 160-223. Tracks
+8, 10, 12 and 18-20 use eight pixels per text line to leave more of the
+picture visible. Seven full-height cues on tracks 10 and 12 still cover
+one row of art. Track 6 fades through a uniform color.
+
+The regional checks cover 1,574 distinct picture signatures across
+tracks 6-21, and 164 English cues. The image check verifies all 224
+lines by comparing the lower 32 lines against valid complete overlays
+for that picture. The cue checks verify text timing in the central
+half of each interval. Black loading intervals are excluded. This
+does not measure audio drift or prove frame timing on a physical CD drive.
+Run test_story_frames.py with --skip-dense to press Start for one
+frame during track 9. The clock sampler latches the press across
+decompression and tile transfers until the player handles it.
 
 ## STG5A encounter with Glames
 

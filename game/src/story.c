@@ -15,6 +15,7 @@ static u16 next_map[32*28], next_cram[64];
 static u16 used,pan;
 static u16 last_timer;
 static u32 elapsed;
+static u8 skip_requested;
 
 /* The movie uses tiles 0..1279 and plane A at $C000. The H32 window
  * has its own map, so clearing a caption reveals the latest frame. */
@@ -60,30 +61,34 @@ static u16 line_size(const char *s)
   return n;
 }
 
-static void caption_step(const StoryCue **cue, const char **visible)
+static void caption_step(const StoryCue **cue, const char **visible, u16 spacing)
 {
   /* Use the CD clock even on still frames and across Word RAM refills. */
   u32 time = elapsed > CD_LEAD_IN ? elapsed - CD_LEAD_IN : 0;
   while ((*cue)->text && time >= (*cue)->end * TENTH_TICKS) ++*cue;
   const char *text = time >= (*cue)->start * TENTH_TICKS ? (*cue)->text : 0;
   if (text == *visible) return;
+  /* Do not change the window while the beam is reading its rows. */
+  while ((u8)(vdp_hvcounter_v-160)<64) {}
   *visible = text;
   if (!text) {
     vdp_ctrl_16 = VDP_REG_WIN_VPOS;
     return;
   }
   u16 n = line_size(text);
-  u16 top = text[n] ? 24 : 26;
+  u16 top = 28 - (text[n] ? 2*spacing : spacing);
   caption_row(top, text, n);
   if (text[n]) {
     text += n + 1;
-    caption_row(26, text, line_size(text));
+    caption_row(28-spacing, text, line_size(text));
   }
   vdp_ctrl_16 = VDP_REG_WIN_VPOS | 0x80 | top;
 }
 
 static void update_time(void)
 {
+  /* The BIOS can replace the edge flag before a block finishes. */
+  if (bios_joy1_hit & PAD_START) skip_requested=1;
   u16 now = *ga_reg_stopwatch;
   elapsed += (now - last_timer) & 0xfff;
   last_timer = now;
@@ -181,6 +186,9 @@ void main(void)
 #else
   const StoryCue *cue = track>=18?ending_chapters[track-18]:chapters[track-6];
 #endif
+  /* Some cuts leave only 16 black lines. Keep both text rows
+   * inside the letterbox and use a single cell for one-line cues. */
+  const u16 spacing = track==8 || track==10 || track==12 || track>=18 ? 1 : 2;
   const char *visible = 0;
   const u16 *record = page + 3;
   bios_load_vdp_regs_default();
@@ -198,6 +206,7 @@ void main(void)
   u8 revealed = 0;
   engine_audio_command(CMD_PLAY_ONCE, track);
   last_timer = *ga_reg_stopwatch;
+  skip_requested=0;
   u8 skip = 0;
   for (;;) {
     u16 tick = *record++, blocks = *record++;
@@ -221,15 +230,16 @@ void main(void)
       update_time();
       /* Dense sequences (notably track 9) can run for seconds without
        * entering the deadline wait. Keep subtitles live while decoding. */
-      caption_step(&cue, &visible);
+      caption_step(&cue, &visible, spacing);
+      if (revealed && skip_requested) { skip=1; break; }
       record += (compressed + 1) / 2;
     }
     /* Decode ahead of the deadline while the previous frame stays intact. */
-    while (elapsed < deadline) {
+    while (!skip && elapsed < deadline) {
       bios_vblank_wait_default();
       update_time();
-      caption_step(&cue,&visible);
-      if (bios_joy1_hit & PAD_START) { skip=1; break; }
+      caption_step(&cue,&visible,spacing);
+      if (skip_requested) { skip=1; break; }
     }
     if (skip || !has_frame) break;
     present();
