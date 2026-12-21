@@ -9,10 +9,11 @@ typedef struct {
   u8 id,kind,frame,tick,delay,turn,jump,pending;
 } ForestActor;
 static ForestActor woodland[STAGE_ENEMY_MAX];
-static u8 visited[22];
+static u8 visited[22],forest_entry;
 
 static void forest_reset(void)
 {
+  forest_entry=1;
   for (u8 i=0;i<22;++i) visited[i]=0;
   for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
     woodland[i].kind=0;
@@ -60,18 +61,24 @@ static void forest_step(void)
     ForestActor *a=&woodland[i];
     StageEnemy *e=&enemies[i];
     if (!a->kind) continue;
-    if (!e->alive) { a->kind=0; continue; }
-    s16 dx=e->x-stage_player.x;
-    if (dx<-192 || dx>192 || e->y>240 || e->y<-64) {
-      if (dx<-192 || dx>192) visited[a->id]=0;
+    /* A defeat leaves the record consumed. $5BF7 releases a live
+     * object when its center crosses the outer camera bounds. */
+    if (!e->alive && a->tick!=255) { a->kind=0; continue; }
+    s16 x=e->x+8-camera_x,y=e->y+48;
+    if (x < -64 || x>=320 || y < -64 || y>=320) {
+      visited[a->id]=0;
       e->alive=a->kind=0;
     }
   }
   for (u8 id=0;id<22;++id) {
     const ForestRecord *r=&records[id];
+    if (visited[id]) continue;
+    /* $55F4 loads two 16px columns beyond each edge. Warm the
+     * interior once when resuming from a checkpoint in the forest. */
+    s16 column=(r->x>>4)-(camera_x>>4);
+    if (column < -3 || column>=19) continue;
+    if (!forest_entry && column>=-1 && column<17) continue;
     s16 dx=stage_player.x-r->x;
-    if (visited[id] || dx<-164 || dx>164) continue;
-    if ((r->kind==4 || r->kind==5) && (dx<-80 || dx>=80)) continue;
     u8 i=0;
     while (i<STAGE_ENEMY_MAX && woodland[i].kind) ++i;
     if (i==STAGE_ENEMY_MAX) break;
@@ -83,10 +90,21 @@ static void forest_step(void)
     a->kind=r->kind;
     a->fx=a->fy=a->vx=a->vy=0;
     a->jump=a->pending=a->tick=a->turn=a->delay=a->frame=0;
+    if (r->kind==4 || r->kind==5) {
+      a->tick=255;
+      enemies[i].alive=0;
+    }
   }
+  forest_entry=0;
   for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
     ForestActor *a=&woodland[i];
     StageEnemy *e=&enemies[i];
+    if (a->kind && a->tick==255) {
+      s16 dist=stage_player.x-e->x;
+      if (dist < -80 || dist>=80) continue;
+      a->tick=0;
+      e->alive=1;
+    }
     if (!e->alive) continue;
     if (e->hit_flash) {
       if (a->kind==6) a->pending=1;

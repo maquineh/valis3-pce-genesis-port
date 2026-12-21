@@ -40,6 +40,16 @@ static void stage_scroll(void)
 
 static u16 support(u16 x)
 {
+#ifdef FOREST_WORLD
+  /* Samples are centered at +4. Recover the half-speed slope at the
+   * four page seams, where the first step is 8px instead of 10px. */
+  if (!room && (x&255)<8 && x>=256 && x<width-8) {
+    u16 col=x>>3;
+    s16 h=heights[col],change=h-heights[col-1];
+    if (change==10 && heights[col+1]==h+4) return h-2+((x&7)>>1);
+    if (change==-10 && heights[col+1]==h-4) return h+2-((x&7)>>1);
+  }
+#endif
   return heights[x>>3];
 }
 

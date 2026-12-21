@@ -8,6 +8,23 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def forest_loader():
+    """Return the sector 384 records selected at each camera column."""
+    from functools import lru_cache
+    from probe_castle_actors import call,write_work,write_u16
+    from probe_phase2 import capture
+    emu=capture((384,0,0,0))
+    @lru_cache(None)
+    def eligible(column):
+        write_u16(emu,0x29e6,0x29e7,column*256)
+        for i in range(24):
+            write_work(emu,0x23d9+i,0)
+        emu.mem[0x10aa38+12:0x10aa38+34]=bytes(22)
+        call(emu,0x55f4)
+        return {i for i in range(22) if emu.read(0xaa38+12+i)&128}
+    return eligible
+
+
 def flight_probe():
     from probe_castle_actors import call,write_work,write_u16,signed8
     from probe_phase2 import capture
@@ -86,11 +103,17 @@ def main():
     parser.add_argument('--resume',action='store_true')
     parser.add_argument('--keep',action='store_true')
     parser.add_argument('--source',action='store_true')
+    parser.add_argument('--backtrack',action='store_true')
     args=parser.parse_args()
+    leg=0
+    loaded={}
+    prior=set()
+    last_camera=0
     motion_ref=list(lake_motion()) if args.source else []
     if args.source:
         cycles,arc=forest_reference()
         aim=flight_probe()
+        eligible=forest_loader()
     bearings=set()
     previous={}
     records=set()
@@ -131,6 +154,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,video):
+        nonlocal leg,prior,last_camera
         if n<2450:
             return
         w,h,pitch,fmt,raw=video
@@ -186,10 +210,18 @@ def main():
         boat=word(addr['boat'])
         cham=byte(addr['cham'])
         if scene==4 and colors>1:
+            current=set()
             for i in range(8):
                 ptr=addr['woodland']+16*i
                 index,kind,pose,tick,delay,turn,jump=[byte(ptr+j) for j in range(8,15)]
                 if kind not in (3,4,5,6):
+                    continue
+                current.add(index)
+                if index not in prior:
+                    if args.source:
+                        assert index in eligible(last_camera//16),(n,x,index,last_camera)
+                    loaded.setdefault(index,[]).append((leg,x))
+                if tick==255:
                     continue
                 records.add(index)
                 frame={3:63,4:54,5:54,6:58}[kind]+pose
@@ -218,6 +250,8 @@ def main():
                     j=jump-2
                     assert (frame,y-origins[index])==arc[j],(n,index,j,frame,y,origins)
                     jumps_seen.add(j)
+            prior=current
+            last_camera=word(addr["camera_x"])
         if scene in (37,38) and not page and colors>1 and 32<=boat<=2512:
             age=byte(addr['age'])
             slot=byte(addr['section'])
@@ -236,9 +270,17 @@ def main():
         if n%150==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
         if scene==4 and x<3040:
-            keys.add((n+1,gx.BUTTONS['right']))
+            if args.backtrack:
+                if not leg and x>=928:
+                    leg=1
+                elif leg==1 and x<=320:
+                    leg=2
+            keys.add((n+1,gx.BUTTONS['left' if leg==1 else 'right']))
             if word(player+6):
                 hold=buttons.pop(x,0)
+                if args.backtrack and ((leg==0 and x==884) or (leg==1 and x in (852,466)) or
+                                       (leg==2 and x in (350,884,1140,1404))):
+                    hold=12
                 keys.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
             if n%18==0:
                 keys.add((n+1,gx.BUTTONS['a']))
@@ -252,7 +294,7 @@ def main():
             keys.add((n+1,gx.BUTTONS['a']))
     sys.argv=['forest','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','16000' if args.keep else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','16000' if args.keep else '7000' if args.backtrack else '6400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -260,6 +302,10 @@ def main():
                header='frame,scene,x,feet,hp,page,boat,cham,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     print(changes,'peak',max(r[-1] for r in rows),'pages',seen)
+    print('Loaded',sum(map(len,loaded.values())))
+    if args.backtrack:
+        assert leg==2 and all(any(l==1 for l,_ in loaded[i]) for i in range(5))
+        assert all(r[4] for r in rows if r[1]==4 and 100<=r[2]<=3038)
     if args.keep:
         print('remaining',path[:2],pages)
         assert not path and pages=={1,2,3,5 if args.cham else 4,6,7}

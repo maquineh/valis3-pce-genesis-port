@@ -333,10 +333,23 @@ The ground enemy uses $3A-$3C and switches to $3D/$3E on damage.
 The source check compares the animation cycles and the first 32
 vertical offsets of that jump with isolated calls to $584D.
 
+The forest loader uses the two edge bands at $55F4 and the outer
+bounds at $5BF7. Flyers wait for the horizontal trigger before
+becoming visible. Defeats consume the record until reset. A resumed
+room also loads visible records once. The first 8px of slopes at
+512, 768, 1024 and 2304 use half-pixel slopes measured with the
+PCE floor sampler to avoid blocking travel across the page edge.
+
+Run `tools/test_forest.py --backtrack --source` with the usual
+emulator arguments. The route reverses at x=928, returns to x=320,
+then continues to the ferry. Both regions passed without a forest
+death. All 44 observed loads matched eligible source columns, and
+63 aiming decisions matched the source handlers.
+
 The lake reads seven type 7 positions
 and HP from sector 384. Each leap uses poses $4A through $4F.
 The 80px lead before a jump, contact damage,
-ground following, offscreen reactivation,
+ground following, checkpoint initialization,
 ferry speed and choice presentation remain adaptations. Rope and water effects still need reference verification.
 
 `tools/test_forest.py` drives the forest and ferry with pad input
