@@ -91,6 +91,8 @@ def main():
     seen=set()
     duel=[]
     pages=set()
+    previous={}
+    crossings=set()
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -144,6 +146,17 @@ def main():
                     assert (frame,word(actor+14)-y)==cycles[kind][j],(n,r,index,kind,tick,frame,y,word(actor+14))
                     checked[kind].add(j)
         if scene in (23,30,31,24,32,33) and sector in (584,624):
+            base=word(symbols['zone_base'])
+            for i in range(3):
+                addr=symbols['swords']+10*i
+                life=byte(addr+6)
+                x=(base*16+word(addr))&65535
+                if i in previous:
+                    frame,old_scene,old_base,ttl,next_x=previous[i]
+                    if frame==n-1 and scene==old_scene and base==old_base+256 and ttl>1:
+                        assert (life,x)==(ttl-1,next_x),(n,scene,i,life,x,ttl,next_x)
+                        crossings.add(sector)
+                previous[i]=(n,scene,base,life,(x+word(addr+4))&65535)
             enemies=symbols['stage_enemies']
             if scene==33 and byte(symbols['ice_active']):
                 pose=byte(symbols['ice_pose'])
@@ -195,6 +208,7 @@ def main():
         for kind,cycle in cycles.items():
             assert checked[kind]==set(range(len(cycle)-(kind==3))),kind
     assert graves==[set(range(21)),set(range(27))],graves
+    assert crossings=={584,624},crossings
     movie.finish()
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[10,29,23,30,31,24,32,33,49,26]

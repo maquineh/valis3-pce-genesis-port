@@ -119,7 +119,8 @@ static void local_step(s16 px)
   ColumnShot *shot=&column_shots[0];
   if (shot->active) {
     shot->x+=shot->vx;
-    if (shot->x < -256 || shot->x>4352) shot->active=0;
+    if (shot->x/16+(s16)zone_base < (s16)camera_x-16 ||
+        shot->x/16+(s16)zone_base > (s16)camera_x+272) shot->active=0;
   }
 }
 
@@ -130,10 +131,17 @@ static void encounter(u16 base)
   if (sector==544) {
     zone_base=0;
     cemetery_reset();
-    for (u8 i=0;i<STG4A_SHOTS;++i) column_shots[i].active=0;
-    for (u8 i=0;i<STG4A_SWORDS;++i) swords[i].life=0;
     return;
   }
+  /* Local Q4 coordinates change origin when the player crosses a screen.
+   * The replacement enemies occupy fresh collision slots. */
+  s16 shift=((s16)zone_base-(s16)base)*16;
+  for (u8 i=0;i<STG4A_SWORDS;++i) if (swords[i].life) {
+    swords[i].x+=shift;
+    swords[i].overlap=0;
+  }
+  for (u8 i=0;i<STG4A_SHOTS;++i)
+    if (column_shots[i].active) column_shots[i].x+=shift;
   zone_base=base;
   small_pose=large_pose=attack_age=0;
   u8 pattern=((base>>8)+room+(sector-544)/8)&3;
@@ -152,8 +160,6 @@ static void encounter(u16 base)
   skull_motion.vx=skull_motion.vy=0;
   skull_motion.awake=skull_motion.pause=skull_motion.timer=0;
   column_timer=0;
-  for (u8 i=0;i<STG4A_SHOTS;++i) column_shots[i].active=0;
-  for (u8 i=0;i<STG4A_SWORDS;++i) swords[i].life=0;
 }
 
 #include "iceboss.h"
@@ -166,6 +172,8 @@ static void reset(void)
   stage_combat.hp=campaign_items.hp;
   jump_hold=anim_tick=player_moving=0;
   last_a=last_b=999;
+  for (u8 i=0;i<STG4A_SHOTS;++i) column_shots[i].active=0;
+  for (u8 i=0;i<STG4A_SWORDS;++i) swords[i].life=0;
   encounter(0);
 }
 
