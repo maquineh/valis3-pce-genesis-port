@@ -129,6 +129,26 @@ in NTSC and PAL, peaking at 44 distinct colors per frame on build 98.
 The selected palette, movement, spell trajectories, damage, attack order,
 airborne enemies and placement of pickups need further source comparison.
 
+## Acts 2 through 4
+
+Victory saves the next playable room before launching the film. Start skips
+to that room. The Japanese CD-DA is present, English cues are pending.
+
+| Route | Story modules | Audio tracks | Distinct pictures | Peak colors |
+| --- | --- | --- | --- | --- |
+| STG2C to castle | 45 | 13 | 33 | 18 |
+| Mirror trial to cemetery | 46–48 | 14–16 | 136 + 82 + 37 | 25 |
+| Ice caves to tower | 49 | 17 | 78 | 30 |
+
+Capture with `tools/capture_pce_story.py` using act2, act3 and act4 into
+separate directories. Pass them to `tools/verify_story_stream.py game/res/gfx`
+with `--act2-captures`, `--act3-captures` and `--act4-captures`.
+Track 14 uses HScroll during the pan. In track 17, frames 274 through 388
+sampled every six ticks require up to 23 nearest-color substitutions per
+256×224 frame. All other samples match at DAC precision.
+The boss integration, castle and stage 4 tests check the displayed images
+in Genesis Plus GX and require every distinct picture before the next room.
+
 ## Act 5 ending and credits
 
 The victory notice leads into modules 41 through 44. Start returns to the

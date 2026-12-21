@@ -74,11 +74,11 @@ def signature(path, check):
     return count,digest.hexdigest()
 
 
-def compare_ending(directory, captures):
+def compare_ending(directory, captures, scene='ending'):
     """Decode every captured sample including the city hardware pan."""
     from capture_pce_story import CHAPTERS
     from pack_pce_story import source_cells
-    for start,stop,track in CHAPTERS['ending']:
+    for start,stop,track in CHAPTERS[scene]:
         stream=iter(frames(directory/f'story{track:02}.bin',True))
         event=next(stream)
         count=peak=0
@@ -87,7 +87,7 @@ def compare_ending(directory, captures):
                 _,pal,lines,tiles,_=event
                 colors=np.frombuffer(pal,'>u2').copy()
                 shift=int(colors[0])
-                assert shift<8 and (track==20 or not shift)
+                assert shift<8 and (track in (14,20) or not shift)
                 colors[0]=0
                 colors=(colors>>1&7)+(colors>>5&7)*8+(colors>>9&7)*64
                 raw=np.frombuffer(b''.join(tiles),'u1')
@@ -100,7 +100,10 @@ def compare_ending(directory, captures):
                 count+=1
                 event=next(stream,None)
             ref=source_cells(captures/f'{n:05}.z')
-            assert np.array_equal(img,ref),(track,n,np.count_nonzero(img!=ref))
+            # Mixed 8x8 tiles in the Act 4 flash exceed four exact palettes.
+            limit=23 if track==17 and 274<=n<=388 else 0
+            error=np.count_nonzero(img!=ref)
+            assert error<=limit,(track,n,error)
         assert event is None and peak<=61
         print(track,count,'updates, peak',peak)
 
@@ -110,7 +113,13 @@ if __name__=='__main__':
     parser.add_argument('directory',type=Path)
     parser.add_argument('--output',type=Path)
     parser.add_argument('--ending-captures',type=Path)
+    for i in (2,3,4):
+        parser.add_argument(f'--act{i}-captures',type=Path)
     args=parser.parse_args()
+    for i in (2,3,4):
+        captures=getattr(args,f'act{i}_captures')
+        if captures:
+            compare_ending(args.directory,captures,f'act{i}')
     if args.ending_captures:
         compare_ending(args.directory,args.ending_captures)
     for path in sorted(args.directory.glob('story??.bin')):

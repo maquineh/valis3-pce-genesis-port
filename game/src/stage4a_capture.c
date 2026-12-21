@@ -434,7 +434,7 @@ void main(void)
         FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD,FILE_TOWER_MMD};
       u8 target=next[room+(sector==544?0:sector==584?2:5)];
       bios_vdp_disp_disable();
-      engine_transition_scene(target,target,32,target==FILE_TOWER_MMD?2496:128,&next_module);
+      engine_transition_scene(target,target==FILE_TOWER_MMD?FILE_ACT4:target,32,target==FILE_TOWER_MMD?2496:128,&next_module);
       return;
     }
 

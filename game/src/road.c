@@ -377,7 +377,7 @@ static void leave(u8 target,u16 x,u16 y)
   vdp_ctrl_16=VDP_REG_WIN_VPOS;
   vdp_ctrl_32=VSRAM_W;
   vdp_data_16=0; vdp_data_16=0;
-  engine_transition_scene(target,target,x,y,&next_module);
+  engine_transition_scene(target,target==FILE_STAGE4A_MMD?FILE_ACT3:target,x,y,&next_module);
 }
 
 void main(void)

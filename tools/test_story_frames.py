@@ -21,12 +21,12 @@ def reference(track):
     result={}
     for tick,palette,lines,tiles,_ in frames(path,False):
         cram=np.frombuffer(palette,'>u2').copy()
-        shift=int(cram[0]) if track==20 else 0
+        shift=int(cram[0]) if track in (14,20) else 0
         cram[0]=0
-        if cram[63]==0 and track!=21:
+        if cram[63]==0 and track not in (13,14,15,16,17,21):
             cram[63]=0xeee
         rgb=red[cram>>1&7]<<11 | green[cram>>5&7]<<5 | red[cram>>9&7]
-        count=896 if track==21 else 768
+        count=896 if track in (13,14,15,16,17,21) else 768
         data=np.frombuffer(b''.join(tiles[:count]),'u1')
         indices=np.stack((data>>4,data&15),axis=1).reshape(count,64)
         cells=rgb[indices+(lines[:count,None]<<4)]
@@ -35,6 +35,33 @@ def reference(track):
             image=np.roll(image,shift,axis=1)
         result[digest(image)]=tick
     return result
+
+
+class ActPlayback:
+    def __init__(self,*tracks):
+        self.refs={t:reference(t) for t in tracks}
+        self.seen={t:set() for t in tracks}
+        self.peak=0
+
+    def check(self,scene,n,video):
+        t=scene-32
+        if t not in self.refs:
+            return
+        w,h,pitch,fmt,raw=video
+        assert fmt==2
+        pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
+        key=digest(pixels)
+        if key in self.refs[t]:
+            self.seen[t].add(key)
+            self.peak=max(self.peak,np.count_nonzero(np.bincount(pixels.ravel())))
+        elif self.seen[t] and np.any(pixels):
+            raise AssertionError(('unexpected movie image',t,n,w,h))
+
+    def finish(self):
+        print('movies',[(k,len(self.seen[k]),len(r)) for k,r in self.refs.items()],'peak',self.peak)
+        for t,r in self.refs.items():
+            assert self.seen[t]==r.keys(),(t,sorted(r[k] for k in r.keys()-self.seen[t])[:20])
+        assert self.peak<=61
 
 
 def main():

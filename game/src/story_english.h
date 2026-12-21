@@ -153,12 +153,12 @@ static const StoryCue story20[] = {
   {0, 0, 0}
 };
 
-static const StoryCue story21[] = {
+static const StoryCue no_captions[] = {
   {0, 0, 0}
 };
 
 static const StoryCue *const ending_chapters[] = {
-  story18, story19, story20, story21
+  story18, story19, story20, no_captions
 };
 
 static const StoryCue *const chapters[] = {

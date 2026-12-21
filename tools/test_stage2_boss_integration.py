@@ -78,6 +78,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--artifacts', type=Path, help='matching game build with symbols')
     args = parser.parse_args()
+    from test_story_frames import ActPlayback
+    movie=ActPlayback(13)
     global PLAYER, BOSS_X, BOSS_BOB, BOSS_HP, INTRO, PLAYER_HP, BOSS_CLEAR, FIRE
     artifacts = args.artifacts or args.cue.parent / 'game'
     sym = artifacts / 'build/stg2boss.mmd.elf.sym'
@@ -168,7 +170,7 @@ def main():
     harness.event_pressed = event
     sys.argv = ['boss', '--core', str(args.core), '--system', str(args.system),
                 '--cue', str(args.cue), '--output', str(args.output),
-                '--frames', '7000', '--script-only', '--no-audio-file',
+                '--frames', '11000', '--script-only', '--no-audio-file',
                 '--capture', '3000', '--capture', '4000', '--capture', '4500',
                 '--capture', '5000', '--capture', '5500', '--capture', '6000',
                 '--capture-ram', '3000', '--capture-ram', '4500',
@@ -176,6 +178,8 @@ def main():
                 '--capture-ram', '6000']
 
     def capture_art(frame, video):
+        if previous_scene is not None:
+            movie.check(previous_scene,frame,video)
         for name, sample in samples.items():
             if frame == sample[0]:
                 harness.write_png(args.output / (name + '.png'), video)
@@ -183,12 +187,13 @@ def main():
     harness.main(after_frame=capture_art)
     (args.output / 'boss-events.json').write_text(json.dumps(events, indent=2))
     print('scenes', transitions)
+    movie.finish()
     fight = [e for e in events if e['scene'] == SCENE and e['intro'] == INTRO_TICKS]
     hp = [e['boss_hp'] for e in fight]
     changes = [value for i, value in enumerate(hp) if i == 0 or value != hp[i - 1]]
     assert changes == list(range(16, -1, -1)), ('boss HP during combat', changes)
     assert fight[-1]['clear'], 'boss did not enter its defeated state'
-    assert (SCENE, 5) in zip(transitions, transitions[1:]), ('STAGE3A follows the boss', transitions)
+    assert (SCENE, 45, 5) in zip(transitions, transitions[1:], transitions[2:]), ('STAGE3A follows the boss', transitions)
     print('PASS: boss loaded, took sixteen hit points and opened STAGE3A')
     check_captured_art(args.output, samples)
 

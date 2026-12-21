@@ -136,7 +136,7 @@ static void upload(const u16 *data, u16 words)
       pan=data[0]&7;
       next_cram[0]=0;
       for (u16 i=1;i<count;++i)
-        next_cram[i]=i==63 && !data[i] && next_module!=FILE_ENDING_LAST ? 0xeee : data[i];
+        next_cram[i]=i==63 && !data[i] && next_module<FILE_ENDING_LAST ? 0xeee : data[i];
     } else if (address>=0xc000) {
       u16 *dest=next_map+((address-0xc000)>>1);
       for (u16 i=0;i<count;++i) dest[i]=data[i];
@@ -176,7 +176,8 @@ void main(void)
   };
   const u16 *page = (const u16 *)(WORD_RAM + STORY_OFFSET);
   const u16 track = page[0];
-  const StoryCue *cue = track>=18?ending_chapters[track-18]:chapters[track-6];
+  const StoryCue *cue = track>=18?ending_chapters[track-18]:
+                         track>=13?no_captions:chapters[track-6];
   const char *visible = 0;
   const u16 *record = page + 3;
   bios_load_vdp_regs_default();
@@ -243,7 +244,12 @@ void main(void)
     do { bios_vblank_wait_default(); } while (!(bios_joy1_hit & PAD_START));
   }
   bios_vdp_disp_disable();
-  if (next_module>=FILE_ENDING_FIRST) {
+  if (next_module==FILE_ACT2) next_module=FILE_STAGE3A_MMD;
+  else if (next_module==FILE_ACT4) next_module=FILE_TOWER_MMD;
+  else if (next_module>=FILE_ACT3) {
+    if (skip || next_module==FILE_ACT4-1) next_module=FILE_STAGE4A_MMD;
+    else ++next_module;
+  } else if (next_module>=FILE_ENDING_FIRST) {
     if (skip || next_module==FILE_ENDING_LAST) next_module=FILE_GAME_MMD;
     else ++next_module;
   } else if (next_module == FILE_STORY_LAST) next_module = FILE_STAGE2_MMD;

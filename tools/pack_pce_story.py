@@ -114,7 +114,32 @@ def blocks(commands, history):
     return result
 
 
-def shared_fades(group):
+def fit_lines(cells):
+    # Choose palette lines by pixel coverage when four exact tile sets do not fit.
+    colors,indices=np.unique(cells,return_inverse=True)
+    counts=np.eye(len(colors),dtype=np.int32)[indices.reshape(cells.shape)].sum(axis=1)
+    counts[:,0]=0
+    rng=np.random.default_rng(17)
+    best=counts.sum()+1
+    for _ in range(16):
+        lines=rng.integers(4,size=len(cells))
+        for _ in range(12):
+            weights=np.stack([counts[lines==i].sum(axis=0) for i in range(4)])
+            selected=np.argsort(-weights,axis=1,kind='stable')[:,:15]
+            coverage=counts[:,selected].sum(axis=2)
+            new=coverage.argmax(axis=1)
+            loss=counts.sum()-coverage.max(axis=1).sum()
+            if loss<best:
+                best=loss
+                result=np.zeros((4,16),dtype=np.int32)
+                result[:,1:]=colors[selected]
+            if np.array_equal(lines,new):
+                break
+            lines=new
+    return result
+
+
+def shared_fades(group,fit=False):
     """Represent each sequence of pixel colors by one stable DAC index."""
     if not group:
         return
@@ -140,12 +165,15 @@ def shared_fades(group):
                     yield tick,cram_bytes(lut[groups]),lines,patterns,0
                 return
         pivot=len(group)//2
-        yield from shared_fades(group[:pivot])
-        yield from shared_fades(group[pivot:])
+        yield from shared_fades(group[:pivot],fit)
+        yield from shared_fades(group[pivot:],fit)
         return
     tick,cells=group[0]
     palette=palettes(cells)
     lines,tiles,error=convert(cells,palette)
+    if fit and error:
+        palette=fit_lines(cells)
+        lines,tiles,error=convert(cells,palette)
     yield tick,cram_bytes(palette),lines,[t.tobytes() for t in tiles],error
 
 
@@ -163,19 +191,19 @@ def ending_frames(directory,start,stop,step,track):
         if np.array_equal(previous,cells):
             continue
         tick=frame-start
-        if track==21:
+        if track not in (14,20):
             previous=cells
             group.append((tick,cells))
             if len(group)==24:
-                yield from shared_fades(group)
+                yield from shared_fades(group,track==17)
                 group=[]
             continue
         # The city panorama advances right by one pixel every ten ticks.
         # Align the interior columns and keep the two moving edges exact.
-        if 1320<tick<2166:
+        if (track==20 and 1320<tick<2166) or (track==14 and 486<tick<996):
             image=cells.reshape(28,32,8,8).transpose(0,2,1,3).reshape(224,256)
             old=previous.reshape(28,32,8,8).transpose(0,2,1,3).reshape(224,256)
-            delta=next(i for i in range(3) if np.array_equal(image[:,56:200],old[:,56-i:200-i]))
+            delta=min(range(3),key=lambda i: np.count_nonzero(image[:,2:]!=old[:,2-i:256-i]))
             offset=(offset+delta)%8
             previous=cells
             cells=np.roll(image,-offset,axis=1).reshape(28,8,32,8).transpose(0,2,1,3).reshape(896,64)
@@ -186,7 +214,7 @@ def ending_frames(directory,start,stop,step,track):
         lines,tiles,error=convert(cells,palette)
         # Line zero's transparent entry carries the frame's horizontal shift.
         yield tick,struct.pack('>H',offset)+cram_bytes(palette)[2:],lines,[t.tobytes() for t in tiles],error
-    yield from shared_fades(group)
+    yield from shared_fades(group,track==17)
 
 
 def pack(directory, start, stop, step, disc_track, output):
@@ -201,7 +229,7 @@ def pack(directory, start, stop, step, disc_track, output):
             lines, tiles, error = convert(cells, palette)
             cram = (palette & 7) * 2 + (palette >> 3 & 7) * 32 + (palette >> 6) * 512
             yield tick-start, cram.astype('>u2').tobytes(), lines, [t.tobytes() for t in tiles], error
-    stream=ending_frames(directory,start,stop,step,disc_track) if disc_track in (20,21) else frames()
+    stream=ending_frames(directory,start,stop,step,disc_track) if disc_track in (14,17,20,21) else frames()
     encode(stream,stop-start,disc_track,output)
 
 
@@ -262,7 +290,7 @@ def encode(frames, duration, disc_track, output):
     primary = struct.pack('>HHH', disc_track, duration, len(pages)-1) + pages[0]
     extra = b''.join(struct.pack('>H', len(page)//2) + page for page in pages[1:])
     if len(primary) > 0x3e000 or len(extra) > 0x60000:
-        raise ValueError('clip exceeds the reserved Mega CD RAM')
+        raise ValueError(f'clip exceeds the reserved Mega CD RAM: {sum(map(len,pages))}')
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(primary)
     tail = output.with_suffix('.ext')

@@ -250,7 +250,7 @@ $(DISC_PATH)/stg2boss.mmd: \
 
 # Each movie shares one RAM-resident player. The first 8 KiB contain its MMD
 # header and code. Larger chapters cache their remaining records on the Sub CPU.
-STORY_NUMBERS := 06 07 08 09 10 11 12 18 19 20 21
+STORY_NUMBERS := 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21
 STORY_MODULES := $(foreach n,$(STORY_NUMBERS),$(DISC_PATH)/story$(n).mmd)
 STORY_EXT := $(patsubst $(RES_PATH)/gfx/%,$(DISC_PATH)/%,$(wildcard $(RES_PATH)/gfx/story*.ext))
 

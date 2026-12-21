@@ -39,6 +39,9 @@
 #define FILE_GROVE_CHAM_MMD 40
 #define FILE_ENDING_FIRST 41
 #define FILE_ENDING_LAST 44
+#define FILE_ACT2 45
+#define FILE_ACT3 46
+#define FILE_ACT4 49
 #define PARTY_RAM 0xff0800UL
 #define PARTY_BYTES 47104
 
