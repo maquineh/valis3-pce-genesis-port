@@ -13,7 +13,7 @@ def main():
     for name in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--pal',action='store_true')
-    parser.add_argument("--room", type=int, choices=range(1,5), default=1)
+    parser.add_argument("--room", type=int, choices=range(1,4), default=1)
     parser.add_argument("--exit",action="store_true")
     args=parser.parse_args()
     symbols=(args.artifacts/'build/stage3a.mmd.elf.sym').read_text()
@@ -45,8 +45,6 @@ def main():
         if args.exit:
             events[2:4]=["2450:right:57","2650:right:122"]
         events.append("2726:b:4" if args.exit else "2580:b:4")
-    if args.room==4 and args.exit:
-        events[2:4]=["2450:right:70","2480:b:4","2650:right:111"]
     events += [f'{2100+20*i}:left:4' for i in range(8-args.room)]
     events += [f'{n}:a:2' for n in range(2450,3080 if args.exit else 2750,19)]
     sys.argv=['late','--core',str(args.core),'--system',str(args.system),
@@ -62,6 +60,6 @@ def main():
     assert rows[0][-1]==21+args.room
     assert any(r[5]==256 for r in rows)
     if args.exit:
-        assert (10,24,26,1)[args.room-1] in {r[-1] for r in rows}
+        assert (10,24,26)[args.room-1] in {r[-1] for r in rows}
 if __name__=="__main__":
     main()

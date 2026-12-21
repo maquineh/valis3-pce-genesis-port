@@ -58,9 +58,8 @@ static const StageSurface routes[][2] = {
   {{0,335,176,176},{336,511,176,88}},
   {{0,511,144,144}},
   {{0,319,160,160},{368,511,176,176}},
-  {{0,127,128,128},{160,511,176,176}}
 };
-static const u8 spawn_height[]={160,160,128,144,112};
+static const u8 spawn_height[]={160,160,128,144};
 extern const u8 crypt_actors[];
 static u8 route, phase;
 static u8 crypt(void) { return route==2 || route==3; }
@@ -85,8 +84,6 @@ static void update_bolt(void)
   }
   bolt_x+=bolt_dx; bolt_y+=bolt_dy;
   if (route==2 && !(bolt_x & 14)) ++bolt_dy;
-  if (route==4 && !(bolt_x & 6))
-    bolt_y+=bolt_y<stage_player.y ? 1 : -1;
   s16 dx=bolt_x-(s16)stage_player.x, dy=bolt_y-(s16)stage_player.y;
   if (bolt_x<0 || bolt_x>511 || bolt_y<0 || bolt_y>176) bolt_dx=0;
   else if (dx>=-3 && dx<=19 && dy>=-3 && dy<=19 &&
@@ -166,11 +163,6 @@ static void stage_load(void)
   stage_combat_init(&stage_combat, stage_enemies,
                     150,160,140,180, 400,160,390,430);
   if (route==2) stage_enemies[1].y=128;
-  if (route==4) {
-    stage_enemies[0].x=194;
-    stage_enemies[0].left=174;
-    stage_enemies[0].right=212;
-  }
   patrol_tick[0] = patrol_tick[1] = 0;
 
   if (route) {
@@ -351,15 +343,11 @@ void main(void)
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
       static const u8 exits[] = {FILE_STAGE3B_MMD, FILE_STAGE4A_MMD,
-                                 FILE_STAGE4C_MMD, FILE_TOWER_MMD, FILE_GAME_MMD};
+                                 FILE_STAGE4C_MMD, FILE_TOWER_MMD};
       bios_vdp_disp_disable();
       u8 target = exits[route];
-      if (target == FILE_GAME_MMD) {
-        engine_stop_cdda();
-        next_module = target;
-      } else {
-        engine_transition_scene(target, target, 32, route==1 ? 128 : route==2 ? 144 : route==3 ? 2496 : 160, &next_module);
-      }
+      engine_transition_scene(target,target,32,route==1?128:route==2?144:route==3?2496:160,
+                              &next_module);
       return;
     }
 

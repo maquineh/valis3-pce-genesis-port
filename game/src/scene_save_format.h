@@ -33,7 +33,9 @@ static unsigned short checkpoint_crc(const unsigned char *data, unsigned short l
 
 static unsigned char checkpoint_screens(unsigned char scene)
 {
-  if (scene == FILE_TOWER_MMD) return 1;
+  if (scene == FILE_TOWER_MMD || scene == FILE_TOWER2_MMD) return 1;
+  if (scene == FILE_STAGE5A_MMD) return 12;
+  if (scene == FILE_PLANETS_MMD) return 6;
   if (scene >= FILE_STAGE3B_MMD && scene <= FILE_STAGE5A_MMD) return 2;
   if (scene == FILE_STAGE1_MMD) return 8;
   if (scene == FILE_STAGE2_MMD || scene == FILE_STAGE2A2_MMD ||
@@ -47,7 +49,7 @@ static unsigned char checkpoint_screens(unsigned char scene)
 
 static int checkpoint_valid_position(unsigned char scene, unsigned short x, unsigned short y)
 {
-  if (scene == FILE_TOWER_MMD) return x<=240 && y>=96 && y<=2496;
+  if (scene == FILE_TOWER_MMD || scene == FILE_TOWER2_MMD) return x<=240 && y>=96 && y<=2496;
   unsigned char screens = checkpoint_screens(scene);
   /* STAGE1A marks room-banded X values so older checkpoints remain readable. */
   if (scene == FILE_STAGE1A_MMD)

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "game/res/gfx"
 # sector, source room, first spawn x/y, vertical crop, source banks per MD line
 ROOMS = [(504,0,8,125,36,((0,3),(1,))), (584,0,3,9,4,((0,),(1,4))),
-         (624,0,2,12,4,((0,),(1,2))), (664,1,67,8,0,((0,),(2,)))]
+         (624,0,2,12,4,((0,),(1,2)))]
 
 
 def sample(sector,room,x,y,crop,banks):
@@ -83,9 +83,6 @@ def build(track,bat,sector,room,x,y,crop,banks):
                 elif j>=20 and 40<=k<46:
                     # Keep the pit empty regardless of the rear wall scroll.
                     continue
-            elif sector==664:
-                back[pos]=codes[row[24+k%8]]
-                rear=w>>12==0
             if not rear:
                 front[pos]=codes[w]
             elif sector in (584,624):
@@ -93,9 +90,6 @@ def build(track,bat,sector,room,x,y,crop,banks):
     actors=(OUT/"stage3a_state_actor_pal.bin").read_bytes()[64:]
     if name.startswith("4"):
         actors=(OUT/"stage4a_hw2_pal.bin").read_bytes()[64:96]+actors[32:]
-    if name=="5a":
-        actors=bytes(b for lo,hi in zip(actors[1:32:2],actors[:32:2])
-                     for b in (lo>>4,((lo&15)<<4)|hi))+actors[32:]
     data=b"".join(tiles).ljust(352*32,bytes(1))+bytes([0,63])
     data+=b"".join(pack(">16H",*(line+[0]*(16-len(line)))) for line in lines)+actors
     data+=pack(">4096H",*front,*back)

@@ -14,7 +14,8 @@
 #include "phase2_actor.h"
 
 extern u8 next_module, tower_actors[];
-extern const u16 tower_data[];
+extern const u16 tower1_data[], tower2_data[];
+static const u16 *tower_data;
 #define REAR (tower_data+65+176*16)
 #define FRONT (REAR+2048)
 #define FLOORS (FRONT+10240)
@@ -151,6 +152,7 @@ void main(void)
 {
   static const vdp_reg regs[]={VDP_REG_PL_SIZE|VDP_PL_W32|0x10,
     VDP_REG_MODE4,VDP_REG_MODE3,VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS,0};
+  tower_data=next_module==FILE_TOWER2_MMD?tower2_data:tower1_data;
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
@@ -162,12 +164,12 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
   reset();
   tick=killed=0;
-  if (engine_resume_position(FILE_TOWER_MMD,&stage_player.x,&stage_player.y)) {
+  if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
     camera_y=stage_player.y>144?stage_player.y-144:0;
     if (camera_y>2336) camera_y=2336;
     stage_player.grounded=0;
   }
-  stage_items_begin(FILE_TOWER_MMD,&stage_combat.hp);
+  stage_items_begin(next_module,&stage_combat.hp);
   stage_items_upload();
   swarm();
   draw();
@@ -196,11 +198,12 @@ void main(void)
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();
     if (stage_player.grounded && stage_player.y==96 && !stage_combat.game_over) {
-      engine_transition_scene(FILE_STAGE5A_MMD,FILE_STAGE5A_MMD,32,112,&next_module);
+      u8 target=next_module==FILE_TOWER2_MMD?FILE_PLANETS_MMD:FILE_STAGE5A_MMD;
+      engine_transition_scene(target,target,32,target==FILE_PLANETS_MMD?144:112,&next_module);
       return;
     }
     if ((bios_joy1_hit&PAD_START) && !stage_combat.game_over && stage_player.grounded) {
-      engine_save_position(FILE_TOWER_MMD,stage_player.x,stage_player.y);
+      engine_save_position(next_module,stage_player.x,stage_player.y);
       next_module=FILE_GAME_MMD;
       return;
     }

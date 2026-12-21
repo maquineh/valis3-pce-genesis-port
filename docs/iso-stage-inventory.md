@@ -13,15 +13,15 @@ Palette data is at +0x264; Shift-JIS text is at +0xC00.
 | STG2B | 384 | 2 | 2 | 4 | 1792 | root `.mc2` | `STAGE2B.MMD` |
 | STG2C | 424 | 3 | 4 | 4 | 1792 | root `.mc3`, states `.mc2`/`.mc3` (dungeon + green room) | `STAGE2C.MMD` |
 | STG3A | 464 | 4 | 3 | 5 | 1792 | root `.mc4`, states `.mc4` | `STAGE3A.MMD` |
-| STG3B | 504 | 5 | 2 | 5 | 1792 | **no save state** | — |
+| STG3B | 504 | 5 | 2 | 5 | 1792 | runtime sampling | `STAGE3A.MMD` (opening) |
 | STG4A | 544 | 6 | 2 | 5 | 1792 | states `.mc9` | `STAGE4A.MMD` + `STAGE4AX.MMD` |
-| STG4B | 584 | 7 | 3 | 5 | 1792 | **no save state** | — |
-| STG4C | 624 | 8 | 3 | 5 | 1792 | **no save state** | — |
-| STG5A | 664 | 9 | 4 | 6 | 1792 | **no save state** | — |
+| STG4B | 584 | 7 | 3 | 5 | 1792 | runtime sampling | `STAGE3A.MMD` (opening) |
+| STG4C | 624 | 8 | 3 | 5 | 1792 | runtime sampling | `STAGE3A.MMD` (opening) |
+| STG5A | 664 | 9 | 4 | 6 | 1792 | runtime sampling | `TOWER.MMD` + `GALLERY.MMD` |
 
 Tile sheets: `build/gfx/stg_inventory/<NAME>_tiles.png`; contact sheet: `build/gfx/stg_inventory/contact.png`.
 
-The four blocks **STG3B, STG4B, STG4C and STG5A** are present in the ISO with their raw tile bytes, palettes, text and undecoded variable/object bytes, but no save state covers them.  Their BAT is generated at runtime, so a gameplay F5 state is required to pack them like the others.
+The four blocks without a dedicated save use the resident initializer and the 3A capture described under T67.
 
 ## Historical prototype T62
 
@@ -80,3 +80,37 @@ trap at y=800. No PCE replay equivalence is implied by controller tests.
 Remaining work includes extending the horizontal strips, the later
 rooms and encounters, original enemy placement and movement, and
 the ending. These tests do not verify continuous play from stage 2.
+## T73 STG5A through route
+
+Room order follows the four descriptors in sector 664. From CITY press
+Left eight times for the first tower, four times for the first gallery,
+ten times for the second tower or nine times for the last gallery.
+`tools/pack_tower.py` samples ten 256px bands per shaft. The second shaft
+starts at world column 34. `tools/pack_gallery.py` samples 12 and 6 screens
+respectively. It derives a per-pixel height table from the ledge and slope
+tile IDs and leaves 17 gaps in the long gallery. A 64-column VRAM ring
+streams the foreground over a repeating rear brick wall. The second
+gallery ends under the planet backdrop. The two galleries replace the
+old two-screen 5A sample.
+
+Scene IDs 25 through 28 share two executables and use inventory slots
+16 through 19. The sub CPU BSS now begins at $1E800, leaving the movie
+cache at $20000 unchanged. The gallery save stores world X, and CONTINUE
+computes the supporting floor from the restored column.
+
+Genesis Plus GX tests in both regions:
+
+* `test_stage5.py` uses controller commands for the full sequence,
+  checking live exits and 45 colors at peak, including the title return.
+* `test_tower.py` checks 31 landings, and `--second` checks 30.
+* `test_gallery.py --room 1 --resume` checks X, feet, grounding, camera,
+  HP and module on return from the menu.
+* `test_late.py --room 3 --exit` still enters the first tower from 4C.
+* `test_story_frames.py` with and without `--rescue` still matches all
+  482 distinct movie images outside the subtitle area.
+
+Limits: the airborne enemies, pickup locations, one-way collision masks
+and guard are adaptations. The guard uses two captured knight frames.
+The original boss encounter and ending have not been recovered. The
+current exit returns to the menu. The through test begins at STG5A,
+not in a prior stage.

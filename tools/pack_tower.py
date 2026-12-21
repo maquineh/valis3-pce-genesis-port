@@ -12,15 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "game/res/gfx"
 
 
-def sample():
+def sample(room=0):
     parts = []
     for i in range(10):
-        dest = ROOT / "build/stg5a-tower" / str(i)
+        dest = ROOT / "build/stg5a-tower" / str(room) / str(i)
         subprocess.run([sys.executable, str(ROOT/"tools/probe_stg1a_rooms.py"),
                         "--state", str(ROOT/"states/stg3a_additional.mc4"),
-                        "--sector", "664", "--room", "0", "--spawn", "2", str(i*16+6),
+                        "--sector", "664", "--room", str(room), "--spawn", str(2+16*room), str(i*16+6),
                         "--out-dir", str(dest)], check=True)
-        raw = (dest/"room0.vram.bin").read_bytes()
+        raw = (dest/f"room{room}.vram.bin").read_bytes()
         bat = np.frombuffer(raw, "<u2")[:4096].reshape(64,64)
         # The VDC wraps its name table every 512 vertical pixels.
         start = i%2*32
@@ -28,7 +28,7 @@ def sample():
     return np.vstack(parts)
 
 
-def build(bat):
+def build(bat,room=0):
     track = (ROOT/"build/extracted/data/track_02.bin").read_bytes()
     block = read_mode1_user_sectors(track,664,40)
     assert block[:5] == b"STG5A" and bat.shape == (320,32)
@@ -60,21 +60,24 @@ def build(bat):
         mask = trap = 0
         for x,value in enumerate(row[::2]):
             if value in (0x210e,0x410e,0x212d,0x212e,0x212f,0x2141,0x2143,0x2145,
-                         0x014b,0x214b,0x0166,0x016a,0x016c):
+                         0x014b,0x214b,0x0166,0x016a,0x016c,0x162,0x172,0x174,0x178,0x17c,0x215d):
                 mask |= 1 << x
             if value==0x147:
                 trap |= 1 << x
         floors.append(mask)
         spikes.append(trap)
-    assert len(tiles)<=176 and floors[157]==65535 and spikes[50]==0xfff0
+    assert len(tiles)<=176 and floors[157]&4
+    if room==0:
+        assert spikes[50]==0xfff0
     actors = (OUT/"stage2a2_state_pal.bin").read_bytes()[64:]
     data = bytes([0,63])+struct.pack(">32H",*colors)+actors
     data += b"".join(tiles).ljust(176*32,bytes(1))
     data += struct.pack(">12608H",*back,*front,*floors,*spikes)
     assert len(data)==30978
-    (OUT/"tower.bin").write_bytes(data)
+    (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 
 
 if __name__=="__main__":
-    build(sample())
+    for room in (0,2):
+        build(sample(room),room)

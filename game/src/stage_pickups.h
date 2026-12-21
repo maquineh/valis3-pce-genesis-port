@@ -36,9 +36,11 @@ static const StagePickup stage_pickup_layout[][3] = {
   [14] = {PICKUP(160,136,ITEM_POWER), PICKUP(376,136,ITEM_FIRE), PICKUP(256,136,ITEM_RECOVER)},
   [15] = {PICKUP(128,152,ITEM_SPEED), PICKUP(304,152,ITEM_RECOVER), PICKUP(248,152,ITEM_RECOVER)},
 #ifdef TOWER_ROOM
+  [18] = {PICKUP(40,2344,ITEM_RECOVER),PICKUP(112,1528,ITEM_RECOVER),PICKUP(48,1032,ITEM_RECOVER)},
   [17] = {PICKUP(32,2216,ITEM_RECOVER),PICKUP(128,1768,ITEM_1UP),PICKUP(208,968,ITEM_RECOVER)},
 #endif
-  [16] = {PICKUP(80,120,ITEM_THUNDER), PICKUP(368,168,ITEM_LARGE_MP), PICKUP(272,168,ITEM_RECOVER)},
+  [16] = {PICKUP(80,120,ITEM_THUNDER), PICKUP(544,168,ITEM_RECOVER), PICKUP(1440,168,ITEM_RECOVER)},
+  [19] = {PICKUP(128,152,ITEM_RECOVER), PICKUP(336,120,ITEM_POWER), PICKUP(1104,168,ITEM_RECOVER)},
   [FILE_STAGE3A_MMD] = {ITEM_CRATE(88,152,ITEM_POWER), PICKUP(112,152,ITEM_1UP), PICKUP(320,152,ITEM_ICE)},
   [FILE_STAGE4A_MMD] = {PICKUP(96,120,ITEM_LARGE_MP), PICKUP(136,120,ITEM_THUNDER), PICKUP(188,120,ITEM_HEAL)},
   [FILE_STAGE4A_ALT_MMD] = {PICKUP(72,88,ITEM_RECOVER), PICKUP(144,88,ITEM_SMALL_MP), ITEM_CRATE(220,88,ITEM_SPEED)},
@@ -168,6 +170,8 @@ static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
 {
   StageAttackStyle style = {campaign_items.power, campaign_items.speed ? 12 : 18,
                             30, 8, 0, 0};
+  /* Small airborne enemies in the towers and galleries inflict half a life cell. */
+  if (pickup_scene>=16 && pickup_scene<=19) style.contact_damage=4;
   if (attack && stage_spell_input()) {
     u8 magic = !crouch && c->attack_cooldown <= 1 ? stage_items_cast(x + 8, y) : 0;
     attack = magic != 0;

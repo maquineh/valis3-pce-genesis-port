@@ -1,0 +1,10 @@
+.section .rodata
+#include <macros.s>
+GLABEL gallery1
+.incbin "../res/gfx/gallery1.bin"
+GLABEL gallery3
+.incbin "../res/gfx/gallery3.bin"
+GLABEL actors
+.incbin "../res/gfx/stage2a2_state_actors.bin",0,13824
+.incbin "../res/gfx/stage2a2_state_actors.bin",29696,1024
+.incbin "../res/gfx/stage3a_state_actors.bin",6144,4096

@@ -8,37 +8,8 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('core','system','cue','artifacts','output'):
-        parser.add_argument('--'+name, type=Path, required=True)
-    parser.add_argument('--pal',action='store_true')
-    parser.add_argument("--spikes",action="store_true")
-    args=parser.parse_args()
-    symbols=(args.artifacts/'build/tower.mmd.elf.sym').read_text()
-    def address(name):
-        return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
-    player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
-    ram=None
-    rows=[]
-    def before(core,n):
-        nonlocal ram
-        if n==2400:
-            ram=core.retro_get_memory_data(2)
-    def after(n,image):
-        if n<2450:
-            return
-        w,h,pitch,fmt,raw=image
-        assert fmt==2
-        pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
-        colors=np.count_nonzero(np.bincount(pixels.ravel()))
-        word=lambda i: ctypes.c_uint16.from_address(ram+i).value
-        rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
-                     word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
-        if n in (2450,2550,2800,3100,3400,3700,3950,4100):
-            gx.write_png(args.output/f'frame-{n}.png',image)
-    events=['600:start:4','2250:start:4']
-    events += [f'{2080+20*i}:left:4' for i in range(8)]
+def tower_route(second=False,spikes=False,initial_delay=2):
+    events=[]
     # Takeoff X, landing X, flight frames, expected floor in 16px units.
     jumps = [
         (112, 184, 39, 152),
@@ -73,27 +44,99 @@ def main():
         (118, 170, 32, 11),
         (170, 170, 42, 7),
     ]
+    if second:
+        jumps=[
+            (32, 32, 39, 152),
+            (32, 32, 39, 147),
+            (32, 32, 39, 142),
+            (32, 72, 32, 136),
+            (72, 72, 39, 131),
+            (72, 104, 32, 125),
+            (104, 68, 32, 119),
+            (56, 36, 32, 113),
+            (36, 36, 42, 109),
+            (36, 104, 39, 104),
+            (104, 104, 42, 100),
+            (104, 104, 42, 96),
+            (104, 104, 42, 92),
+            (104, 100, 42, 88),
+            (100, 100, 32, 82),
+            (100, 100, 32, 76),
+            (88, 52, 32, 70),
+            (52, 52, 39, 65),
+            (40, 36, 32, 59),
+            (36, 36, 39, 54),
+            (36, 40, 32, 48),
+            (40, 40, 32, 42),
+            (64, 136, 45, 39),
+            (136, 136, 32, 33),
+            (120, 100, 32, 27),
+            (100, 168, 45, 24),
+            (168, 116, 32, 18),
+            (88, 84, 50, 17),
+            (84, 88, 32, 11),
+            (88, 88, 42, 7),
+        ]
     n,x=2450,32
     expected=[]
     for start,end,duration,floor in jumps:
         if x!=start:
             events.append(f"{n}:{'left' if x>start else 'right'}:{abs(start-x)//2}")
             n+=abs(start-x)//2
-        delay=2 if n==2490 else 0
+        delay=initial_delay if not expected else 0
         events.append(f"{n}:b:{22+delay}")
         if start!=end:
             events.append(f"{n}:{'left' if start>end else 'right'}:{abs(start-end)//2+delay}")
         n+=duration+delay
         expected.append((n-1,end,floor*16))
         n+=2
-        if args.spikes and floor==52:
+        if spikes and floor==52:
             events.extend([f"{n}:right:30", f"{n}:b:22"])
             break
         if floor==61:
             events.extend([f"{n}:right:9",f"{n+9}:left:9"])
             n+=18
         x=end
-    events += [f'{t}:a:2' for t in range(2450,n,19)]
+    events += [f'{t}:a:2' for t in range(2458 if second else 2450,n,19)]
+    return events,n,expected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('core','system','cue','artifacts','output'):
+        parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--pal',action='store_true')
+    parser.add_argument("--spikes",action="store_true")
+    parser.add_argument("--second",action="store_true")
+    args=parser.parse_args()
+    symbols=(args.artifacts/'build/tower.mmd.elf.sym').read_text()
+    def address(name):
+        return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
+    player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
+    ram=None
+    rows=[]
+    def before(core,n):
+        nonlocal ram
+        if n==2400:
+            ram=core.retro_get_memory_data(2)
+    def after(n,image):
+        if n<2450:
+            return
+        w,h,pitch,fmt,raw=image
+        assert fmt==2
+        pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
+        colors=np.count_nonzero(np.bincount(pixels.ravel()))
+        word=lambda i: ctypes.c_uint16.from_address(ram+i).value
+        rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
+                     word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
+        if n in (2450,2550,2800,3100,3400,3700,3950,4100):
+            gx.write_png(args.output/f'frame-{n}.png',image)
+    events=['600:start:4','2250:start:4']
+    events += [f'{2080+20*i}:left:4' for i in range(8)]
+    if args.second:
+        events=['600:start:4','2250:start:4']+[f'{2060+18*i}:left:4' for i in range(10)]
+    moves,n,expected=tower_route(args.second,args.spikes)
+    events+=moves
     sys.argv=['tower','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
               '--frames',str(n+240),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
@@ -111,7 +154,7 @@ def main():
         contacts=[r for r in rows if n<=r[0]<n+55 and r[3]>=800 and r[2]>=56]
         assert contacts and contacts[-1][6] < rows[n-2450][6], contacts
     else:
-        assert rows[-1][-1]==25
+        assert rows[-1][-1]==(28 if args.second else 25)
 
 if __name__=="__main__":
     main()
