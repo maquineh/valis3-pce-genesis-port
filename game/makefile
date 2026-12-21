@@ -50,6 +50,7 @@ all: \
 	$(DISC_PATH)/stage1a.mmd \
 	$(DISC_PATH)/stage4ax.mmd \
 	$(DISC_PATH)/stage4a.mmd \
+	$(DISC_PATH)/tower.mmd \
 	$(DISC_PATH)/stage2a2.mmd \
 	$(DISC_PATH)/stg2boss.mmd \
 	$(PROJECT_ID).iso
@@ -70,6 +71,7 @@ $(PROJECT_ID).iso: \
 	$(DISC_PATH)/stage1a.mmd \
 	$(DISC_PATH)/stage4ax.mmd \
 	$(DISC_PATH)/stage4a.mmd \
+	$(DISC_PATH)/tower.mmd \
 	$(DISC_PATH)/stage2a2.mmd \
 	$(DISC_PATH)/stg2boss.mmd
 
@@ -159,6 +161,8 @@ $(DISC_PATH)/stage2cb.mmd: \
 	stage2c_b_state.c \
 	stage2c_b_state_res.s \
 	$(DISC_PATH)/ipx.mmd
+
+$(DISC_PATH)/tower.mmd: shared_mmd_layout.s std_init.s tower.c tower_res.s $(DISC_PATH)/ipx.mmd
 
 ## Stage 2A room 2: real .mc1 save-state seaside cliffs
 $(DISC_PATH)/stage2a2.mmd: \

@@ -41,6 +41,10 @@ def u16(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--spawn', nargs=2, type=int, metavar=('X','Y'))
+    parser.add_argument('--room', type=int)
+    parser.add_argument('--sector', type=int, choices=range(304,665,40),
+                        help='Load a different local STG block before running the initializer')
     parser.add_argument('--state', type=Path, default=STATE)
     parser.add_argument('--syscard', type=Path, default=SYSCARD)
     parser.add_argument('--out-dir', type=Path,
@@ -49,7 +53,15 @@ def main():
     args = parser.parse_args()
 
     state = load(args.state)
-    if state['CDRAM'][0xA000:0xA005] != b'STG1A' or state['CDRAM'][0xA011] != 4:
+    if args.sector:
+        from cd_data import read_mode1_user_sectors
+        track = (ROOT/'build/extracted/data/track_02.bin').read_bytes()
+        block = read_mode1_user_sectors(track, args.sector, 40)
+        if block[:3] != b'STG' or not 1 <= block[17] <= 16:
+            parser.error('unexpected stage block header')
+        state['CDRAM'] = state['CDRAM'][:0xa000] + block[:0x6000]
+        state['VRAM'] = bytes(0x2000) + block[0x6000:]
+    elif state['CDRAM'][0xA000:0xA005] != b'STG1A' or state['CDRAM'][0xA011] != 4:
         parser.error('input save must contain the four-room STG1A block')
     if not args.syscard.is_file():
         parser.error(f'System Card ROM not found: {args.syscard}')
@@ -64,7 +76,9 @@ def main():
     static_vram = state['VRAM']
     report = []
 
-    for room in range(4):
+    for room in range(state['CDRAM'][0xa011]):
+        if args.room is not None and args.room != room:
+            continue
         disc = NullDisc()
         emu = PCESystem(disc, verbose=False)
         emu.mem[:len(syscard)] = syscard
@@ -94,6 +108,9 @@ def main():
         cpu.mpr = list(state['MPR'])
         emu._bios_enabled = False
 
+        if args.spawn:
+            addr = 0x10a018 + room*8
+            emu.mem[addr:addr+2] = bytes(args.spawn)
         emu.mem[0x1F0000 + (ROOM_INDEX - 0x2000)] = room
         # RTS pops $7FFE and resumes at the sentinel $7FFF.
         cpu.sp = 0xFD

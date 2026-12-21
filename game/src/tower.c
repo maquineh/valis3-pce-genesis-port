@@ -1,0 +1,208 @@
+#include "shared.h"
+#include "stage_physics.h"
+#include "stage_combat.h"
+#define TOWER_ROOM
+#include "stage_pickups.h"
+#include "scene_save.h"
+#include "resource.h"
+#include "engine.h"
+#include "phase2_video.h"
+#include "phase2_motion.h"
+#include <main/io.def.h>
+#include <main/memmap.h>
+#include <system.h>
+#include "phase2_actor.h"
+
+extern u8 next_module, tower_actors[];
+extern const u16 tower_data[];
+#define REAR (tower_data+65+176*16)
+#define FRONT (REAR+2048)
+#define FLOORS (FRONT+10240)
+#define TRAPS (FLOORS+160)
+StagePhysics stage_player;
+static StageCombat stage_combat;
+static StageEnemy enemies[2];
+static u16 camera_y, tick, last_row, killed;
+static u8 wave, walk;
+
+static void stream(void)
+{
+  /* Keep a 64-row ring around the camera. The back plane wraps independently. */
+  u16 row=camera_y>>3;
+  if (row!=last_row) {
+    u16 begin=row, end=row+29;
+    if (last_row+1==row) begin=end-1;
+    else if (row+1==last_row) end=begin+1;
+    if (end>320) end=320;
+    for (u16 i=begin;i<end;++i) {
+      vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA+64*(i&63))|VRAM_W;
+      for (u16 x=0;x<32;++x) vdp_data_16=FRONT[i*32+x];
+    }
+    last_row=row;
+  }
+  vdp_ctrl_32=VSRAM_W;
+  vdp_data_16=camera_y&511;
+  vdp_data_16=(camera_y>>1)&511;
+}
+
+static void reset(void)
+{
+  stage_player=(StagePhysics){32,2496,0,1};
+  stage_combat_init(&stage_combat,enemies,0,0,0,240,0,0,0,240);
+  stage_combat.hp=campaign_items.hp;
+  camera_y=2336;
+  last_row=999;
+  wave=255;
+  walk=jump_extend=0;
+}
+
+static void move(void)
+{
+  StagePhysics *p=&stage_player;
+  u16 keys=bios_joy1_hold;
+  stage_combat_face(&stage_combat,keys&PAD_LEFT,keys&PAD_RIGHT);
+  s16 x=p->x;
+  u8 jump=p->grounded && (bios_joy1_hit&PAD_B);
+  if (jump && (keys&PAD_DOWN)) stage_slide_start(p,stage_combat.facing);
+  if (p->slide_timer) {
+    --p->slide_timer;
+    x+=p->slide_dir?3:-3;
+  } else {
+    x+=keys&PAD_LEFT?-2:keys&PAD_RIGHT?2:0;
+    if (jump) {
+      jump_extend=21;
+      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_JUMP);
+    }
+  }
+  if (x<0) x=0;
+  if (x>240) x=240;
+  if (jump_extend && (keys&PAD_B)) { p->vy=-20; --jump_extend; }
+  else jump_extend=0;
+  if (p->vy<24) p->vy+=2;
+  s16 step=p->vy/4, feet=p->y+16, dest=feet+(step?step:1);
+  u16 bit=1u<<((x+8)>>4);
+  p->grounded=0;
+  if (dest>=feet) {
+    u16 row=(feet+15)>>4;
+    if (row<160 && dest>=row*16) {
+      if ((TRAPS[row]&bit) && !stage_combat.invulnerable) {
+        stage_combat.hp=stage_combat.hp>8?stage_combat.hp-8:0;
+        stage_combat.invulnerable=60;
+        p->vy=-18;
+        if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
+      } else if (FLOORS[row]&bit) {
+        dest=row*16; p->vy=0; p->grounded=1;
+      }
+    }
+  }
+  if (dest<64) { dest=64; jump_extend=0; p->vy=0; }
+  if (dest>2512) dest=2512;
+  if (x==p->x || !p->grounded) walk=0;
+  else if (++walk>48) walk=1;
+  p->x=x; p->y=dest-16;
+  if (dest<camera_y+110) camera_y=dest>110?dest-110:0;
+  if (dest>camera_y+176) camera_y=dest-176;
+}
+
+static void swarm(void)
+{
+  u8 zone=stage_player.y/320;
+  for (u8 i=0;i<2;++i) {
+    StageEnemy *e=enemies+i;
+    s16 y=zone*320+80+i*144;
+    if (zone!=wave) {
+      *e=(StageEnemy){i?216:24,y,0,240,1,!(killed&(1u<<(zone*2+i))),i==0,0};
+    }
+    if (!e->alive || e->hit_flash) continue;
+    if (!(tick&31)) e->direction=e->x<stage_player.x;
+    e->x+=e->direction?1:-1;
+    if (e->x<=0) e->direction=1;
+    if (e->x>=240) e->direction=0;
+    s16 t=(tick+i*32)&63;
+    e->y=y+(t<32?t:63-t)-16;
+  }
+  wave=zone;
+}
+
+static void draw(void)
+{
+  stream();
+  u8 frame=phase2_pose(&stage_player,stage_combat.attack_flash,walk);
+  u8 flip=!stage_combat.facing;
+  draw_actor(0,176+frame*48,stage_player.x-(flip?40:8),stage_player.y-camera_y-32,
+             64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
+  for (u8 i=0;i<2;++i) {
+    StageEnemy *e=enemies+i;
+    volatile u16 *sat=(volatile u16 *)&bios_sprlist[4+i];
+    s16 y=e->y-camera_y;
+    sat[0]=e->alive && y>-24 && y<232 ? 120+y : 0;
+    sat[1]=0x0f00|(i?0:5);
+    sat[2]=0x4000|(608+((tick>>2)&1)*16)|(e->direction?0x800:0);
+    sat[3]=120+e->x;
+  }
+  u8 last=5;
+  for (u8 i=0;i<stage_combat.hp;i+=8)
+    last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
+  stage_items_draw(last,0,0,-camera_y,256);
+  bios_copy_sprlist();
+}
+
+void main(void)
+{
+  static const vdp_reg regs[]={VDP_REG_PL_SIZE|VDP_PL_W32|0x10,
+    VDP_REG_MODE4,VDP_REG_MODE3,VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS,0};
+  bios_load_vdp_regs_default();
+  bios_load_vdp_regs(regs);
+  bios_vdp_disp_disable();
+  phase2_scroll(0);
+  bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(tower_data+65),176*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(176*32),tower_actors,464*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
+  reset();
+  tick=killed=0;
+  if (engine_resume_position(FILE_TOWER_MMD,&stage_player.x,&stage_player.y)) {
+    camera_y=stage_player.y>144?stage_player.y-144:0;
+    if (camera_y>2336) camera_y=2336;
+    stage_player.grounded=0;
+  }
+  stage_items_begin(FILE_TOWER_MMD,&stage_combat.hp);
+  stage_items_upload();
+  swarm();
+  draw();
+  phase2_reveal((Palette *)tower_data);
+  for (;;) {
+    bios_vblank_wait_default();
+    ++tick;
+    if (stage_combat.game_over) {
+      if (stage_combat.death_timer) --stage_combat.death_timer;
+      else {
+        campaign_lose_life();
+        if (stage_items_game_over()) return;
+        reset();
+        swarm();
+      }
+      draw();
+      continue;
+    }
+    move();
+    swarm();
+    u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
+    stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
+                       32,2496,0,stage_player.slide_timer!=0);
+    for (u8 i=0;i<2;++i) if (!enemies[i].alive) killed|=1u<<(wave*2+i);
+    stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
+                     !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
+    draw();
+    if (stage_player.grounded && stage_player.y==96 && !stage_combat.game_over) {
+      engine_transition_scene(FILE_STAGE5A_MMD,FILE_STAGE5A_MMD,32,160,&next_module);
+      return;
+    }
+    if ((bios_joy1_hit&PAD_START) && !stage_combat.game_over && stage_player.grounded) {
+      engine_save_position(FILE_TOWER_MMD,stage_player.x,stage_player.y);
+      next_module=FILE_GAME_MMD;
+      return;
+    }
+  }
+}

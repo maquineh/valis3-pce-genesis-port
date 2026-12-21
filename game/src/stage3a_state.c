@@ -337,13 +337,13 @@ void main(void)
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
       static const u8 exits[] = {FILE_STAGE3B_MMD, FILE_STAGE4A_MMD,
-                                 FILE_STAGE4C_MMD, FILE_STAGE5A_MMD, FILE_GAME_MMD};
+                                 FILE_STAGE4C_MMD, FILE_TOWER_MMD, FILE_GAME_MMD};
       u8 target = exits[route];
       if (target == FILE_GAME_MMD) {
         engine_stop_cdda();
         next_module = target;
       } else {
-        engine_transition_scene(target, target, 32, route==1 ? 128 : 160, &next_module);
+        engine_transition_scene(target, target, 32, route==1 ? 128 : route==3 ? 2496 : 160, &next_module);
       }
       return;
     }

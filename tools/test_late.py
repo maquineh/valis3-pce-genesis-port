@@ -56,6 +56,6 @@ def main():
     assert rows[0][-1]==21+args.room
     assert any(r[5]==256 for r in rows)
     if args.exit:
-        assert (10,24,25,1)[args.room-1] in {r[-1] for r in rows}
+        assert (10,24,26,1)[args.room-1] in {r[-1] for r in rows}
 if __name__=="__main__":
     main()

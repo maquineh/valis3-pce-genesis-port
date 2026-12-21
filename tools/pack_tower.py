@@ -1,0 +1,80 @@
+"""Recover the first STG5A shaft by sampling the resident PCE room loader."""
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import numpy as np
+from cd_data import read_mode1_user_sectors
+from pce_gfx import bg_tile_pixels
+from pce2md import pce_color_to_md
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "game/res/gfx"
+
+
+def sample():
+    parts = []
+    for i in range(10):
+        dest = ROOT / "build/stg5a-tower" / str(i)
+        subprocess.run([sys.executable, str(ROOT/"tools/probe_stg1a_rooms.py"),
+                        "--state", str(ROOT/"states/stg3a_additional.mc4"),
+                        "--sector", "664", "--room", "0", "--spawn", "2", str(i*16+6),
+                        "--out-dir", str(dest)], check=True)
+        raw = (dest/"room0.vram.bin").read_bytes()
+        bat = np.frombuffer(raw, "<u2")[:4096].reshape(64,64)
+        # The VDC wraps its name table every 512 vertical pixels.
+        start = i%2*32
+        parts.append(bat[start:start+32,:32])
+    return np.vstack(parts)
+
+
+def build(bat):
+    track = (ROOT/"build/extracted/data/track_02.bin").read_bytes()
+    block = read_mode1_user_sectors(track,664,40)
+    assert block[:5] == b"STG5A" and bat.shape == (320,32)
+    palette = [pce_color_to_md(int(i)) for i in np.frombuffer(block[612:1124],"<u2")]
+    colors = palette[:16] + palette[32:48]
+    tiles = [bytes(32)]
+    def tile(word):
+        bank = word >> 12
+        assert bank in (0,2,4)
+        offset = 0x6000 + ((word & 4095)-256)*32
+        pix = bg_tile_pixels(block[offset:offset+32])
+        if bank == 4:
+            pix = [[colors.index(palette[64+i]) if palette[64+i] in colors[:16] else i
+                    for i in row] for row in pix]
+        data = bytes(row[x]*16+row[x+1] for row in pix for x in range(0,8,2))
+        if data not in tiles:
+            tiles.append(data)
+        return tiles.index(data) | (8192 if bank==2 else 0)
+    front, back, floors, spikes = [], [], [], []
+    for y,row in enumerate(bat):
+        for x,w in enumerate(row):
+            # Rear masonry repeats vertically. Retain the arch and traps on A.
+            rear = int(bat[300+(y&1),x])
+            if y<64:
+                back.append(tile(rear))
+            front.append(0 if w==rear else tile(int(w)))
+        if y%2:
+            continue
+        mask = trap = 0
+        for x,value in enumerate(row[::2]):
+            if value in (0x210e,0x410e,0x212d,0x212e,0x212f,0x2141,0x2143,0x2145,
+                         0x014b,0x214b,0x0166,0x016a,0x016c):
+                mask |= 1 << x
+            if value==0x147:
+                trap |= 1 << x
+        floors.append(mask)
+        spikes.append(trap)
+    assert len(tiles)<=176 and floors[157]==65535 and spikes[50]==0xfff0
+    actors = (OUT/"stage2a2_state_pal.bin").read_bytes()[64:]
+    data = bytes([0,63])+struct.pack(">32H",*colors)+actors
+    data += b"".join(tiles).ljust(176*32,bytes(1))
+    data += struct.pack(">12608H",*back,*front,*floors,*spikes)
+    assert len(data)==30978
+    (OUT/"tower.bin").write_bytes(data)
+    print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
+
+
+if __name__=="__main__":
+    build(sample())
