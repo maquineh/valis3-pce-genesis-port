@@ -36,14 +36,20 @@ static unsigned char checkpoint_screens(unsigned char scene)
   if (scene == FILE_TOWER_MMD || scene == FILE_TOWER2_MMD) return 1;
   if (scene == FILE_STAGE5A_MMD) return 12;
   if (scene == FILE_PLANETS_MMD) return 6;
-  if (scene >= FILE_STAGE3B_MMD && scene <= FILE_STAGE5A_MMD) return 2;
+  if (scene == FILE_STAGE4A_MMD || scene == FILE_STAGE4B_MMD || scene == FILE_STAGE4B2_MMD) return 12;
+  if (scene == FILE_STAGE4A2_MMD) return 11;
+  if (scene == FILE_STAGE4B3_MMD) return 6;
+  if (scene == FILE_STAGE4C_MMD) return 16;
+  if (scene == FILE_STAGE4C2_MMD) return 8;
+  if (scene == FILE_STAGE4C3_MMD) return 10;
+  if (scene == FILE_STAGE3B_MMD) return 2;
   if (scene == FILE_STAGE1_MMD) return 8;
   if (scene == FILE_STAGE2_MMD || scene == FILE_STAGE2A2_MMD ||
       scene == FILE_STAGE2C_MMD) return 4;
   if (scene == FILE_STAGE2B_MMD || scene == FILE_STAGE3A_MMD ||
       scene == FILE_STAGE1A_MMD || scene == FILE_STAGE4A_ALT_MMD) return 2;
   if (scene == FILE_STAGE2C_GREEN_MMD || scene == FILE_STAGE2C_B_MMD ||
-      scene == FILE_STAGE4A_MMD || scene == FILE_STAGE2_BOSS_MMD) return 1;
+      scene == FILE_STAGE2_BOSS_MMD) return 1;
   return 0;
 }
 

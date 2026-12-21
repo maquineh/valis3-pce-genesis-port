@@ -65,7 +65,8 @@ static u8 const scene_modules[] = {
   FILE_STAGE2_MMD, FILE_STAGE2A2_MMD, FILE_STAGE2B_MMD,
   FILE_STAGE2C_MMD, FILE_STAGE3A_MMD, FILE_STAGE2C_GREEN_MMD,
   FILE_STAGE2C_B_MMD, FILE_STAGE4A_MMD,
-  FILE_TOWER2_MMD, FILE_PLANETS_MMD,
+  FILE_STAGE4A2_MMD, FILE_STAGE4B2_MMD, FILE_STAGE4B3_MMD,
+  FILE_STAGE4C2_MMD, FILE_STAGE4C3_MMD, FILE_TOWER2_MMD, FILE_PLANETS_MMD,
   FILE_TOWER_MMD, FILE_STAGE3B_MMD, FILE_STAGE4B_MMD, FILE_STAGE4C_MMD, FILE_STAGE5A_MMD,
   FILE_STAGE1A_MMD, FILE_STAGE4A_ALT_MMD, FILE_STAGE2_BOSS_MMD, FILE_STAGE1_MMD
 };
@@ -254,7 +255,10 @@ void main(void)
       if ((hit & PAD_RIGHT) && !(hit & PAD_LEFT))
         scene_index = scene_index + 1 == sizeof(scene_modules) ? 0 : scene_index + 1;
       if (scene_index >= 9) {
-        scene_label[6] = '1'; scene_label[7] = '0' + (scene_index - 9);
+        u8 number=scene_index+1;
+        scene_label[6]='0';
+        while (number>=10) { number-=10; ++scene_label[6]; }
+        scene_label[7]='0'+number;
         scene_label[8] = '>';
       } else {
         scene_label[6] = '1' + scene_index; scene_label[7] = '>'; scene_label[8] = ' ';

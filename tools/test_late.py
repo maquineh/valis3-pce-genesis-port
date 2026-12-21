@@ -1,4 +1,4 @@
-"""Run the late-stage rooms and measure rendered color counts."""
+"""Test STG3B. STG4A-C now have a continuous route in test_stage4.py."""
 import argparse
 import ctypes
 from pathlib import Path
@@ -13,7 +13,7 @@ def main():
     for name in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--pal',action='store_true')
-    parser.add_argument("--room", type=int, choices=range(1,4), default=1)
+    parser.add_argument("--room", type=int, choices=(1,), default=1)
     parser.add_argument("--exit",action="store_true")
     args=parser.parse_args()
     symbols=(args.artifacts/'build/stage3a.mmd.elf.sym').read_text()
@@ -41,10 +41,6 @@ def main():
     events=['600:start:4','2250:start:4','2450:right:235','2484:b:5']
     if args.exit:
         events=['600:start:4','2250:start:4','2450:right:54','2650:right:125','3030:right:64']
-    if args.room==3:
-        if args.exit:
-            events[2:4]=["2450:right:57","2650:right:122"]
-        events.append("2726:b:4" if args.exit else "2580:b:4")
     events += [f'{2100+20*i}:left:4' for i in range(8-args.room)]
     events += [f'{n}:a:2' for n in range(2450,3080 if args.exit else 2750,19)]
     sys.argv=['late','--core',str(args.core),'--system',str(args.system),
@@ -60,6 +56,6 @@ def main():
     assert rows[0][-1]==21+args.room
     assert any(r[5]==256 for r in rows)
     if args.exit:
-        assert (10,24,26)[args.room-1] in {r[-1] for r in rows}
+        assert 10 in {r[-1] for r in rows}
 if __name__=="__main__":
     main()

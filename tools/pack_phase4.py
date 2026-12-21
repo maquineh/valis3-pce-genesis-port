@@ -1,0 +1,150 @@
+"""Pack eight PCE rooms after running probe_phase4_floor.py."""
+import itertools
+import json
+import struct
+from collections import Counter
+from pce2md import pce_color_to_md
+from pce_gfx import bg_tile_pixels
+from pack_late_rooms import distance
+from pathlib import Path
+import contextlib,io,sys
+import numpy as np
+from cd_data import read_mode1_user_sectors
+import probe_stg1a_rooms
+
+ROOT=Path(__file__).resolve().parents[1]
+CACHE=ROOT/"build/phase4-bat"
+OUT=ROOT/"game/res/gfx"
+
+
+def sample(sector,room,block):
+    desc=block[20+8*room:28+8*room]
+    x,y,last,bottom,_,spawn,_,_=desc
+    assert y==bottom and not (last-x)%16
+    parts=[]
+    for col in range(x,last+1,16):
+        dest=CACHE/f"{sector}-{room}"/str(col)
+        path=dest/f"room{room}.vram.bin"
+        if not path.exists():
+            old=sys.argv
+            try:
+                sys.argv=["probe","--sector",str(sector),"--room",str(room),"--spawn",
+                          str(col+8),str(spawn),"--state",str(ROOT/"states/stg3a_additional.mc4"),
+                          "--out-dir",str(dest)]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    probe_stg1a_rooms.main()
+            finally:
+                sys.argv=old
+        bat=np.frombuffer(path.read_bytes(),"<u2")[:4096].reshape(64,64)
+        a,b=(y*2)%64,(col*2)%64
+        parts.append(bat[a:a+32,b:b+32])
+    return np.hstack(parts)
+
+
+def rooms():
+    track=(ROOT/"build/extracted/data/track_02.bin").read_bytes()
+    for sector in [544,584,624]:
+        block=read_mode1_user_sectors(track,sector,40)
+        for room in range(block[17]):
+            yield sector,room,block,sample(sector,room,block)
+
+
+def terrain(sector,room,bat):
+    raw=json.loads((CACHE/f'{sector}-{room}/floor.json').read_text())
+    assert len(raw)==bat.shape[1]
+    values=np.array(raw,dtype=int)
+    if sector==584:
+        # Moving sand may never produce three stable Y samples. Keep its
+        # adjacent slopes connected where the source probe did not settle.
+        good=np.flatnonzero(values)
+        values=np.rint(np.interp(np.arange(len(values)),good,values[good])).astype(int)
+        values=np.minimum(values,224)
+    elif sector==624:
+        # High icicles can obscure support below. Prefer exposed ice on
+        # the lower route where a source drop passed through a moving gap.
+        for i in range(0,len(values),2):
+            tops=np.flatnonzero(bat[::2,i]==0x110)
+            if len(tops) and tops[-1]>=7:
+                for x in (i,i+1):
+                    if not values[x] or values[x]<112:
+                        values[x]=int(tops[-1])*16
+        # The initializer has no active moving objects. Insert individual
+        # floating ice shelves in spans beyond a held jump.
+        cursor=0
+        for solid,g in itertools.groupby(values.copy(),bool):
+            size=len(list(g))
+            if not solid and size>=8:
+                left=values[max(0,cursor-1)] or 176
+                right=values[min(len(values)-1,cursor+size)] or 176
+                count=(size+4)//10
+                for n in range(1,count+1):
+                    x=cursor+n*size//(count+1)-2
+                    top=int(round((left+(right-left)*n/(count+1))/16))*2
+                    values[x:x+4]=top*8
+                    bat[top:top+2,x:x+4]=[[0x110,0x111]*2,[0x130,0x131]*2]
+            cursor+=size
+    return np.where(values,values-32,0)
+
+
+def build(s,r,b,bat):
+    name=f'phase4{"abc"[(s-544)//40]}{r}'
+    bat=bat.copy()
+    heights=terrain(s,r,bat)
+    tiles=[bytes(32)]
+    pal=[pce_color_to_md(int(v)) for v in np.frombuffer(b[612:1124],'<u2')]
+    # Keep the cemetery ground, sand and ice on their own line.
+    grouping={544:{2,3},584:{1,4},624:{0}}[s]
+    images={}
+    used=[Counter(),Counter()]
+    for w,n in Counter(map(int,bat[4:].flat)).items():
+        bank=w>>12
+        line=int(bank in grouping)
+        pos=0x6000+((w&4095)-256)*32
+        assert 0x6000<=pos<len(b)
+        pix=[pal[16*bank+k] if k else None
+             for row in bg_tile_pixels(b[pos:pos+32]) for k in row]
+        images[w]=(line,pix)
+        for c in pix:
+            if c is not None: used[line][c]+=n
+    lines=[[pal[0]]+[c for c,_ in freq.most_common(15)] for freq in used]
+    codes={}
+    for w,(line,pix) in images.items():
+        lut=lines[line]
+        idx=[0 if c is None else min(range(1,len(lut)),key=lambda j:distance(c,lut[j]))
+             for c in pix]
+        t=bytes(a*16+b for a,b in zip(idx[::2],idx[1::2]))
+        if t not in tiles: tiles.append(t)
+        codes[w]=(line<<13)|tiles.index(t)
+    assert len(tiles)<=640
+    front=[]
+    rear=[]
+    for x in range(len(heights)):
+        for y,row in enumerate(bat[4:]):
+            word=int(row[x])
+            # The foreground follows the player. The distant layers repeat
+            # the actual sky or ice wall and scroll at half the camera rate.
+            if s==544:
+                far=y<3 and word>>12 in (0,4)
+            elif s==584:
+                far=y<12
+            else:
+                far=word>>12==2 or word==0x101
+            front.append(0 if far else codes[word])
+            if x<len(heights)//2+16:
+                source=int(row[x])
+                if s==624 and source>>12!=2:
+                    source=0x101
+                rear.append(codes.get(source,0))
+    actors=(OUT/'stage4a_hw2_pal.bin').read_bytes()[64:96]+(OUT/'stage4a_sprite_pal.bin').read_bytes()[:32]
+    data=struct.pack('>HHHH',len(heights)*8,s,r,63)
+    data+=b''.join(struct.pack('>16H',*(line+[0]*(16-len(line)))) for line in lines)+actors
+    data+=b''.join(tiles).ljust(640*32,bytes(1))
+    data+=struct.pack(f'>{len(front)+len(rear)}H',*front,*rear)+bytes(heights.astype('u1'))
+    assert len(data)==8+128+640*32+2*(len(front)+len(rear))+len(heights)
+    (OUT/f'{name}.bin').write_bytes(data)
+    print(name,len(data),len(tiles),'tiles',int(heights[5]),int(heights[-3]))
+
+
+if __name__=='__main__':
+    for spec in rooms():
+        build(*spec)

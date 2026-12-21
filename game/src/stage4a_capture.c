@@ -1,7 +1,8 @@
-/* STG4A captured window: prototype gameplay and collision. */
+/* STG4A-C: streamed rooms with half-speed background. */
 #include "shared.h"
 #include "stage_physics.h"
 #include "stage_combat.h"
+#define PHASE4_WORLD
 #include "stage_pickups.h"
 #include "stage4a_enemy_logic.h"
 #include "stage4a_combat.h"
@@ -16,29 +17,13 @@
 #include <types.h>
 
 extern u8 next_module;
-extern u8 res_stage4a_capture_tiles[];
-extern u8 res_stage4a_capture_pal[];
-extern u8 res_stage4a_capture_maps[];
+extern const u16 phase4_room[];
 extern u8 res_stage4a_sprites[];
-extern u8 res_stage4a_player_anim[];
-extern u8 res_stage4a_skull_anim[];
-extern u8 res_stage4a_column_anim[];
-extern u8 res_stage4a_projectile[];
-extern u8 res_stage4a_sprite_pal[];
-
-#define STAGE_SCREENS 1
-#define STAGE_TILES 286
-#define SCREEN_COLS 32
-#define SCREEN_ROWS 24
-#define PLAYER_TILE 286   /* after the stage art */
+#define PLAYER_TILE 640
 #define ANIM_TILE (PLAYER_TILE + 50)
 #define SKULL_ANIM_TILE (ANIM_TILE + 72)
 #define COLUMN_ANIM_TILE (SKULL_ANIM_TILE + 32)
 #define PROJECTILE_TILE (COLUMN_ANIM_TILE + 80)
-#define BLANK_TILE (PROJECTILE_TILE + 4)
-#define HSCROLL_ADDR 0xBC00
-
-static u8 screen_no;
 static u16 camera_x;
 static u8 anim_tick, player_moving;
 static u8 skull_anim_tick[STAGE_ENEMY_MAX];
@@ -47,142 +32,169 @@ static SkullMotion skull_motion;
 static ColumnShot column_shots[STG4A_SHOTS];
 static Stage4aSword swords[STG4A_SWORDS];
 static u8 column_phase, column_timer, column_recovery;
-static const u8 blank_tile[32] = {0};
+
 StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
-static const StageSurface stage_surfaces[] = { {0,255,144,144} };
-static const StageSolid stage_solids[] = { {512,0,528,192} };
+static u16 width, sector, room, last_a, last_b, zone_base, defeated;
+static const u16 *front,*rear;
+static const u8 *heights;
+static u8 jump_hold;
 #define SPAWN_X 32
-#define SPAWN_Y 128
-#define SCENE_ID FILE_STAGE4A_MMD
-#define STAGE_EXIT_X 224
+#define SCENE_ID next_module
 
-static vdp_reg const stage_vdp_regs[] = {
-    (VDP_REG_PL_SIZE & 0xFF00) | (VDP_PL_W64 | VDP_PL_H32),
-    VDP_REG_MODE4,                    /* 240p, 32-cell screen */
-    0};
+static const vdp_reg stage_vdp_regs[]={
+  VDP_REG_PL_SIZE|VDP_PL_W64|VDP_PL_H32,VDP_REG_MODE4,VDP_REG_MODE3,
+  VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS,0};
 
-/* Screen index s -> pointer to its 32x24 plane A entries (the packed array is
- * STAGE_SCREENS blocks of 32*24 words). */
-static u8 const * screen_map(u8 s)
+static void write_column(const u16 *map,u16 base,u16 x,u16 count)
 {
-  if (s >= STAGE_SCREENS) s = STAGE_SCREENS - 1;
-  u16 idx = (u16)s * (SCREEN_COLS * SCREEN_ROWS);
-  return res_stage4a_capture_maps + (idx << 1);
-}
-static u8 next_screen(u8 s)
-{
-  if (s + 1 >= STAGE_SCREENS) return STAGE_SCREENS - 1;
-  return (u8)(s + 1);
+  if (x>=count) return;
+  vdp_ctrl_32=to_vdp_addr(base+2*(x&63))|VRAM_W;
+  const u16 *p=map+28*x;
+  for (u8 i=0;i<28;++i) vdp_data_16=*p++;
 }
 
-static void draw_screen(u8 col, u8 s)
+static void update_plane(const u16 *map,u16 base,u16 count,u16 col,u16 *last)
 {
-  bios_load_map(
-    to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA
-                + VDP_PLANE_POS(col, 0, Width64)) | VRAM_W,
-    SCREEN_COLS - 1, SCREEN_ROWS - 1, screen_map(s));
+  if (col==*last) return;
+  if (col==*last+1) write_column(map,base,col+32,count);
+  else if (col+1==*last) write_column(map,base,col,count);
+  else for (u16 x=col;x<=col+32;++x) write_column(map,base,x,count);
+  *last=col;
+}
+
+static void stage_scroll(void)
+{
+  camera_x=stage_player.x>120?stage_player.x-120:0;
+  if (camera_x>width-256) camera_x=width-256;
+  vdp_ctrl_16=VDP_REG_AUTOINC|128;
+  update_plane(front,BIOS_VDP_DEFAULT_PLANEA,width/8,camera_x/8,&last_a);
+  update_plane(rear,BIOS_VDP_DEFAULT_PLANEB,width/16+16,camera_x/16,&last_b);
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_16=-camera_x;
+  vdp_data_16=-(camera_x>>1);
+}
+
+static u16 support(u16 x)
+{
+  return heights[x>>3];
+}
+
+/* Combat routines operate in local 12.4 fixed point. Keep a separate
+ * world origin to avoid overflowing the signed X at pixel 2048. */
+static void encounter(u16 base)
+{
+  zone_base=base;
+  u8 pattern=((base>>8)+room+(sector-544)/8)&3;
+  u16 x0=pattern?112:72, x1=pattern?192:160;
+  while (!support(base+x1+8) && x1<232) x1+=8;
+  u16 y0=support(base+x0+8),y1=support(base+x1+8);
+  if (!y0) y0=144;
+  stage_enemies[0]=(StageEnemy){x0,y0-16,0,240,8,pattern<2 && !(defeated&(1u<<(base>>8))),1,0};
+  stage_enemies[1]=(StageEnemy){x1,y1-16,x1,x1,212,y1 && (pattern==2 || (!base && !pattern)),0,0};
+  skull_anim_tick[0]=skull_anim_tick[1]=9;
+  column_anim_tick=11;
+  skull_motion.x=(x0+8)*16;
+  skull_motion.y=y0*16;
+  skull_motion.vx=skull_motion.vy=0;
+  skull_motion.awake=skull_motion.pause=skull_motion.timer=0;
+  column_phase=column_timer=column_recovery=0;
+  for (u8 i=0;i<STG4A_SHOTS;++i) column_shots[i].active=0;
+  for (u8 i=0;i<STG4A_SWORDS;++i) swords[i].life=0;
+}
+
+static void reset(void)
+{
+  stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
+  stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);
+  stage_combat.hp=campaign_items.hp;
+  jump_hold=anim_tick=player_moving=0;
+  last_a=last_b=999;
+  encounter(0);
 }
 
 static void stage_load(void)
 {
-  /* stage art + palette */
-  bios_dma_xfer_word_ram(
-    to_vdp_addr(vram_addr_from_tileidx(0)),
-    &res_stage4a_capture_tiles[0],
-    (STAGE_TILES * 32) >> 1);
-  bios_load_pal_update((Palette *)&res_stage4a_capture_pal[0]);
-
-  /* Captured 32x48 PCE frames, two hardware sprites each, plus HUD tiles. */
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
-                         res_stage4a_sprites, (50 * 32) >> 1);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ANIM_TILE)),
-                         res_stage4a_player_anim, (72 * 32) >> 1);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(SKULL_ANIM_TILE)),
-                         res_stage4a_skull_anim, (32 * 32) >> 1);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(COLUMN_ANIM_TILE)),
-                         res_stage4a_column_anim, (80 * 32) >> 1);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PROJECTILE_TILE)),
-                         res_stage4a_projectile, (4 * 32) >> 1);
-  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(BLANK_TILE)),
-                         blank_tile, sizeof(blank_tile) / 2);
-  {
-    const u16 *sprite_pal = (const u16 *)res_stage4a_sprite_pal;
-    u8 i;
-    for (i=1; i<16; ++i) bios_palette[48+i] = sprite_pal[i];
+  width=phase4_room[0]; sector=phase4_room[1]; room=phase4_room[2];
+  front=phase4_room+68+640*16;
+  rear=front+28*(width/8);
+  heights=(const u8 *)(rear+28*(width/16+16));
+  bios_load_pal_update((Palette *)(phase4_room+3));
+  bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(phase4_room+68),640*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  /* Actor frames are contiguous in stage4a_capture_res.s. */
+  bios_dma_xfer_word_ram(to_vdp_addr(PLAYER_TILE*32),res_stage4a_sprites,238*16);
+  defeated=0;
+  reset();
+  if (engine_resume_position(SCENE_ID,&stage_player.x,&stage_player.y)) {
+    if (stage_player.x>width-16 || !support(stage_player.x+8)) reset();
+    else {
+      stage_player.y=support(stage_player.x+8)-16;
+      encounter(stage_player.x&0xff00);
+    }
   }
-  bios_vdp_update_flags |= BIOS_MASK_COPY_PALETTE;
-
-  /* Clear the 64-cell plane; main repeats this captured screen across it. */
-  bios_plane_fill(
-    to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
-    63, 31, BLANK_TILE);
-  screen_no = 0;
-  camera_x = 0;
-  stage_player.x = SPAWN_X;
-  stage_player.y = SPAWN_Y;
-  stage_player.vy = 0;
-  stage_player.grounded = 0;
-  engine_resume_position(SCENE_ID, &stage_player.x, &stage_player.y);
-  /* A torn or stale CONTINUE coordinate must not place the player outside this capture. */
-  if (stage_player.x > STAGE_SCREENS * 256 - 16 || stage_player.y > 176) {
-    stage_player.x = SPAWN_X; stage_player.y = SPAWN_Y;
-    stage_player.vy = 0; stage_player.grounded = 0;
+  stage_items_begin(sector==544?FILE_STAGE4A_MMD:sector==584?FILE_STAGE4B_MMD:FILE_STAGE4C_MMD,
+                    &stage_combat.hp);
+  phase4_shift=room*3;
+  /* Place pickups on the approaches to jumps and on stable landings. */
+  static const u16 positions[][3]={
+    {800,1568,2224},{752,1408,2112},
+    {760,1568,2296},{768,1536,2304},{384,768,1152},
+    {1112,2088,3072},{528,1016,1624},{688,1280,2072}
+  };
+  for (u8 i=0;i<3;++i) {
+    u16 x=positions[room+(sector==544?0:sector==584?2:5)][i];
+    phase4_pickups[i]=(StagePickup){x,support(x)-8,i==1?ITEM_POWER:ITEM_RECOVER,0,0};
   }
-  stage_combat_init(&stage_combat, stage_enemies,
-                    72,128,0,240, 160,128,160,160);
-  stage_combat.hp=STG4A_PLAYER_HP;
-  stage_enemies[0].hp=8; stage_enemies[1].hp=212;
-  skull_anim_tick[0] = skull_anim_tick[1] = 9;
-  column_anim_tick = 11;
-  skull_motion.x=(72+8)*16; skull_motion.y=(128+16)*16;
-  skull_motion.vx=skull_motion.vy=0;
-  skull_motion.awake=skull_motion.pause=skull_motion.timer=0;
-  column_phase=column_timer=column_recovery=0;
-  { u8 i; for (i=0; i<STG4A_SHOTS; ++i) column_shots[i].active=0; }
-  { u8 i; for (i=0; i<STG4A_SWORDS; ++i) swords[i].life=0; }
+}
 
-  /* plane B stays clear behind the stage */
-  bios_plane_fill(
-    to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
-    63, 31, BLANK_TILE);
+static void move(void)
+{
+  StagePhysics *p=&stage_player;
+  s16 x=p->x,feet=p->y+16;
+  if (bios_joy1_hold&PAD_LEFT) x-=2;
+  if (bios_joy1_hold&PAD_RIGHT) x+=2;
+  if (x<0) x=0;
+  if (x>width-16) x=width-16;
+  if (p->grounded && (bios_joy1_hit&PAD_B)) jump_hold=18;
+  if (jump_hold && (bios_joy1_hold&PAD_B)) { p->vy=-20; --jump_hold; }
+  else jump_hold=0;
+  if (p->vy<24) p->vy+=2;
+  s16 step=p->vy/4, dest=feet+(step?step:1);
+  s16 floor=support(x+8);
+  if (p->grounded && floor && feet>floor+8) {
+    x=p->x;
+    floor=support(x+8);
+  }
+  if (floor && step>=0 && feet<=floor+8 && (dest>=floor || (p->grounded && floor<=feet+8))) {
+    dest=floor; p->grounded=1; p->vy=0;
+  } else p->grounded=0;
+  if (dest<48) { dest=48; p->vy=0; jump_hold=0; }
+  if (dest>232) { stage_combat.hp=0; stage_combat_set_dead(&stage_combat,1); }
+  p->x=x; p->y=dest-16;
 }
 
 static void stage_input(void)
 {
-  u8 previous_screen = screen_no;
-  u16 previous_x = stage_player.x;
+  u16 previous_x=stage_player.x;
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
     if (!campaign_lose_life()) return;
-    stage_player.x=SPAWN_X; stage_player.y=SPAWN_Y;
-    stage_player.vy=0; stage_player.grounded=0;
-    stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
-    stage_combat.hp=campaign_items.hp; stage_combat.invulnerable=90;
-    stage_enemies[0].hp=8; stage_enemies[1].hp=212;
-    skull_anim_tick[0] = skull_anim_tick[1] = 9;
-    column_anim_tick = 11;
-    skull_motion.x=(stage_enemies[0].x+8)*16; skull_motion.y=(stage_enemies[0].y+16)*16;
-    skull_motion.vx=skull_motion.vy=0;
-    skull_motion.awake=skull_motion.pause=skull_motion.timer=0;
-    column_phase=column_timer=column_recovery=0;
-    { u8 i; for (i=0; i<STG4A_SHOTS; ++i) column_shots[i].active=0; }
-    { u8 i; for (i=0; i<STG4A_SWORDS; ++i) swords[i].life=0; }
+    reset();
+    stage_combat.invulnerable=90;
   }
-  stage_combat_face(&stage_combat, bios_joy1_hold & PAD_LEFT,
-                    bios_joy1_hold & PAD_RIGHT);
-  stage_physics_step(&stage_player, stage_surfaces,
-                     sizeof(stage_surfaces) / sizeof(stage_surfaces[0]),
-                     stage_solids, sizeof(stage_solids) / sizeof(stage_solids[0]),
-                     STAGE_SCREENS * 256, bios_joy1_hold & PAD_LEFT,
-                     bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
-                     SPAWN_X, SPAWN_Y);
+  stage_combat_face(&stage_combat,bios_joy1_hold&PAD_LEFT,bios_joy1_hold&PAD_RIGHT);
+  move();
+  if ((stage_player.x&0xff00)!=zone_base) encounter(stage_player.x&0xff00);
+  u16 local_x=stage_player.x-zone_base;
+
   player_moving = stage_player.x != previous_x;
   if (player_moving) ++anim_tick;
   {
     if (stage_enemies[0].alive && !stage_enemies[0].hit_flash)
-      stg4a_skull_step(&skull_motion, stage_player.x+8, stage_player.y+16);
+      stg4a_skull_step(&skull_motion, local_x+8, stage_player.y+16);
     else if (skull_motion.pause) --skull_motion.pause;
     stage_enemies[0].x=skull_motion.x/16-8;
     stage_enemies[0].y=skull_motion.y/16-16;
@@ -211,7 +223,7 @@ static void stage_input(void)
       if (magic == ITEM_FIRE || magic == ITEM_THUNDER) damage += 2;
     }
     stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
-                            swords, stage_player.x, stage_player.y, attack, column_recovery,
+                            swords, local_x, stage_player.y, attack, column_recovery,
                             damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE);
   }
   {
@@ -223,14 +235,7 @@ static void stage_input(void)
   }
   if (stage_enemies[1].alive && ++column_anim_tick >= 12)
     column_anim_tick = 0;
-  camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
-  if (camera_x > (STAGE_SCREENS - 1) * 256)
-    camera_x = (STAGE_SCREENS - 1) * 256;
-  screen_no = camera_x >> 8;
-  if (screen_no != previous_screen) {
-    draw_screen(0, screen_no);
-    draw_screen(SCREEN_COLS, next_screen(screen_no));
-  }
+  if (!stage_enemies[0].alive) defeated |= 1u << (zone_base>>8);
 }
 
 static void player_draw(void)
@@ -263,7 +268,7 @@ static void player_draw(void)
     bios_sprlist[slot].h_flip = !stage_enemies[0].direction;
     bios_sprlist[slot].width=3; bios_sprlist[slot].height=3;
     if (stage_enemies[0].alive && skull_motion.awake && !(stage_enemies[0].hit_flash & 1)) {
-      bios_sprlist[slot].pos_x=128 + stage_enemies[0].x - camera_x - 8;
+      bios_sprlist[slot].pos_x=128 + stage_enemies[0].x + zone_base - camera_x - 8;
       bios_sprlist[slot].pos_y=128 + stage_enemies[0].y - 16;
     }
   }
@@ -274,7 +279,7 @@ static void player_draw(void)
     bios_sprlist[slot].palette=2;
     bios_sprlist[slot].width=3; bios_sprlist[slot].height=i==2 ? 1 : 3;
     if (stage_enemies[1].alive && !(stage_enemies[1].hit_flash & 1)) {
-      bios_sprlist[slot].pos_x=128 + stage_enemies[1].x - camera_x - 8;
+      bios_sprlist[slot].pos_x=128 + stage_enemies[1].x + zone_base - camera_x - 8;
       bios_sprlist[slot].pos_y=128 + stage_enemies[1].y - 64 + i*32;
     }
   }
@@ -284,7 +289,7 @@ static void player_draw(void)
     bios_sprlist[slot].palette=2;
     bios_sprlist[slot].width=1; bios_sprlist[slot].height=1;
     if (column_shots[i].active) {
-      bios_sprlist[slot].pos_x=128 + column_shots[i].x/16 - camera_x - 8;
+      bios_sprlist[slot].pos_x=128 + column_shots[i].x/16 + zone_base - camera_x - 8;
       bios_sprlist[slot].pos_y=128 + column_shots[i].y/16 - 8;
     }
   }
@@ -304,16 +309,12 @@ static void player_draw(void)
       bios_sprlist[slot].pos_y=136;
     }
   }
-  stage_items_draw(9 + STG4A_SHOTS, 0, camera_x, 0, 256);
+  u8 last=9+STG4A_SHOTS;
+  for (i=0;i<STG4A_SWORDS;++i)
+    if (swords[i].life)
+      last=stage_items_sprite(last,swords[i].x/16+zone_base-camera_x-4,swords[i].y/16-4,ITEM_SPARK,256);
+  stage_items_draw(last, 0, camera_x, 0, 256);
   bios_copy_sprlist();
-}
-
-static void stage_scroll(void)
-{
-  u16 hscroll[2];
-  hscroll[0] = -(camera_x & 255);
-  hscroll[1] = hscroll[0];
-  bios_dma_xfer(to_vdp_addr(HSCROLL_ADDR), (const u8 *)hscroll, 2);
 }
 
 void main(void)
@@ -322,13 +323,7 @@ void main(void)
   bios_load_vdp_regs(stage_vdp_regs);
   bios_vdp_disp_disable();
   stage_load();
-  stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
-  camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
-  if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
-  screen_no = camera_x >> 8;
-  draw_screen(0, screen_no);
-  draw_screen(SCREEN_COLS, next_screen(screen_no));
   stage_scroll();
   player_draw();
   bios_vblank_wait_default();
@@ -342,13 +337,16 @@ void main(void)
     if (stage_items_game_over()) return;
     stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                      !stage_combat.game_over, stage_combat.facing, stage_combat.attack_flash);
-    player_draw();
     stage_scroll();
+    player_draw();
 
-    /* The original column recovers instead of being a mandatory kill. */
-    if (!stage_enemies[0].alive && stage_player.x >= STAGE_EXIT_X) {
-      engine_transition_scene(FILE_STAGE4B_MMD, FILE_STAGE4B_MMD, 32, 128,
-                              &next_module);
+    if (stage_combat.game_over || !stage_player.grounded) continue;
+    if (stage_player.x>=width-32) {
+      static const u8 next[]={FILE_STAGE4A2_MMD,FILE_STAGE4B_MMD,FILE_STAGE4B2_MMD,
+        FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD,FILE_TOWER_MMD};
+      u8 target=next[room+(sector==544?0:sector==584?2:5)];
+      bios_vdp_disp_disable();
+      engine_transition_scene(target,target,32,target==FILE_TOWER_MMD?2496:128,&next_module);
       return;
     }
 

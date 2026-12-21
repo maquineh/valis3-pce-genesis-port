@@ -19,7 +19,7 @@ static void stg4a_player_damage(StageCombat *c, unsigned char damage)
   if (c->invulnerable || c->game_over || !damage) return;
   c->hp = c->hp > damage ? c->hp-damage : 0;
   c->invulnerable=90;
-  if (!c->hp) { c->game_over=1; c->death_timer=45; }
+  if (!c->hp) stage_combat_set_dead(c,1);
 }
 
 static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *skull,

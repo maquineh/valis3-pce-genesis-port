@@ -105,7 +105,7 @@ Genesis Plus GX tests in both regions:
 * `test_tower.py` checks 31 landings, and `--second` checks 30.
 * `test_gallery.py --room 1 --resume` checks X, feet, grounding, camera,
   HP and module on return from the menu.
-* `test_late.py --room 3 --exit` still enters the first tower from 4C.
+* `test_stage4.py` still enters the first tower from 4C.
 * `test_story_frames.py` with and without `--rescue` still matches all
   482 distinct movie images outside the subtitle area.
 
@@ -114,3 +114,26 @@ and guard are adaptations. The guard uses two captured knight frames.
 The original boss encounter and ending have not been recovered. The
 current exit returns to the menu. The through test begins at STG5A,
 not in a prior stage.
+
+## STG4A-C streamed route
+
+The three room tables at sectors 544, 584 and 624 span 87 screens.
+The cemetery has 12 and 11 screens, the desert 12, 12 and 6, and
+the ice caves 16, 8 and 10. Each room loads its own module and
+streams columns into two 64-cell rings. Plane B scrolls at half speed.
+The two scenery lines leave two palette lines for actors and effects.
+
+To regenerate from the local disc extract and saved PCE state, run
+`python tools/probe_phase4_floor.py` then `python tools/pack_phase4.py`.
+The probe restores RAM before each eight-pixel sample. Missing sand
+samples use interpolation. Extra ice shelves bridge gaps where mobile
+objects were unavailable in the initializer. Enemy placement, the reused
+cemetery skull and column in later rooms, pickups and scrolling ratios
+are provisional. Exact desert and cave encounters remain to be mapped.
+
+In Genesis Plus GX, `test_stage4.py` uses pad input and observes X for
+jump timing during CD stalls. Both regions reached module 26 after
+10, 29, 23, 30, 31, 24, 32 and 33, with living, grounded exits and
+a peak of 47 colors over the sampled route. Separate regional tests
+cover the handoff from 3B (`test_late.py --exit`) and the four rooms
+from the first tower (`test_stage5.py`).

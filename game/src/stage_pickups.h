@@ -50,6 +50,15 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef PICKUP
 
 enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT = 3 };
+#ifdef PHASE4_WORLD
+static StagePickup phase4_pickups[3];
+static u8 phase4_shift;
+#define PICKUP_AT(i) (&phase4_pickups[i])
+#define TAKEN_BIT(i) (1u << (phase4_shift+(i)))
+#else
+#define PICKUP_AT(i) (&stage_pickup_layout[pickup_scene][i])
+#define TAKEN_BIT(i) (1u << (i))
+#endif
 static u8 pickup_scene, drop_ticks[STAGE_PICKUP_COUNT], drop_kind[STAGE_PICKUP_COUNT];
 static u8 pickup_fx, magic_fx, magic_kind;
 static u16 fx_x, fx_y;
@@ -100,8 +109,8 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
   if (!active) return;
   u16 *taken = &campaign_items.collected[pickup_scene];
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
-    const StagePickup *item = &stage_pickup_layout[pickup_scene][i];
-    u16 flag = 1u << i;
+    const StagePickup *item = PICKUP_AT(i);
+    u16 flag = TAKEN_BIT(i);
     if (item->room != room || (*taken & flag)) continue;
     s16 dx = (s16)item->x - (s16)x, dy = (s16)item->y - (s16)feet;
     u8 kind = item->kind;
@@ -153,8 +162,8 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
 {
   u16 taken = campaign_items.collected[pickup_scene];
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
-    const StagePickup *item = &stage_pickup_layout[pickup_scene][i];
-    if (item->room != room || (taken & (1u << i))) continue;
+    const StagePickup *item = PICKUP_AT(i);
+    if (item->room != room || (taken & TAKEN_BIT(i))) continue;
     u8 kind = item->boxed ? (drop_ticks[i] ? drop_kind[i] : ITEM_BOX) : item->kind;
     last = stage_items_sprite(last, item->x - camera - 4, item->y + y_offset - 4, kind, width);
   }

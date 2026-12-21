@@ -50,6 +50,13 @@ all: \
 	$(DISC_PATH)/stage1a.mmd \
 	$(DISC_PATH)/stage4ax.mmd \
 	$(DISC_PATH)/stage4a.mmd \
+	$(DISC_PATH)/stage4a2.mmd \
+	$(DISC_PATH)/stage4b.mmd \
+	$(DISC_PATH)/stage4b2.mmd \
+	$(DISC_PATH)/stage4b3.mmd \
+	$(DISC_PATH)/stage4c.mmd \
+	$(DISC_PATH)/stage4c2.mmd \
+	$(DISC_PATH)/stage4c3.mmd \
 	$(DISC_PATH)/gallery.mmd \
 	$(DISC_PATH)/tower.mmd \
 	$(DISC_PATH)/stage2a2.mmd \
@@ -72,6 +79,13 @@ $(PROJECT_ID).iso: \
 	$(DISC_PATH)/stage1a.mmd \
 	$(DISC_PATH)/stage4ax.mmd \
 	$(DISC_PATH)/stage4a.mmd \
+	$(DISC_PATH)/stage4a2.mmd \
+	$(DISC_PATH)/stage4b.mmd \
+	$(DISC_PATH)/stage4b2.mmd \
+	$(DISC_PATH)/stage4b3.mmd \
+	$(DISC_PATH)/stage4c.mmd \
+	$(DISC_PATH)/stage4c2.mmd \
+	$(DISC_PATH)/stage4c3.mmd \
 	$(DISC_PATH)/gallery.mmd \
 	$(DISC_PATH)/tower.mmd \
 	$(DISC_PATH)/stage2a2.mmd \
@@ -176,13 +190,15 @@ $(DISC_PATH)/stage2a2.mmd: \
 	stage2a2_state_res.s \
 	$(DISC_PATH)/ipx.mmd
 
-## STG4A captured cemetery window
-$(DISC_PATH)/stage4a.mmd: \
-	shared_mmd_layout.s \
-	std_init.s \
-	stage4a_capture.c \
-	stage4a_capture_res.s \
-	$(DISC_PATH)/ipx.mmd
+## Full phase 4 rooms share the resident combat loop.
+$(DISC_PATH)/stage4a.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4a0.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4a2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4a1.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4b.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b0.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4b2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b1.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4b3.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b2.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4c.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c0.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4c2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c1.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4c3.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c2.s $(DISC_PATH)/ipx.mmd
 
 $(DISC_PATH)/stage1a.mmd: \
 	shared_mmd_layout.s \
