@@ -2,14 +2,7 @@
  * the right half of the 4096-pixel cave. */
 static u16 cave_seed;
 
-static u8 stage_random(u16 *seed)
-{
-  u16 v=*seed*3;
-  u16 next=(v&255)+129;
-  u8 random=(v>>8)+v+(next>>8);
-  *seed=(next<<8)|random;
-  return random;
-}
+#include "stage_random.h"
 
 static void ice_burst(GraveActor *a,s16 landing)
 {

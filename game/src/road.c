@@ -138,6 +138,8 @@ static void conversation(void)
 }
 
 #include "aim_angle.h"
+#include "stage_random.h"
+static u16 mirror_seed;
 static u16 mirror_delay, face_tile;
 static u8 pause_turn,rotation, turns, waiting, loaded_face;
 static s16 mirror_vx,mirror_vy;
@@ -149,9 +151,13 @@ static void pursue(void)
   static const s8 wave[]={0,4,8,11,12,11,8,4,0,-4,-8,-11,-12,-11,-8,-4};
   StageEnemy *e=&enemies[9];
   if (mirror_delay) --mirror_delay;
-  if (!e->alive && !mirror_delay && camera_x>=768 && camera_x<3072) {
+  /* $7307 draws before $773B tests the cooldown, even on frames
+   * when there is no free spawn. $9DD2 returns the high product byte. */
+  u8 in_range=camera_x>=768 && camera_x<3072;
+  u8 row=in_range?(stage_random(&mirror_seed)*6)>>8:0;
+  if (!e->alive && !mirror_delay && in_range) {
     u16 x=(camera_x&~15)+320;
-    u16 y=(camera_y&~15)+32+16*((camera_x>>4)%6);
+    u16 y=(camera_y&~15)+32+16*row;
     *e=(StageEnemy){x-8,y-16,0,0,8,1,0,0};
     mirror_delay=360;
     waiting=1; pause_turn=30;
@@ -200,6 +206,7 @@ static void encounters(void)
   if (trial) enemies[0]=(StageEnemy){176,floor_at(184)-16,88,232,12,1,0,0};
   enemies[9].alive=0;
   waiting=0;
+  mirror_seed=0x7a16;
   mirror_delay=0;
   loaded_face=255;
   face_tile=800;

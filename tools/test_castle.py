@@ -13,14 +13,22 @@ from castle_route import plan
 def check_pursuit(path):
     from probe_phase3b import sample_at
     from probe_castle_actors import call,write_work,write_u16,snapshot
-    # Reuse the port's spawn height and player path. Compare the PCE
-    # dispatcher's subpixel pursuit and animation independently of its RNG.
+    # Supply only the observed camera and player path. The PCE chooses
+    # the spawn height before testing the 360-update cooldown.
+    heights=[]
     checked=spawns=0
     poses=set()
-    for n,px,py,x,y,fx,fy,pose,waiting,delay,flash,face in path:
+    for n,px,py,x,y,fx,fy,pose,waiting,delay,flash,face,cx,cy,seed in path:
         if delay==360:
             spawns+=1
-            e=sample_at((x-320)//256,y//16)
+            if spawns==1:
+                e=sample_at(cx//256,cy//16+8)
+            else:
+                for _ in range(359):
+                    e.cpu.a=6
+                    call(e,0x9dd2)
+            write_u16(e,0x29e6,0x29e7,cx*16)
+            write_u16(e,0x29e8,0x29e9,cy*16)
             for i in range(24):
                 write_work(e,0x23d9+i,0)
             e.mem[0x103c3c]=0x60
@@ -29,10 +37,10 @@ def check_pursuit(path):
             call(e,0x7307)
             assert e.read(0x303b)+256*e.read(0x303c)==360
             assert snapshot(e,10)['object_type']==1
-            write_u16(e,0x2870+10,0x2889+10,x*16)
-            write_u16(e,0x283e+10,0x2857+10,y*16)
-            write_u16(e,0x2569+10,0x2582+10,x*16)
-            write_u16(e,0x2537+10,0x2550+10,y*16)
+            assert seed==e.read(0x22d2)+256*e.read(0x22d3),(n,seed)
+            a=snapshot(e,10)
+            assert (x,y)==(a['x_pixels'],a['y_pixels']),(n,x,y,a)
+            heights.append(y-(cy&~15))
             prev=361
         if delay==prev or flash:
             continue
@@ -49,7 +57,7 @@ def check_pursuit(path):
             poses.add(face)
             checked+=1
     assert spawns==4 and checked>=450 and poses==set(range(12))-{1}
-    print('Pursuit',checked,sorted(poses))
+    print('Pursuit',checked,sorted(poses),'heights',heights)
 
 
 def check_road_arcs(block,arcs):
@@ -154,6 +162,7 @@ def main():
     trial_hp=[]
     rotation={}
     pursuit=[]
+    camera=[0,0]
     volley=[]
     flying={}
     impacts=[]
@@ -298,11 +307,13 @@ def main():
             if byte(actor+9) and not byte(symbols['talking']):
                 pursuit.append((n,x+8,word(player+2)+16,word(actor)+8,word(actor+2)+16,
                                 word(actor+4),word(actor+6),byte(symbols['pose']),byte(symbols['waiting']),
-                                word(symbols['mirror_delay']),byte(actor+11),byte(symbols['loaded_face'])))
+                                word(symbols['mirror_delay']),byte(actor+11),byte(symbols['loaded_face']),
+                                *camera,word(symbols['mirror_seed'])))
                 if not byte(symbols['waiting']) and 29<=word(actor)-x<=30 and word(player+6) and abs(word(actor+2)-word(player+2))<25:
                     pressed.update((n+1,gx.BUTTONS[k]) for k in ('down','b'))
                 if byte(symbols['rotation'])<=3 and not byte(symbols['waiting']) and abs(word(actor)-x)<96:
                     gx.write_png(args.output/f'pursuit-{n}.png',video)
+            camera[:]=word(symbols['camera_x']),word(symbols['camera_y'])
             for i in range(17):
                 timer=byte(symbols['drop_ticks']+i)
                 if timer==240 and i not in opened:
