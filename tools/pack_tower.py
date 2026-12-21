@@ -28,6 +28,39 @@ def sample(room=0):
     return np.vstack(parts)
 
 
+def crawler_map(room):
+    """Read the collision bank selected by $417E and classify as $5F64."""
+    from probe_phase2 import capture
+    from probe_castle_actors import call
+    e=capture((664,room,room,4 if not room else 5))
+    call(e,0x417e)
+    rows=[]
+    for y in range(160):
+        screen=e.read(0xa000+(y&240)+room)
+        mask=0
+        for x in range(16):
+            cell=e.read(0xa900+256*screen+16*(y&15)+x)
+            kind=e.read(0xa100+cell)
+            if screen and kind<19 and e.read(0x5f9b+kind)&0xc0:
+                mask|=1<<x
+        rows.append(mask)
+    return struct.pack('>160H',*rows)
+
+
+def crawler_tiles(block):
+    from render_pce_state import decode_sprite
+    from pack_stage_state import pack_sprite
+    vram=bytes(8192)+block[0x6000:]
+    data=bytearray()
+    for f in (57,58,54,55,51,52,48,49):
+        p=struct.unpack_from('<H',block,0x7e4+f*2)[0]-0xa000
+        flags,y,x,pattern=struct.unpack_from('<BbbH',block,p+1)
+        assert (block[p],y,x)==(1,-16,-8)
+        data+=pack_sprite(decode_sprite(vram,pattern,flags<<8,high_byte_first=True))
+    assert len(data)==32*32
+    return data
+
+
 def build(bat,room=0):
     track = (ROOT/"build/extracted/data/track_02.bin").read_bytes()
     block = read_mode1_user_sectors(track,664,40)
@@ -91,6 +124,14 @@ def build(bat,room=0):
         sprites=actor_tiles(664,block)[72*32:]
         assert len(sprites)==292*32
         data+=sprites
+    data+=crawler_map(room)
+    ids=[i for i in range(12,55) if block[0x9dc+i]&15==4 and block[0x980+i]//16==room]
+    assert ids==([49,50] if room else [19,20,21])
+    data+=struct.pack('>H',len(ids))
+    for i in ids:
+        data+=struct.pack('>HH',16*(block[0x980+i]%16)+8,16*(block[0x924+i]+1))
+    if not room:
+        data+=crawler_tiles(block)
     (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 

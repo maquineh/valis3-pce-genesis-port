@@ -101,6 +101,23 @@ def tower_route(second=False,spikes=False,initial_delay=2):
     return events,n,expected
 
 
+def check_crawler(idx,route,room):
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,snapshot
+    e=capture((664,room,room,4 if not room else 5))
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=idx
+    call(e,0x56d2)
+    e.mem[0x103c3c]=0x60
+    for t,actual in enumerate(route):
+        call(e,0x584d)
+        obj=snapshot(e,9)
+        ref=(obj['x_12_4_raw']//8-512*room,obj['y_12_4_raw']//8,obj['current_frame'])
+        assert actual==ref,(idx,t,actual,ref)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
@@ -116,6 +133,8 @@ def main():
     ram=None
     rows=[]
     guards=[(40,2272),(200,864),(120,768)] if args.second else [(216,1776),(216,1040)]
+    paths={k:[] for k in ((49,50) if args.second else (19,20,21))}
+    age=address('crawl_age')
     seen=set()
     moving=set()
     base=address('enemies')
@@ -135,6 +154,16 @@ def main():
         rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
         if rows[-1][-1]==(27 if args.second else 26):
+            byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
+            for i,k in enumerate(paths):
+                e=base+12*(i+3)
+                state=(word(e+4),word(e+6),(57,54,51,48)[byte(e+10)]+(byte(age+i)>>3))
+                if not paths[k] and state[0]%32==16 and state[1]%32==0:
+                    continue
+                if not paths[k] or paths[k][-1]!=state:
+                    paths[k].append(state)
+                    if len(paths[k])==68:
+                        gx.write_png(args.output/f'crawler-{k}.png',image)
             for i,(x,y) in enumerate(guards):
                 e=base+12*i
                 if not 48<=y-word(cam)<224:
@@ -168,6 +197,10 @@ def main():
     for t,x,feet in expected:
         row=rows[t-2450]
         assert row[2:5]==(x,feet,1), (row,(t,x,feet))
+    for k,path in paths.items():
+        print('crawler',k,len(path))
+        assert len(path)>40
+        check_crawler(k,path,2 if args.second else 0)
     print('guards in camera',seen,'moved',moving)
     if not args.spikes:
         assert len(seen)==len(guards)

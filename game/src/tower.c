@@ -1,6 +1,6 @@
 #include "shared.h"
 #include "stage_physics.h"
-#define STAGE_ENEMY_MAX 3
+#define STAGE_ENEMY_MAX 6
 #define GALLERY_ROOM
 #include "stage_combat.h"
 #define TOWER_ROOM
@@ -37,6 +37,63 @@ static u8 knight_floor(s16 x,s16 y)
 }
 #include "stg5_knights.h"
 
+static const u16 *walls;
+static u8 crawl_age[3];
+enum { CRAWL_TILE=608 };
+
+static u8 solid(s16 x,s16 y)
+{
+  return x>=0 && x<16 && y>=0 && y<160 && (walls[y]&(1u<<x));
+}
+
+/* $9890 probes ahead and along the left side, then $5529 moves
+ * half a pixel. left/right store the two half-pixel coordinates. */
+static void crawlers(void)
+{
+  static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+  for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+KNIGHT_COUNT+i;
+    if (!e->alive || e->hit_flash) continue;
+    s16 x=e->left>>5,y=e->right>>5;
+    u8 dir=e->direction;
+    if (solid(x+dx[dir],y+dy[dir])) dir=(dir+1)&3;
+    else if (!solid(x+dy[dir],y-dx[dir])) dir=(dir+3)&3;
+    crawl_age[i]=dir==e->direction?(crawl_age[i]+1)&15:0;
+    e->direction=dir;
+    e->left+=dx[dir];
+    e->right+=dy[dir];
+    e->x=(e->left>>1)-8;
+    e->y=(e->right>>1)-16;
+  }
+}
+
+static u8 draw_crawlers(u8 last)
+{
+  for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+KNIGHT_COUNT+i;
+    s16 y=e->y-camera_y;
+    if (!e->alive || y<=-16 || y>=224 || (e->hit_flash&1)) continue;
+    bios_sprlist[last].next=last+1;
+    volatile u16 *sat=(volatile u16 *)&bios_sprlist[++last];
+    sat[0]=128+y;
+    sat[1]=0x0500;
+    sat[2]=0xc000|(CRAWL_TILE+8*e->direction+4*(crawl_age[i]>>3));
+    sat[3]=128+e->x;
+  }
+  return last;
+}
+
+static void nearby(void)
+{
+  /* Keep health and movement phase across camera changes. Only nearby
+   * enemies can be hit, including by wide spells. */
+  for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
+    StageEnemy *e=enemies+i;
+    s16 y=e->y-camera_y;
+    e->alive=e->hp && y>=-32 && y<=(i<KNIGHT_COUNT?272:240);
+  }
+}
+
 static void stream(void)
 {
   /* Keep a 64-row ring around the camera. The back plane wraps independently. */
@@ -67,12 +124,20 @@ static void reset(void)
   const u16 *records=TRAPS+160;
   knight_seed=0x7a16;
   for (u8 i=0;i<KNIGHT_COUNT;++i) {
-    if (i>=records[0]) { enemies[i].alive=0; continue; }
+    if (i>=records[0]) { enemies[i].alive=enemies[i].hp=0; continue; }
     s16 x=records[1+2*i],feet=records[2+2*i];
     enemies[i]=(StageEnemy){x-8,feet-16,x*2,x,20,1,0,0};
     knight_frame[i]=41;
     knight_recovery[i]=0;
     knight_age[i]=knight_block[i]=0;
+  }
+  const u16 *bugs=walls+160;
+  for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+KNIGHT_COUNT+i;
+    if (i>=bugs[0]) { e->alive=e->hp=0; continue; }
+    s16 x=bugs[1+i*2],feet=bugs[2+i*2];
+    *e=(StageEnemy){x-8,feet-16,2*x,2*feet,4,1,3,0};
+    crawl_age[i]=0;
   }
   walk=jump_extend=0;
 }
@@ -132,7 +197,7 @@ static void draw(void)
   u8 flip=!stage_combat.facing;
   draw_actor(0,176+frame*48,stage_player.x-(flip?40:8),stage_player.y-camera_y-32,
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
-  u8 last=draw_knights();
+  u8 last=draw_crawlers(draw_knights());
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,0,-camera_y,256);
@@ -144,15 +209,19 @@ void main(void)
   static const vdp_reg regs[]={VDP_REG_PL_SIZE|VDP_PL_W32|0x10,
     VDP_REG_MODE4,VDP_REG_MODE3,VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS,0};
   tower_data=next_module==FILE_TOWER2_MMD?tower2_data:tower1_data;
+  const u16 *sprites=tower1_data+30978/2+5;
+  walls=tower_data==tower1_data?sprites+292*16:TRAPS+160+7;
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
   phase2_scroll(0);
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(tower_data+65),176*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(176*32),tower_actors,464*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(176*32),tower_actors,432*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)(tower1_data+30978/2+5),292*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(CRAWL_TILE*32),(u8 *)(sprites+292*16+160+7),32*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)sprites,292*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
   reset();
@@ -164,6 +233,7 @@ void main(void)
   }
   stage_items_begin(next_module,&stage_combat.hp);
   stage_items_upload();
+  nearby();
   knights();
   draw();
   phase2_reveal((Palette *)tower_data);
@@ -176,13 +246,16 @@ void main(void)
         campaign_lose_life();
         if (stage_items_game_over()) return;
         reset();
+        nearby();
         knights();
       }
       draw();
       continue;
     }
     move();
+    nearby();
     knights();
+    crawlers();
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,2496,0,stage_player.slide_timer!=0);

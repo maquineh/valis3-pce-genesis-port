@@ -56,7 +56,9 @@ static void knights(void)
 static u8 gallery_target(u8 i,s16 l,s16 r,s16 top,s16 bottom)
 {
   StageEnemy *e=enemies+i;
-#ifndef TOWER_ROOM
+#ifdef TOWER_ROOM
+  if (i>=KNIGHT_COUNT) return l<e->x+16 && r>e->x && top<e->y+16 && bottom>e->y;
+#else
   if (final_room) return l<=e->x+16 && r>=e->x && top<=e->y+16 && bottom>=e->y;
   if (i>=2) return l<e->x+12 && r>e->x+4 && top<e->y+28 && bottom>e->y-12;
 #endif
@@ -66,7 +68,9 @@ static u8 gallery_target(u8 i,s16 l,s16 r,s16 top,s16 bottom)
 static u8 gallery_contact(u8 i,s16 x,s16 y,u8 normal)
 {
   StageEnemy *e=enemies+i;
-#ifndef TOWER_ROOM
+#ifdef TOWER_ROOM
+  if (i>=KNIGHT_COUNT) return gallery_target(i,x,x+16,y,y+16)?3:0;
+#else
   if (final_room) return x<e->x+16 && x+16>e->x && y<e->y+16 && y+16>e->y?normal:0;
   if (i>=2) return gallery_target(i,x,x+16,y,y+16)?3:0;
 #endif
