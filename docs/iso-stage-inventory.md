@@ -266,12 +266,14 @@ tracks the climb from world Y 2000 to 448. Sampled PCE drops and
 the bridge art agree on a 1:2 rise between X 336 and 3440. The distant
 cloud layer scrolls at half speed. The sky darkens as the stars appear.
 
-The seven English cards condense the statue, justice, truth and courage
+The nine English cards condense the statue, justice, truth and courage
 passages near logical +0xAA0 of sector 504, using the Yuko responses.
 The sentry uses frames $35-$39. The statue and apparitions use $3A-$3C.
-The trial adapts the spinning mirror poses $2F-$34, including a mirrored
-$2F for $31. The mirror fight, projectile patterns, guardian locations,
-timings, sky ramp and staircase support remain approximations. The
+The trial loads 156 extra tiles over the unused bridge actors at 576.
+All mirror poses $29-$34 use their own descriptors. The rotation follows
+the 26 updates at $A774, followed by three repeats of the four-update
+flash at $A778. The number of flashes, teleport and volley timing, HP,
+guardian locations, sky ramp and staircase support remain approximations. The
 source encounter script and other playable character variants still
 need verification.
 
@@ -279,7 +281,7 @@ In Genesis Plus GX, `test_late.py --exit` traverses all 449 eight-pixel
 camera positions, checks white lettering in the dialogue window, verifies
 180 NTSC or 150 PAL updates per card and checks the trial's 12-to-0 HP
 change. `test_castle.py` now drives the uninterrupted route from the
-start of 3A through 3B to 4A (5 -> 34 -> 35 -> 22 -> 36 -> 10).
+start of 3A through 3B to 4A (5 -> 34 -> 35 -> 22 -> 36 -> 46 -> 47 -> 48 -> 10).
 Both regions peaked at 41 colors in the tested route.
 
 ## STG2B forest and lake

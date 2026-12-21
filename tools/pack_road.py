@@ -43,10 +43,23 @@ def build():
         data+=np.array([codes[int(w)] if w else 0 for w in plane.T.flat],dtype='>u2').tobytes()
     (OUT/'road.bin').write_bytes(data)
     hero=(OUT/'castle_actors.bin').read_bytes()
-    actors=hero[:192*32]+actor_tiles(504,block)+hero[-32:]
+    sprites=actor_tiles(504,block)
+    actors=hero[:192*32]+sprites[:332*32]+hero[-32:]
+    from render_pce_state import word
+    cd=bytes(0xa000)+block[:0x6000]
+    timing=bytearray()
+    for address,duration in [(0xa774,26),(0xa778,4)]:
+        ptr=word(cd,address)
+        start=len(timing)
+        for i in reversed(range(cd[ptr])):
+            length,frame=cd[ptr+1+2*i:ptr+3+2*i]
+            assert 0x29<=frame<=0x34
+            timing.extend([frame-0x29]*length)
+        assert len(timing)-start==duration
+    assert len(sprites)==(332+156)*32
     print(len(data),len(tiles),len(actors)//32)
     assert len(actors)==525*32
-    (OUT/'road_sprites.bin').write_bytes(actors)
+    (OUT/'road_sprites.bin').write_bytes(actors+sprites[332*32:]+timing)
 
 
 if __name__=='__main__':

@@ -56,6 +56,8 @@ def main():
     seen=set()
     pages=set()
     trial_hp=[]
+    rotation={}
+    volley=[]
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -95,6 +97,15 @@ def main():
                     pages.add(page)
                     gx.write_png(args.output/f'dialog-{page}.png',video)
             elif not byte(symbols['pan']):
+                if scene==36 and byte(symbols['trial']) and word(symbols['camera_y'])==288:
+                    age=byte(symbols['tick'])
+                    if 1<=age<=39 and age not in rotation:
+                        rotation[age]=byte(symbols['pose'])
+                        gx.write_png(args.output/f'mirror-{age}.png',video)
+                    if age==39:
+                        volley.append([word(symbols['bolts']+8*i+4) for i in range(3)])
+                    if len(rotation)<39:
+                        return
                 dx=word(symbols['enemies'])-word(player)
                 if scene==22 or dx>26:
                     pressed.add((n+1,gx.BUTTONS['right']))
@@ -108,7 +119,7 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['castle','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+12000),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+12800),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -120,7 +131,10 @@ def main():
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
     for row,width in zip(departure,widths):
         assert row[2]>=width-18 and row[4] and 0<row[5]<=24,row
-    assert pages==set(range(7)),pages
+    assert pages==set(range(9)),pages
+    cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
+    assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation
+    assert volley and all(volley[0]),volley
     assert 12 in trial_hp and trial_hp[-1]==0,trial_hp[-8:]
     assert departure[3][2]>=3822 and departure[3][3]==448
     assert departure[4][5]>0

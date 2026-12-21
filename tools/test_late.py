@@ -43,7 +43,7 @@ def main():
         page=byte(dialog) if speaking else -1
         # Use the rendered window, not only the dialogue timer. The
         # opening palette bug displayed dark red in place of white.
-        if scene in (22,36) and page in range(7):
+        if scene in (22,36) and page in range(9):
             letters=pixels[:56,:208]
             if np.count_nonzero(((letters&0xf800)>=0xd000) &
                                 ((letters&0x07e0)>=0x0680) & ((letters&31)>=26))>100:
@@ -68,7 +68,7 @@ def main():
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     sys.argv=['late','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','6800' if args.exit else '3350','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','15200' if args.exit else '3350','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -80,13 +80,13 @@ def main():
     assert rows[0][7]==22
     assert any(r[5]==256 for r in rows)
     if args.exit:
-        assert scenes==[22,36,10]
-        assert legible==set(range(7)),legible
+        assert scenes==[22,36,46,47,48,10]
+        assert legible==set(range(9)),legible
         assert all(any(r[7]==22 and r[5]==x for r in rows) for x in range(0,3585,8))
         assert any(r[7]==36 and r[11]==12 and r[8]==288 for r in rows)
         assert any(r[7]==22 and r[2]>=3822 and r[3]==448 and r[6] for r in rows)
         assert any(r[7]==36 and r[8]==288 and r[6] and r[11]==0 for r in rows)
-        for page in range(7):
+        for page in range(9):
             assert sum(r[9]==page and r[7] in (22,36) for r in rows)==(150 if args.pal else 180),page
 
 if __name__=="__main__":

@@ -19,7 +19,7 @@
 extern u8 next_module;
 extern const u16 road_map[];
 extern u8 road_sprites[];
-enum { HERO=384, SENTRY=576, STATUE=704, GIRL=736, SAGE=768, MIRROR=800,
+enum { HERO=384, SENTRY=576, STATUE=704, GIRL=736, SAGE=768,
        HEART=908, FONT=1000, GATE=FILE_TRIAL_MMD };
 #define FRONT (road_map+65+384*16)
 #define REAR (FRONT+480*64)
@@ -97,8 +97,10 @@ static const char *const lines[][3]={
   {"YUKO","JUSTICE. THE PRAYERS OF THE","WEAK. THE DUTY OF THE STRONG."},
   {"APPARITION","WHAT DO YOU SEEK?",""},
   {"YUKO","TRUTH. A LIGHT IN THE DARK.","THE FOUNDATION OF PEACE."},
-  {"THE FINAL TRIAL","YOU STILL NEED COURAGE.","SHOW ME YOUR COURAGE!"},
-  {"THE FINAL TRIAL","THIS LAST TEST IS ONLY THE","PRELUDE TO YOUR DESTINY."}
+  {"NIZETTI","YOU STILL NEED COURAGE.","SHOW ME YOUR COURAGE!"},
+  {"NIZETTI","THIS LAST TEST IS ONLY THE","PRELUDE TO YOUR DESTINY."},
+  {"YUKO","...REIKO?",""},
+  {"YUKO","LADY VALIA...",""}
 };
 
 static void show(u8 id)
@@ -125,6 +127,7 @@ static void conversation(void)
 {
   if (--delay && !(bios_joy1_hit&PAD_START)) return;
   if (dialog==1 || dialog==3 || dialog==5) { show(dialog+1); return; }
+  if (dialog==2 || dialog==4) { show(dialog==2?7:8); return; }
   vdp_ctrl_16=VDP_REG_WIN_VPOS;
   talking=0;
 }
@@ -162,6 +165,9 @@ static void load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(road_map+65),384*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),road_sprites,525*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  if (trial)
+    bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+525*32,156*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   for (u8 i=0;i<sizeof(caption_font)/8;++i) {
@@ -236,7 +242,13 @@ static void challenge(void)
   if (!e->alive || e->hit_flash || dx>160 || dx < -160) return;
   e->direction=dx>=0;
   if (trial) {
-    if (tick==24) {
+    /* $A774 rotates the mirror, $A778 flashes its face before the volley. */
+    const u8 *sequence=road_sprites+681*32;
+    if (tick<26) pose=sequence[tick];
+    else if (tick<38) pose=sequence[26+((tick-26)&3)];
+    else if (tick>=100 && tick<126) pose=sequence[tick-100];
+    else pose=0;
+    if (tick==38) {
       for (u8 i=0;i<3;++i)
         bolts[i]=(Bolt){e->x+8,e->y-8,dx<0?-2:2,(s16)i-1};
     }
@@ -329,13 +341,13 @@ static void draw(u16 previous)
     if (trial) {
       if (talking) narrow(4,SAGE,x-16,y,4,8,0);
       else {
-        u8 t=tick&31;
-        if (t<8) draw_actor(4,MIRROR+24,x-24,y-48,48,48,2,0,1,14);
-        else if (t<13) narrow(4,MIRROR,x-16,y,4,6,1);
-        else if (t<16) narrow(4,MIRROR+60,x-8,y,2,6,0);
-        else if (t<21) narrow(4,MIRROR+72,x-8,y,2,6,0);
-        else if (t<26) narrow(4,MIRROR+84,x-16,y,4,6,0);
-        else narrow(4,MIRROR,x-16,y,4,6,0);
+        /* Slot, width and origin follow each descriptor, including the
+         * asymmetric back faces. All pieces already carry the source flip. */
+        static const u16 art[]={576,612,648,672,684,696,800,824,708,860,872,884};
+        static const u8 widths[]={6,6,4,2,2,2,4,6,4,2,2,4};
+        static const u8 origins[]={24,24,16,8,8,8,16,24,16,9,9,17};
+        if (widths[pose]==6) draw_actor(4,art[pose],x-24,y-48,48,48,2,0,1,14);
+        else narrow(4,art[pose],x-origins[pose],y,widths[pose],6,0);
       }
     } else if (pose==4) {
       for (u8 i=0;i<2;++i) {
@@ -351,7 +363,7 @@ static void draw(u16 previous)
       }
     } else narrow(4,SENTRY+24*pose,x-16,y,4,6,!e->direction);
   }
-  if (talking && !trial) {
+  if (talking && !trial && dialog<7) {
     u16 nx=stage_player.x+72;
     narrow(8,!dialog?STATUE:dialog<3?GIRL:SAGE,nx-camera_x-16,floor_at(nx)-camera_y,4,8,0);
   }

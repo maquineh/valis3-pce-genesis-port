@@ -157,6 +157,13 @@ def actor_tiles(sector,block):
         for f in (0x32,0x33):
             pose(f,16,48,9,48)
         pose(0x34,32,48,17,48)
+        # The trial reuses the bridge sentry and statue VRAM.
+        for f in (0x29,0x2a):
+            pose(f,48,48,24,48)
+        pose(0x2b,32,48,16,48)
+        for f in (0x2c,0x2d,0x2e):
+            pose(f,16,48,8,48)
+        pose(0x31,32,48,16,48)
     elif sector==584:
         for f in range(0x40,0x46):
             pose(f,64 if f<0x44 else 80,48,24,48)
