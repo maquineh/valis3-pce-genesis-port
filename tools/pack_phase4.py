@@ -228,6 +228,45 @@ def encode_tiles(b,bat,grouping):
     return tiles,lines,codes
 
 
+def cemetery(block,room):
+    """Encode original descriptor pieces once, sharing the long lightning strips."""
+    from render_pce_state import word,decode_sprite
+    from pack_stage_state import pack_sprite
+    cd=bytes(40960)+block
+    vram=bytes(8192)+block[0x6000:]
+    tiles=bytearray()
+    index={}
+    descriptors=bytearray()
+    for frame in (41,42,43,44,47,48,49,*range(55,63)):
+        p=word(cd,0xa7e4+2*frame)
+        pieces=[]
+        for i in range(cd[p]):
+            flags,y,x,pat=struct.unpack_from('<BbbH',cd,p+1+i*5)
+            pixels=decode_sprite(vram,pat,flags<<8,high_byte_first=True)
+            for j in range(0,len(pixels),32):
+                rows=pixels[j:j+32]
+                raw=bytes(pack_sprite(rows))
+                if raw not in index:
+                    index[raw]=976+len(tiles)//32
+                    tiles.extend(raw)
+                pieces.append(struct.pack('>HbbBB',index[raw],x,y+j,len(rows[0])//8,len(rows)//8))
+        assert len(pieces)<=8
+        descriptors+=b''.join(pieces).ljust(48,bytes(1))
+    assert len(tiles)<=304*32,len(tiles)
+    records=[]
+    for i in range(12,60):
+        row=block[0x924+i]
+        if row//16!=room*2:
+            continue
+        kind=block[0x9dc+i]&15
+        src=156+19*kind
+        assert kind in range(3,9)
+        records.append(struct.pack('>HBBBB',16*block[0x980+i],16*(row%16)-16,
+                                   kind,block[src+16],block[src+18]))
+    assert len(records)==(27 if room else 21)
+    return struct.pack('>HH',len(tiles)//2,len(records))+tiles+descriptors+b''.join(records)
+
+
 def build(s,r,b,bat):
     name=f'phase4{"abc"[(s-544)//40]}{r}'
     bat=bat.copy()
@@ -265,7 +304,9 @@ def build(s,r,b,bat):
     data+=b''.join(tiles).ljust(640*32,bytes(1))
     data+=struct.pack(f'>{len(front)+len(rear)}H',*front,*rear)+bytes(heights.astype('u1'))
     assert len(data)==8+128+640*32+2*(len(front)+len(rear))+len(heights)
-    if s!=544:
+    if s==544:
+        data+=cemetery(b,r)
+    else:
         sprites=actor_tiles(s,b)
         assert len(sprites)==32*(384 if s==584 else 152)
         data+=sprites

@@ -7,6 +7,39 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
+def cemetery_reference():
+    from probe_castle_actors import (ROOT,
+                                     call,write_work,write_u16,snapshot,signed8)
+    from pack_phase4 import read_mode1_user_sectors
+    block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),544,40)
+    records=[[],[]]
+    for index in range(12,60):
+        y=block[0x924+index]
+        records[y//32].append((block[0x980+index]*16+8,(y%16)*16-16,block[0x9dc+index]))
+    cycles={}
+    from probe_phase2 import capture
+    for index,count in ((17,142),(29,24),(34,150),(43,150)):
+        e=capture((544,0,5,0))
+        e.mem[0x103c3c]=0x60
+        for i in range(24):
+            write_work(e,0x23d9+i,0)
+        e.cpu.x=9
+        e.cpu.y=index
+        call(e,0x56d2)
+        a=snapshot(e,9)
+        write_u16(e,0x2568,0x2581,a['x_12_4_raw']+160)
+        write_u16(e,0x2536,0x254f,a['y_12_4_raw'])
+        samples=[]
+        for t in range(count):
+            write_work(e,0x22d0,t)
+            call(e,0x584d)
+            frame=snapshot(e,9)['current_frame']
+            offset=(signed8(e.read(0x25b4+9))*256+e.read(0x259b+9))//16
+            samples.append((0 if frame==255 else frame,offset))
+        cycles[a['object_type']]=samples
+    return records,cycles
+
+
 def route(name):
     data=(Path(__file__).resolve().parents[1]/'game/res/gfx'/f'phase4{name}.bin').read_bytes()
     width=int.from_bytes(data[:2],'big')
@@ -21,7 +54,13 @@ def main():
     for key in ('core','system','cue','artifacts','output'):
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--pal',action='store_true')
+    parser.add_argument('--source',action='store_true')
     args = parser.parse_args()
+    if args.source:
+        records,cycles=cemetery_reference()
+        checked={k:set() for k in cycles}
+    graves=[set(),set()]
+    poses=set()
     from test_story_frames import ActPlayback
     movie=ActPlayback(args.artifacts,17)
     events=['600:start:4','2250:start:4']+[f'{2060+15*i}:right:4' for i in range(8)]
@@ -78,6 +117,32 @@ def main():
         def byte(index):
             return ctypes.c_uint8.from_address(ram+(index^1)).value
         sector=word(symbols['sector'])
+        if scene in (10,29) and sector==544 and word(symbols['room'])==int(scene==29):
+            r=int(scene==29)
+            for i in range(8):
+                actor=symbols['grave']+26*i
+                kind=byte(actor+18)
+                if not kind:
+                    continue
+                index=byte(actor+19)
+                frame=byte(actor+22)
+                if frame and frame not in poses:
+                    gx.write_png(args.output/f'cemetery-{frame}.png',video)
+                    poses.add(frame)
+                graves[r].add(index)
+                if not args.source:
+                    continue
+                x,y,source_kind=records[r][index]
+                assert kind==source_kind,(n,r,index,kind,source_kind)
+                if kind!=6:
+                    assert word(actor+12)==x
+                if kind in cycles:
+                    tick=word(actor+16)
+                    if kind==3 and (not tick or byte(actor+25)):
+                        continue
+                    j=(tick or len(cycles[kind]))-1
+                    assert (frame,word(actor+14)-y)==cycles[kind][j],(n,r,index,kind,tick,frame,y,word(actor+14))
+                    checked[kind].add(j)
         if scene in (23,30,31,24,32,33) and sector in (584,624):
             enemies=symbols['stage_enemies']
             if scene==33 and byte(symbols['ice_active']):
@@ -124,6 +189,12 @@ def main():
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    print('Cemetery',list(map(len,graves)),sorted(poses))
+    if args.source:
+        print('Hazards',{k:len(v) for k,v in checked.items()})
+        for kind,cycle in cycles.items():
+            assert checked[kind]==set(range(len(cycle)-(kind==3))),kind
+    assert graves==[set(range(21)),set(range(27))],graves
     movie.finish()
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[10,29,23,30,31,24,32,33,49,26]

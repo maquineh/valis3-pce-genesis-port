@@ -199,8 +199,21 @@ To regenerate from the local disc extract and saved PCE state, run
 `python tools/probe_phase4_floor.py` then `python tools/pack_phase4.py`.
 The probe restores RAM before each eight-pixel sample. Missing sand
 samples use interpolation. Extra ice shelves bridge gaps where mobile
-objects were unavailable in the initializer. Enemy placement, pickups, scrolling ratios and attack distances
-are provisional.
+objects were unavailable in the initializer. Pickups, scrolling ratios
+and attack distances remain provisional.
+
+STG4A reads 21 and 27 records from sector 544. The cemetery retains
+eight concurrent actors across screen edges. Skulls and shots use
+camera-relative Q4 coordinates to avoid overflow at pixel 2048.
+Frames $29-$2C and $37-$3E use shared pattern data with per-piece
+coordinates. Run `tools/test_stage4.py --source` with the disc and
+checkpoint available. The two regional routes visit all 48 records,
+compare 141 falling-trap updates, 24 ground animation updates and
+two 150-update lightning cycles with the PC Engine dispatcher,
+then enter stage 5 after the Ashura duel. Peak color count was 45.
+The route does not exercise the full column collapse and recovery
+or verify every contact. Placement in the desert and caves remains
+provisional.
 
 STG4B uses its own desert fighter ($40-$45) and leaping fish ($48-$4A).
 STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
