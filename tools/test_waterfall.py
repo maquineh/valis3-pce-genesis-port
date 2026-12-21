@@ -8,6 +8,29 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
+def scorpion_reference():
+    """Run a close target through the resident STG2A $84CE handler."""
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    e=capture((344,0,1,0))
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.mem[0x103c3c]=0x60
+    for addr,value in [(0xd0,3),(0xd2,0),(0xd3,0x1c),(0xd6,0),(0xd7,0x15)]:
+        write_work(e,0x2000+addr,value)
+    e.cpu.x=9
+    call(e,0x55a4)
+    write_u16(e,0x2568,0x2581,424*16)
+    write_u16(e,0x2536,0x254f,336*16)
+    poses=[]
+    for i in range(72):
+        write_work(e,0x22d0,i)
+        call(e,0x584d)
+        poses.append(snapshot(e,10)['current_frame']-51)
+    assert poses[:36]==poses[36:]
+    return poses[:36]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
@@ -19,7 +42,10 @@ def main():
     coast_save=None
     coast_restored=False
     parser.add_argument('--pickup',action='store_true')
+    parser.add_argument('--source',action='store_true')
     args=parser.parse_args()
+    reference=scorpion_reference() if args.source else []
+    strikes={3:set(),7:set()}
     recovery=0
     detour=0
     saved=None
@@ -28,11 +54,13 @@ def main():
     def address(name):
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
     player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
+    actor={7:(address('sting_tick'),address('pose'))}
     drops=address('drop_ticks')
     fx=address('pickup_fx')
     observations=[]
     symbols=(args.artifacts/'build/stage2.mmd.elf.sym').read_text()
     coast,health=map(address,('stage_player','stage_combat'))
+    actor[3]=(address('sting_tick'),address('scorpion_pose'))
     plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
           (1456,16),(1740,22),(1948,29),(2110,15),(2230,14),(2310,0),(2400,17),(2560,16),(2720,29)]
     jumps=plan.copy()
@@ -69,6 +97,11 @@ def main():
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value))
         scene=ctypes.c_uint8.from_address(ram+(0xf500^1)).value
         rows[-1]+= (scene,)
+        if reference and scene in actor and colors>10 and (scene==3 or (word(player)<=240 and word(cam)<=2336 and word(player+6)<=1)):
+            tick,pose=(ctypes.c_uint8.from_address(ram+(a^1)).value for a in actor[scene])
+            if tick:
+                assert 1<=tick<=35 and pose==reference[tick-1],(scene,n,tick,pose)
+                strikes[scene].add(tick)
         if n%100==0:
             gx.write_png(args.output/f'frame-{n}.png',image)
         if scene==3 and n>=2500:
@@ -173,6 +206,9 @@ def main():
         print('box',observations[:4],observations[22:27])
         assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
         assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
+    if reference:
+        print('Scorpion ticks',list(map(len,strikes.values())))
+        assert all(seen==set(range(1,36)) for seen in strikes.values()),strikes
     print('coast',max(r[2] for r in coast_rows),jumps[:1])
     assert any(3020<=r[2]<=3056 and r[3]==192 for r in coast_rows)
     if args.coast_resume:

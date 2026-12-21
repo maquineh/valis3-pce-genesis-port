@@ -122,7 +122,14 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
-      c->hp = c->hp > style.contact_damage ? c->hp - style.contact_damage : 0;
+#if defined(COAST_WORLD)
+      unsigned char damage=i?2:4;
+#elif defined(WATERFALL_ROOM)
+      unsigned char damage=i?4:2;
+#else
+      unsigned char damage=style.contact_damage;
+#endif
+      c->hp = c->hp > damage ? c->hp - damage : 0;
       c->invulnerable=60;
 #endif
       if (!c->hp) { stage_combat_set_dead(c, 1); return 0; }

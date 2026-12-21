@@ -1,7 +1,7 @@
 #include "shared.h"
 #include "stage_physics.h"
-#include "stage_combat.h"
 #define WATERFALL_ROOM
+#include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"
@@ -30,7 +30,8 @@ static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 static u16 camera_y, water, clock_tick;
 static u8 flying,section,crest;
 static u16 cleared;
-static u8 walk_tick, shown_hp, defeated, attack_tick, pose;
+#include "coast_scorpion.h"
+static u8 walk_tick, shown_hp, defeated, pose;
 static s16 dart_x, dart_y, dart_v;
 extern const u16 falls[];
 static u16 first_row;
@@ -77,7 +78,8 @@ static void restart(void)
   flying = 0;
   section=255;
   cleared=0;
-  defeated = walk_tick = attack_tick = pose = jump_extend = 0;
+  scorpion_reset(0);
+  defeated = walk_tick = pose = jump_extend = 0;
   dart_v = 0;
   shown_hp = 255;
 }
@@ -88,7 +90,8 @@ static void summit(u16 x)
   camera_y=32;
   first_row=999;
   stage_player=(StagePhysics){x,144,0,1};
-  walk_tick=jump_extend=attack_tick=pose=0;
+  scorpion_reset(0);
+  walk_tick=jump_extend=pose=0;
   dart_v=0;
   stage_enemies[0].alive=stage_enemies[1].alive=0;
 }
@@ -136,11 +139,11 @@ static void move_player(void)
   p->x=x; p->y=next-camera_y-16;
 }
 
-static void hurt(void)
+static void hurt(u8 damage)
 {
   if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
   stage_combat.invulnerable=60;
-  stage_combat.hp = stage_combat.hp>8 ? stage_combat.hp-8 : 0;
+  stage_combat.hp = stage_combat.hp>damage ? stage_combat.hp-damage : 0;
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
 
@@ -160,7 +163,8 @@ static void enemies(void)
     section=band;
     defeated=cleared>>(band*3);
     flying=255;
-    pose=attack_tick=0;
+    pose=0;
+    scorpion_reset(loc[2]-8);
     *bug=(StageEnemy){loc[2]-8,0,0,240,3,!(defeated&2),0,0};
   }
   u8 upper = !band && camera_y<180;
@@ -190,29 +194,15 @@ static void enemies(void)
   bug->y=by-camera_y;
   if (bug->alive && !bug->hit_flash && bug->y>=24 && bug->y<232) {
     s16 dx=px-bug->x;
-    if (!attack_tick) {
-      bug->direction=dx>0;
-      if (dx>=-46 && dx<=46 && py>by-36 && py<by+24) attack_tick=1;
-      else {
-        bug->x+=bug->direction?1:-1;
-        if (bug->x<loc[2]-28) bug->x=loc[2]-28;
-        if (bug->x>loc[2]+12) bug->x=loc[2]+12;
-        pose=(clock_tick>>3)&3;
-      }
-    }
-    if (attack_tick) {
-      u8 t=attack_tick++;
-      pose=t<7?4:t<10?5:t<20?6:t<24?5:t<30?4:0;
-      if (t==42) attack_tick=0;
-      if (pose==6 && py>by-36 && py<by+12 && (bug->direction?dx:-dx)>=0 && (bug->direction?dx:-dx)<=47)
-        hurt();
-    }
+    pose=scorpion_step(bug,px,stage_player.y,loc[2]-28,loc[2]+12);
+    s16 ahead=bug->direction?dx:-dx;
+    if (pose==6 && py>by-36 && py<by+12 && ahead>=0 && ahead<=47) hurt(4);
   }
   if (dart_v) {
     dart_x+=dart_v;
     if (dart_x<0 || dart_x>255) dart_v=0;
     else if (dart_x>=px && dart_x<=px+16 && dart_y>=py-24 && dart_y<=py+16) {
-      hurt(); dart_v=0;
+      hurt(8); dart_v=0;
     }
   }
 }
