@@ -6,7 +6,9 @@ typedef struct { unsigned short x1, x2, y1, y2; } StageSurface;
 typedef struct { unsigned short x1, y1, x2, y2; } StageSolid; /* half-open */
 typedef struct { unsigned short x, y; short vy; unsigned short grounded;
                  unsigned char slide_timer, slide_dir;
-#ifdef STAGE_WIDE_SLIDE
+#ifdef STAGE_LONG_SLIDE
+                 unsigned long slide_hit;
+#elif defined(STAGE_WIDE_SLIDE)
                  unsigned short slide_hit;
 #else
                  unsigned char slide_hit;

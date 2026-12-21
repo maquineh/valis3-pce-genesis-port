@@ -62,7 +62,14 @@ def generate(out=OUT):
     for pattern in (552,554):
         seed=component_pixels(coast['VRAM'],[(0,0,pattern,0)],16,16)
         actors.extend(pack_sprite(seed))
-    assert len(actors)==1000*32
+    # Frames 43..46. The narrow vertical forms use the shared warm ramp.
+    for pattern in (624,632):
+        leap=component_pixels(coast['VRAM'],[(0,0,pattern,0x1100)],32,32)
+        actors.extend(pack_sprite(remap[leap].tolist()))
+    for pattern in (616,618):
+        drift=component_pixels(coast['VRAM'],[(0,0,pattern,0x1000)],16,32)
+        actors.extend(pack_sprite(np.array([0]*9+[11,7]+[0]*5)[drift].tolist()))
+    assert len(actors)==1048*32
     (out/'stage2a2_state_tiles.bin').write_bytes(b''.join(tiles))
     (out/'stage2a2_state_actors.bin').write_bytes(actors)
     pal.astype('>u2').tofile(out/'stage2a2_state_pal.bin')

@@ -93,6 +93,33 @@ def check_patrols(observed):
     print('Scorpion records',sorted(observed))
 
 
+def check_jumpers(traces):
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    print('Waterfall encounters',list(map(len,traces)))
+    assert all(traces)
+    e=capture((344,1,0,10))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    leaps=0
+    for record,trace in enumerate(traces,46):
+        e.cpu.x=9
+        e.cpu.y=record
+        call(e,0x56d2)
+        for t,(px,py,x,y,frame) in enumerate(trace):
+            write_u16(e,0x2568,0x2581,(px+8)*16)
+            write_u16(e,0x2536,0x254f,(py+512)*16)
+            write_work(e,0x22d0,t&255)
+            call(e,0x584d)
+            a=snapshot(e,9)
+            expected=((a['x_pixels']+2048)%4096-2048,a['y_pixels']-512,a['current_frame'])
+            assert (x,y,frame)==expected,(record,t,(x,y,frame),expected)
+            leaps+=int(frame<45)
+    print('Jump frames',leaps)
+    assert leaps>0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
@@ -108,6 +135,7 @@ def main():
     parser.add_argument('--storm',action='store_true')
     parser.add_argument('--plants',action='store_true')
     args=parser.parse_args()
+    jumpers=[[] for _ in range(14)]
     plant_samples={}
     plant_seen=set()
     rest=0
@@ -129,6 +157,7 @@ def main():
     falls_phase,falls_frame,falls_enemy=map(address,('storm_tick','storm_frame','stage_enemies'))
     falls_samples=[{},{}]
     waits=[0,0]
+    state,phase_jump=map(address,('jump_state','jump_phase'))
     plant_age,plant_pose,seeds=map(address,('plant_age','plant_pose','seeds'))
     drops=address('drop_ticks')
     fx=address('pickup_fx')
@@ -242,6 +271,20 @@ def main():
         if n<3100 or scene!=fall or colors<10:
             return
         _,_,x,feet,ground,_,_,_=rows[-1]
+        if args.source and not args.resume and not args.coast_resume:
+            read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
+            for i,trace in enumerate(jumpers):
+                base=falls_enemy+12*(14+i)
+                mode=read(state+i)
+                if mode not in (1,2) or read(base+9)!=1:
+                    continue
+                if read(base+11) and read(base+11)!=6:
+                    continue
+                phase_id=read(phase_jump+i)
+                sprite=(43+int(phase_id>=3)) if mode==2 else (45+int(phase_id>=8))
+                sx=ctypes.c_int16(word(base+4)).value/16
+                sy=ctypes.c_int16(word(base+2)).value+word(cam)+16+word(base+6)%16/16
+                trace.append((x,feet,sx,sy,sprite))
         if args.storm:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
             for i,samples in enumerate(falls_samples):
@@ -357,6 +400,8 @@ def main():
                     assert samples[t]==(int(x),int(y),pose),(site,t,samples[t],x,y,pose)
         assert set(range(1,241))<=storm_samples[0].keys()
     if reference:
+        if not args.resume and not args.coast_resume:
+            check_jumpers(jumpers)
         check_patrols(patrols)
         print('Scorpion ticks',list(map(len,strikes.values())))
         assert all(seen==set(range(1,36)) for seen in strikes.values()),strikes

@@ -125,7 +125,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
 #if defined(COAST_WORLD)
       unsigned char damage=i?3:4;
 #elif defined(WATERFALL_ROOM)
-      unsigned char damage=i==1?4:i>=12?3:2;
+      unsigned char damage=i==1?4:(i==12 || i==13)?3:2;
 #else
       unsigned char damage=style.contact_damage;
 #endif
@@ -159,7 +159,9 @@ static unsigned char stage_combat_step_ex(StageCombat *c, StageEnemy *e,
                                 move_enemies, 0);
 }
 
-#ifdef STAGE_WIDE_SLIDE
+#ifdef STAGE_LONG_SLIDE
+typedef unsigned long StageSlideMask;
+#elif defined(STAGE_WIDE_SLIDE)
 typedef unsigned short StageSlideMask;
 #else
 typedef unsigned char StageSlideMask;
@@ -172,7 +174,7 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
 {
   unsigned char i, hit = 0;
   for (i=0; i<STAGE_COMBAT_COUNT; ++i) {
-    if (!e[i].alive || (*hit_mask & (1u << i))) continue;
+    if (!e[i].alive || (*hit_mask & ((StageSlideMask)1 << i))) continue;
 #ifdef KEEP_WORLD
     if (!e[i].hit_flash && keep_slide(i,px,py)) {
 #elif defined(GALLERY_ROOM)
@@ -189,7 +191,7 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
       e[i].hit_flash=6;
 #endif
       if (!e[i].hp) e[i].alive=0;
-      *hit_mask |= (StageSlideMask)(1u << i);
+      *hit_mask |= (StageSlideMask)((StageSlideMask)1 << i);
       hit=1;
     }
   }
