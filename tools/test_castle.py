@@ -89,7 +89,7 @@ def main():
     for module in ('stage3a','stage3b'):
         symbols=(args.artifacts/f'build/{module}.mmd.elf.sym').read_text()
         addresses[module]={v[2]:int(v[0],16)&65535 for line in symbols.splitlines()
-                           if len(v:=line.split())==3 and v[1] in ('b','B')}
+                           if len(v:=line.split())==3 and v[1] in ('b','B','A')}
     ram=None
     rows=[]
     seen=set()
@@ -99,6 +99,8 @@ def main():
     trial_hp=[]
     rotation={}
     volley=[]
+    opened={}
+    collected={}
     guards={}
     last_age=[0]*9
     arcs=[[] for _ in range(9)]
@@ -213,6 +215,18 @@ def main():
                         gx.write_png(args.output/f'enemy-{key[0]}-{key[1]}.png',video)
         if scene==22 and not byte(symbols['trial']) and word(symbols['width'])==3840:
             active=[]
+            inv=symbols['campaign_items']+6
+            x=word(player)
+            if x==390:
+                pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,15))
+            for i in range(17):
+                timer=byte(symbols['drop_ticks']+i)
+                if timer==240 and i not in opened:
+                    opened[i]=(n,x,byte(symbols['drop_kind']+i))
+                    assert not (word(inv+(26 if i<16 else 0)) & (1<<(i%16)))
+                if i in opened and i not in collected and word(inv+(26 if i<16 else 0)) & (1<<(i%16)):
+                    collected[i]=(n,x,byte(symbols['pickup_fx']))
+
             for i in range(9):
                 base=symbols['enemies']+12*i
                 if byte(base+9)!=1 or not byte(symbols['guard_tick']+i):
@@ -262,7 +276,10 @@ def main():
                     pressed.add((n+1,gx.BUTTONS['right']))
                 elif dx<-26:
                     pressed.add((n+1,gx.BUTTONS['left']))
-                if n%18==0:
+                if scene==22 and (372<=word(player)<=442 or 3400<=word(player)<=3480):
+                    if word(player) in (410,3444):
+                        pressed.add((n+1,gx.BUTTONS['a']))
+                elif n%18==0:
                     pressed.add((n+1,gx.BUTTONS['a']))
                 if scene==36 and byte(symbols['trial']) and word(symbols['camera_y'])==288:
                     trial_hp.append(byte(symbols['enemies']+8))
@@ -302,9 +319,17 @@ def main():
         block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),504,40)
         assert cells==[block[0x980+i] for i in range(12,60) if block[0x9dc+i]==3]
         assert block[156+19*3+16]==6
+        import struct
+        stars=b''.join(struct.pack('>HHBBBx',block[0x980+i]*16+8,block[0x924+i]*16+8,
+                                  block[0x9dc+i],0,1) for i in range(60,77))
+        assert stars in (args.artifacts/'build/stage3b.mmd.elf').read_bytes()
         check_road_arcs(block,arcs)
     assert guards=={i:(x*16,6) for i,x in enumerate(cells)}
     assert (3,4) in pairs and strikes==set(range(9))
+    print('Stars',opened,collected)
+    assert opened[0][2]==2
+    for i in (0,16):
+        assert collected[i][0]>opened[i][0] and collected[i][2]==16
     assert pages==set(range(9)),pages
     cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
     assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation

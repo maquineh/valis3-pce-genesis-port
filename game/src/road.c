@@ -199,11 +199,6 @@ static void load(void)
     }
   }
   stage_items_begin(FILE_STAGE3B_MMD,&stage_combat.hp);
-  corridor_shift=trial?3:0;
-  for (u8 i=0;i<3;++i) {
-    u16 x=trial?32+i*96:784+i*1120;
-    corridor_pickups[i]=(StagePickup){x,floor_at(x)-8,i==1?ITEM_POWER:ITEM_RECOVER,0,0};
-  }
   stage_items_upload();
 }
 
@@ -422,7 +417,7 @@ static void draw(u16 previous)
   u8 last=14;
   for (u8 i=0;i<3;++i) if (bolts[i].dx)
     last=stage_items_sprite(last,bolts[i].x-4,bolts[i].y-camera_y-4,ITEM_SPARK,256);
-  if (!pan && !talking) stage_items_draw(last,0,camera_x,-camera_y,256);
+  if (!pan && !talking) stage_items_draw(last,trial,camera_x,-camera_y,256);
   bios_copy_sprlist();
 }
 
@@ -465,7 +460,7 @@ void main(void)
     else {
       input();
       if (stage_items_game_over()) return;
-      stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
+      stage_items_tick(trial,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                        !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     }
     scroll();

@@ -49,7 +49,54 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef ITEM_CRATE
 #undef PICKUP
 
-enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT = 3 };
+enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
+#ifdef ROAD_WORLD
+  17
+#else
+  3
+#endif
+};
+#ifdef ROAD_WORLD
+/* STG3B $A9BC / $A960 / $AA18. No stars in the mirror chamber. */
+#define ROAD_STAR(x,y,id) {16*(x)+8,16*(y)+8,id,0,1}
+static const StagePickup road_stars[]={
+  ROAD_STAR(27,117,7),ROAD_STAR(35,113,9),ROAD_STAR(44,109,7),
+  ROAD_STAR(57,102,7),ROAD_STAR(87,86,7),ROAD_STAR(99,80,10),
+  ROAD_STAR(113,73,1),ROAD_STAR(129,65,5),ROAD_STAR(133,63,8),
+  ROAD_STAR(145,57,9),ROAD_STAR(153,53,11),ROAD_STAR(163,49,11),
+  ROAD_STAR(183,38,8),ROAD_STAR(188,35,15),ROAD_STAR(196,32,6),
+  ROAD_STAR(213,25,7),ROAD_STAR(217,25,11)
+};
+#undef ROAD_STAR
+_Static_assert(sizeof(road_stars)/sizeof(*road_stars)==STAGE_PICKUP_COUNT,"road stars");
+#define PICKUP_AT(i) (&road_stars[i])
+/* The unused boot inventory word carries the seventeenth bit. */
+#define PICKUP_WORD(i) campaign_items.collected[(i)<16?pickup_scene:0]
+#define TAKEN_BIT(i) (1u << ((i)&15))
+static u8 road_drop(u8 id)
+{
+  /* $6BB8 resolves the reward when the star breaks. */
+  if (id==11) id=campaign_items.power==3?7:
+      campaign_items.mana>(campaign_items.power==1?3:15)?9:7;
+  if (id==9 && campaign_items.power==3) id=7;
+  if (id==15) {
+    if (campaign_items.mana<16) return ITEM_SMALL_MP;
+    u16 roll=vdp_hvcounter_v;
+    while (roll>=3) roll-=3;
+    return ITEM_FIRE+roll;
+  }
+  switch (id) {
+    case 1: return ITEM_FIRE;
+    case 5: return ITEM_HEAL;
+    case 6: return ITEM_RECOVER;
+    case 8: return ITEM_LARGE_MP;
+    case 9: return ITEM_POWER;
+    case 10: return ITEM_SPEED;
+    default: return ITEM_SMALL_MP;
+  }
+}
+#else
+#define PICKUP_WORD(i) campaign_items.collected[pickup_scene]
 #if defined(PHASE4_WORLD) || defined(CASTLE_WORLD) || defined(ROAD_WORLD) || defined(FOREST_WORLD) || defined(KEEP_WORLD)
 static StagePickup corridor_pickups[3];
 static u8 corridor_shift;
@@ -58,6 +105,7 @@ static u8 corridor_shift;
 #else
 #define PICKUP_AT(i) (&stage_pickup_layout[pickup_scene][i])
 #define TAKEN_BIT(i) (1u << (i))
+#endif
 #endif
 static u8 pickup_scene, drop_ticks[STAGE_PICKUP_COUNT], drop_kind[STAGE_PICKUP_COUNT];
 static u8 pickup_fx, magic_fx, magic_kind;
@@ -107,9 +155,9 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
   if (pickup_fx) --pickup_fx;
   if (magic_fx) --magic_fx;
   if (!active) return;
-  u16 *taken = &campaign_items.collected[pickup_scene];
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
+    u16 *taken = &PICKUP_WORD(i);
     u16 flag = TAKEN_BIT(i);
     if (item->room != room || (*taken & flag)) continue;
     s16 dx = (s16)item->x - (s16)x, dy = (s16)item->y - (s16)feet;
@@ -118,8 +166,13 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
       if (!drop_ticks[i]) {
         s16 ahead = right ? dx : -dx;
         if (swing && ahead >= -6 && ahead <= 34 && dy > -45 && dy < 12) {
+#ifdef ROAD_WORLD
+          drop_ticks[i] = 240;
+          drop_kind[i] = road_drop(kind);
+#else
           drop_ticks[i] = ITEM_DROP_TICKS;
           drop_kind[i] = item_box_contents(kind, campaign_items.power);
+#endif
         }
         continue;
       }
@@ -160,10 +213,12 @@ static inline u8 stage_items_sprite(u8 last, s16 x, s16 y, u8 kind, u16 width)
 
 static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, u16 width)
 {
-  u16 taken = campaign_items.collected[pickup_scene];
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
-    if (item->room != room || (taken & TAKEN_BIT(i))) continue;
+    if (item->room != room || (PICKUP_WORD(i) & TAKEN_BIT(i))) continue;
+#ifdef ROAD_WORLD
+    if (drop_ticks[i] && drop_ticks[i]<=60 && !(drop_ticks[i]&2)) continue;
+#endif
     u8 kind = item->boxed ? (drop_ticks[i] ? drop_kind[i] : ITEM_BOX) : item->kind;
     last = stage_items_sprite(last, item->x - camera - 4, item->y + y_offset - 4, kind, width);
   }
