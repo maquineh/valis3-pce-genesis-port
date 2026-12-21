@@ -42,7 +42,7 @@ def opening_reference(kind,n):
 
 def check_opening(fight,orbit):
     samples={r[9]:r for r in reversed(fight) if r[7] and not r[6] and r[9]}
-    samples[442]=next(b for a,b in zip(fight,fight[1:]) if a[9]==441 and not b[9])
+
     for age,ref in enumerate(opening_reference(11,460),1):
         if age>=344:
             actual=orbit[age-344]
@@ -56,6 +56,13 @@ def check_opening(fight,orbit):
         if age<=89:
             assert actual[3]==ref[3],(age,actual,ref)
     print('Glames grounded opening',442)
+    start=next(i for i,r in enumerate(fight) if r[5]==25 and r[9]==0)
+    for t,ref in enumerate(opening_reference(12,240),1):
+        row=fight[start+t]
+        actual=(row[3]-1272,row[4]+16,row[8])
+        expected=(ref[0],int(ref[1]),ref[2])
+        assert actual==expected,(t,actual,expected)
+    print('Glames flight',240)
 
 
 def check_glames_cast(kind,trace):
@@ -320,19 +327,26 @@ def main():
                                   for i in range(6) if byte(symbols['orbit_mask'])&(1<<i)])
                 if n%12==0:
                     gx.write_png(args.output/f'duel-{n}.png',video)
-                if word(e)-word(player)>26 and (not args.spells or word(player)<1364 or len(spells)==3):
+                ground=byte(symbols['opening'])
+                wait=args.spells and age<(460 if ground else 60)
+                delta=word(e)-word(player)
+                if wait and not ground and age<32:
+                    keys.add((n+1,gx.BUTTONS['left']))
+                elif (wait and ground and word(player)<1364) or (not wait and delta>26):
                     keys.add((n+1,gx.BUTTONS['right']))
+                elif not wait and delta< -15:
+                    keys.add((n+1,gx.BUTTONS['left']))
                 if word(symbols['shot_v']):
                     kind=byte(symbols['cast'])
                     spells.add(kind)
-                    if args.source and (kind not in last_sample or last_sample[kind]==n-1):
+                    if args.source and (kind not in last_sample or (last_sample[kind]==n-1 and (ground or age%60!=(23 if kind==2 else 43)))):
                         path=volleys.setdefault(kind,[])
                         last_sample[kind]=n
                         parts=[tuple(word(symbols['bolts']+8*i+j) for j in (0,2,4)) for i in range(8)]
-                        path.append((word(e),word(e+2),word(symbols['shot_v']),parts))
-                if args.spells and age==153 and byte(symbols['spell'])==0:
-                    keys.update((n+i,gx.BUTTONS['b']) for i in range(1,17))
-                if n%19==0 and (not args.spells or len(spells)==3):
+                        path.append((fight[-2][3],fight[-2][4],word(symbols['shot_v']),parts))
+                if not wait and not ground and word(e+2)<165 and age%38==1:
+                    keys.update((n+i,gx.BUTTONS['b']) for i in range(1,13))
+                if not wait and (n%19==0 if ground else (age-60)%18==0):
                     keys.add((n+1,gx.BUTTONS['a']))
             elif not active:
                 keys.add((n+1,gx.BUTTONS['right']))
@@ -340,7 +354,7 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['stage5','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',('37000' if args.pal else '41000') if args.ending else '10400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',('37000' if args.pal else '41000') if args.ending else '12400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)

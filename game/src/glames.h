@@ -1,4 +1,4 @@
-/* STG5A alternate sprite bank. Pose lengths come from the disc. Attack selection and travel are estimated. */
+/* STG5A alternate sprite bank. Ground and air handlers use separate room-local RNG sequences. */
 #include "story_font.h"
 extern const u16 glames[];
 static u8 boss_pose,spell,warning,duel,clearing;
@@ -169,6 +169,92 @@ static void glames_orbs(StageEnemy *e)
   }
 }
 
+/* $9B1E. Actions end on their own timers, independent of rendering. */
+static u8 ground_action,retaliation;
+static u16 action_tick;
+static GlamesShot flight;
+static u8 new_course;
+
+static void glames_ground(StageEnemy *e,const u8 *frames)
+{
+  static const u8 length[]={64,142,178,58};
+  if (retaliation>=5 && (!action_tick || (ground_action==2 && action_tick>=89))) {
+    retaliation=4;
+    if (knight_random()&32) {
+      retaliation=0;
+      ground_action=2;
+      spell=0;
+      action_tick=0;
+    }
+  }
+  if (!action_tick) {
+    if (spell!=0) ground_action=knight_random()>>6;
+    e->direction=stage_player.x>e->x;
+  }
+  u16 t=action_tick++;
+  if (!ground_action) {
+    boss_pose=frames[t<48?t:t-48];
+    if (t) {
+      e->left+=e->direction?1:-1;
+      if (e->left<2608) e->left=2608;
+      if (e->left>3008) e->left=3008;
+      e->x=e->left>>1;
+    }
+  } else {
+    boss_pose=t<45?frames[123+t]:0;
+    if (ground_action==2) {
+      if (t>=45) boss_pose=t<120?frames[t+3]:10;
+      if (t==77) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
+      if (t==88) { glames_cast(e); glames_projectiles(0); }
+    } else if (ground_action==1 && t==22) glames_hurt(3);
+    else if (ground_action==3 && t==23) {
+      orbit_tick=0;
+      glames_orbs(e);
+    }
+  }
+  if (action_tick==length[ground_action]) {
+    action_tick=0;
+    spell=1;
+  }
+}
+
+/* $9C6C, targets relative to the visible room. */
+static void glames_air(StageEnemy *e,const u8 *frames)
+{
+  static const u8 tx[]={32,80,176,224,32,224,32,224,32,80,176,224};
+  static const u8 ty[]={128,128,128,128,160,160,192,192,224,224,224,224};
+  static const s8 wave[3][16]={
+    {0,6,11,14,16,14,11,6,0,-6,-11,-14,-16,-14,-11,-6},
+    {0,9,16,22,24,22,16,9,0,-9,-16,-22,-24,-22,-16,-9},
+    {0,12,22,29,32,29,22,12,0,-12,-22,-29,-32,-29,-22,-12}
+  };
+  u16 t=action_tick++;
+  if (!t) spell=(knight_random()&64)?2:0;
+  if (action_tick==60) action_tick=0;
+  boss_pose=spell?(t<45?frames[168+t]:11):frames[48+t];
+  if (t==(spell?22:42)) {
+    glames_cast(e);
+    glames_projectiles(0);
+  }
+  if (new_course) {
+    u8 i=(knight_random()*12)>>8;
+    u8 speed=knight_random()&7;
+    const s8 *v=wave[speed<2?0:speed==7?2:1];
+    u8 a=((tower_angle(tx[i]*16-flight.x,ty[i]*16-flight.y)+1)>>1)&15;
+    flight.vx=v[a];
+    flight.vy=v[(a+12)&15];
+    new_course=0;
+  } else {
+    flight.x+=flight.vx;
+    flight.y+=flight.vy;
+    e->x=1272+(flight.x>>4);
+    e->y=(flight.y>>4)-16;
+    if (!((attack_age-1)&15)) e->direction=stage_player.x>e->x;
+    new_course=(flight.vx<0?flight.x<512:flight.x>=3840) ||
+               (flight.vy<0?flight.y<2048:flight.y>=3840);
+  }
+}
+
 static void glames_step(void)
 {
   StageEnemy *e=enemies;
@@ -176,67 +262,10 @@ static void glames_step(void)
   if (shot_v) glames_projectiles(1);
   if (orbit_mask) glames_orbs(e);
   if (e->hit_flash>6) return;
-  s16 dx=stage_player.x-e->x;
-  s16 distance=dx<0?-dx:dx;
-  u16 t=attack_age++;
   const u8 *frames=(const u8 *)(glames+16+19*81+128*64);
-  /* Grounded opening for the captured STG5A seed ($9B1E). */
-  if (opening) {
-    if (!t || t==178) e->direction=dx>0;
-    if (t<45) boss_pose=frames[123+t];
-    else if (t<120) boss_pose=frames[48+t-45];
-    else if (t<178) boss_pose=10;
-    else if (t<223) boss_pose=frames[123+t-178];
-    else if (t<320) boss_pose=0;
-    else if (t<365) boss_pose=frames[123+t-320];
-    else if (t<378) boss_pose=0;
-    else {
-      if (t==378) e->direction=dx>0;
-      boss_pose=frames[t<426?t-378:t-426];
-      if (t&1) e->x+=e->direction?1:-1;
-    }
-    if (t==343) {
-      orbit_tick=0;
-      glames_orbs(e);
-    }
-    if (t==77) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
-    if (t==88) {
-      glames_cast(e);
-      glames_projectiles(0);
-    }
-    if (t==200) glames_hurt(3);
-    if (t==441) {
-      opening=0;
-      spell=0;
-      attack_age=0;
-    }
-    return;
-  }
-  if (t<48) {
-    e->direction=dx>0;
-    boss_pose=frames[t];
-    if (distance>22) e->x+=dx>0?2:-2;
-    if (e->x<1300) e->x=1300;
-    if (e->x>1496) e->x=1496;
-  } else if (t<123) {
-    boss_pose=frames[t];
-    if (t==80) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
-  } else if (t<168) {
-    u8 rise=t<146?t-123:168-t;
-    e->y=160-rise*2;
-    boss_pose=t>=163?11:frames[t+45];
-    if (e->x<1390) ++e->x;
-    else if (e->x>1410) --e->x;
-    if (t==145) e->direction=dx>0;
-  } else {
-    e->y=160;
-    boss_pose=t<213?frames[t-45]:0;
-    if (t==168) {
-      glames_cast(e);
-      glames_projectiles(0);
-    }
-    if (t>=236) { attack_age=0; spell=spell==2?0:spell+1; }
-  }
+  ++attack_age;
+  if (opening) glames_ground(e,frames);
+  else glames_air(e,frames);
 }
 
 static u8 glames_draw(void)

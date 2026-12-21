@@ -110,7 +110,7 @@ static void reset(void)
 static void move(void)
 {
   StagePhysics *p=&stage_player;
-  u16 keys=bios_joy1_hold;
+  u16 keys=clearing?0:bios_joy1_hold;
   stage_combat_face(&stage_combat,keys&PAD_LEFT,keys&PAD_RIGHT);
   s16 x=p->x,feet=p->y+16;
   u8 jump=p->grounded && (bios_joy1_hit&PAD_B);
@@ -176,10 +176,12 @@ static void encounter(void)
 {
   if (!final_room) { pits(); knights(); return; }
   if (!duel && stage_player.x>=1300 && stage_player.grounded) {
-    enemies[0]=(StageEnemy){1432,160,0,0,BOSS_HP,1,0,0};
+    enemies[0]=(StageEnemy){1432,160,2864,0,BOSS_HP,1,0,0};
     /* Nizetti restores life at $9D99 before the duel. */
     campaign_items.hp=stage_combat.hp=ITEM_HP_MAX;
     orbit_mask=0;
+    knight_seed=0x7a16;
+    action_tick=retaliation=0;
     opening=1;
     spell=1;
     duel=1;
@@ -319,6 +321,7 @@ void main(void)
       continue;
     }
     if (clearing) {
+      if (!stage_player.grounded) move();
       if (!--clearing) glames_text(4);
       draw();
       continue;
@@ -344,8 +347,23 @@ void main(void)
     if (stage_player.slide_timer)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
-    if (duel && enemies[0].hp && enemies[0].hp<boss_before) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+    if (duel && enemies[0].hp && enemies[0].hp<boss_before) {
+      ++retaliation;
+      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+    }
+    /* Estimated handoff on depletion. Scale the disc HP (80,100) by four. */
+    if (duel && opening && !enemies[0].alive && !stage_combat.game_over) {
+      opening=0;
+      shot_v=orbit_mask=0;
+      action_tick=attack_age=0;
+      knight_seed=0x7a16;
+      flight.x=160*16;
+      flight.y=176*16;
+      new_course=1;
+      enemies[0]=(StageEnemy){1432,160,0,0,25,1,stage_player.x>1432,0};
+    }
     if (duel && !enemies[0].alive && !stage_combat.game_over) {
+      stage_combat.attack_flash=0;
       clearing=60;
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     }

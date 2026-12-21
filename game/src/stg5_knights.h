@@ -3,13 +3,18 @@ static u8 knight_recovery[KNIGHT_COUNT];
 static u8 knight_frame[KNIGHT_COUNT],knight_age[KNIGHT_COUNT],knight_block[KNIGHT_COUNT];
 /* $7A06. Keep a room-local stream so draws by other modules do not
  * depend on the frame rate or how often this gallery was visited. */
-static u8 knight_defends(void)
+static u8 knight_random(void)
 {
   u16 triple=knight_seed+knight_seed+knight_seed;
   u16 sum=(triple&255)+129;
   u8 low=(triple>>8)+(triple&255)+(sum>>8);
   knight_seed=(sum<<8)|low;
-  return !(low&0x22);
+  return low;
+}
+
+static u8 knight_defends(void)
+{
+  return !(knight_random()&0x22);
 }
 
 /* $9A4B selects animations $1A..$1C for the shared $8F80 handler.

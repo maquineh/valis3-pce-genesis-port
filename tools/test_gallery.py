@@ -60,8 +60,8 @@ def main():
         word=lambda i: ctypes.c_uint16.from_address(ram+i).value
         rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
+        byte=lambda key:ctypes.c_uint8.from_address(ram+(address(key)^1)).value
         if args.knight and n<2850:
-            byte=lambda key:ctypes.c_uint8.from_address(ram+(address(key)^1)).value
             if byte('knight_age'):
                 chase.append((word(player)+8,word(address('tick')),word(address('enemies')+4),byte('knight_frame')))
                 if args.defense and len(chase)==2:
@@ -72,8 +72,14 @@ def main():
             page=ctypes.c_uint8.from_address(ram+(address('warning')^1)).value
             if page:
                 pages.add(page)
-            elif word(player)<1300 or word(address('enemies'))>word(player)+26:
-                keys.add((n+1,gx.BUTTONS['right']))
+            else:
+                e=address('enemies')
+                if word(player)<1300 or word(e)>word(player)+26:
+                    keys.add((n+1,gx.BUTTONS['right']))
+                elif word(e)<word(player)-15 and byte('duel'):
+                    keys.add((n+1,gx.BUTTONS['left']))
+                if byte('duel') and not byte('opening') and word(e+2)<165 and word(address('attack_age'))%38==1:
+                    keys.update((n+i,gx.BUTTONS['b']) for i in range(1,13))
             if n%19==0:
                 keys.add((n+1,gx.BUTTONS['a']))
         if rows[-1][-1]==41 and n%24==0:
@@ -97,7 +103,7 @@ def main():
         events+=['3140:start:4','3480:down:4','3500:start:4']
     sys.argv=['gallery','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','4150' if args.room==1 else '4200','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','4150' if args.room==1 else '5200','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
