@@ -9,12 +9,12 @@ static void load_bars(const u16 *records)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
 }
 
-static void bar_contact(void)
+static void bar_contact(u8 sliding)
 {
   if (stage_combat.invulnerable || stage_combat.game_over) return;
   u8 low=stage_player.grounded && (bios_joy1_hold&PAD_DOWN);
-  s16 center=stage_player.y+(stage_player.slide_timer?8:low?0:-8);
-  s16 h=stage_player.slide_timer?16:low?22:30;
+  s16 center=stage_player.y+(sliding?8:low?0:-8);
+  s16 h=sliding?16:low?22:30;
   for (u8 i=0;i<BAR_COUNT;++i) {
     s16 dy=center-bars[2*i+1];
     if (dy< -h || dy>h) continue;

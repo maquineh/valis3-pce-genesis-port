@@ -35,12 +35,6 @@ static const StagePickup stage_pickup_layout[][3] = {
   [13] = {PICKUP(120,168,ITEM_ICE), PICKUP(336,168,ITEM_HEAL), PICKUP(264,168,ITEM_RECOVER)},
   [14] = {PICKUP(160,136,ITEM_POWER), PICKUP(376,136,ITEM_FIRE), PICKUP(256,136,ITEM_RECOVER)},
   [15] = {PICKUP(128,152,ITEM_SPEED), PICKUP(304,152,ITEM_RECOVER), PICKUP(248,152,ITEM_RECOVER)},
-#ifdef TOWER_ROOM
-  [18] = {PICKUP(40,2344,ITEM_RECOVER),PICKUP(112,1528,ITEM_RECOVER),PICKUP(48,1032,ITEM_RECOVER)},
-  [17] = {PICKUP(32,2216,ITEM_RECOVER),PICKUP(128,1768,ITEM_1UP),PICKUP(208,968,ITEM_RECOVER)},
-#endif
-  [16] = {PICKUP(80,120,ITEM_THUNDER), PICKUP(544,168,ITEM_RECOVER), PICKUP(1440,168,ITEM_RECOVER)},
-  [19] = {PICKUP(128,152,ITEM_RECOVER), PICKUP(336,120,ITEM_POWER), PICKUP(1104,168,ITEM_RECOVER)},
   [FILE_STAGE3A_MMD] = {ITEM_CRATE(88,152,ITEM_POWER), PICKUP(112,152,ITEM_1UP), PICKUP(320,152,ITEM_ICE)},
   [FILE_STAGE4A_MMD] = {PICKUP(96,120,ITEM_LARGE_MP), PICKUP(136,120,ITEM_THUNDER), PICKUP(188,120,ITEM_HEAL)},
   [FILE_STAGE4A_ALT_MMD] = {PICKUP(72,88,ITEM_RECOVER), PICKUP(144,88,ITEM_SMALL_MP), ITEM_CRATE(220,88,ITEM_SPEED)},
@@ -50,7 +44,11 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef PICKUP
 
 enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
-#if defined(ROAD_WORLD) || defined(COAST_WORLD)
+#if defined(TOWER_ROOM)
+  12
+#elif defined(GALLERY_ROOM)
+  7
+#elif defined(ROAD_WORLD) || defined(COAST_WORLD)
   17
 #elif defined(WATERFALL_ROOM)
   14
@@ -66,7 +64,53 @@ enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
   3
 #endif
 };
-#if defined(PHASE4_WORLD)
+#if defined(TOWER_ROOM)
+static const StagePickup fifth_stars[][STAGE_PICKUP_COUNT]={
+  {
+    {104,2312,9,0,1}, /* 60 */
+    {72,2264,12,0,1}, /* 61 */
+    {24,2024,14,0,1}, /* 62 */
+    {216,1976,8,0,1}, /* 63 */
+    {152,1896,11,0,1}, /* 64 */
+    {152,1656,7,0,1}, /* 65 */
+    {40,1384,7,0,1}, /* 66 */
+    {216,1384,11,0,1}, /* 67 */
+    {200,1112,8,0,1}, /* 68 */
+    {200,952,5,0,1}, /* 69 */
+    {216,648,9,0,1}, /* 70 */
+    {232,328,13,0,1}, /* 71 */
+  },
+  {
+    {216,2424,9,0,1}, /* 77 */
+    {56,1992,6,0,1}, /* 78 */
+    {40,1176,8,0,1}, /* 79 */
+    {216,1320,2,0,1}, /* 80 */
+    {40,1496,11,0,1}, /* 81 */
+    {216,1496,7,0,1}, /* 82 */
+    {200,808,11,0,1}, /* 83 */
+    {120,712,7,0,1}, /* 84 */
+  },
+};
+#elif defined(GALLERY_ROOM)
+static const StagePickup fifth_stars[][STAGE_PICKUP_COUNT]={
+  {
+    {312,136,9,0,1}, /* 72 */
+    {472,136,15,0,1}, /* 73 */
+    {776,120,7,0,1}, /* 74 */
+    {1224,136,10,0,1}, /* 75 */
+    {1768,136,11,0,1}, /* 76 */
+  },
+  {
+    {216,120,14,0,1}, /* 85 */
+    {280,104,14,0,1}, /* 86 */
+    {344,88,9,0,1}, /* 87 */
+    {632,56,8,0,1}, /* 88 */
+    {760,88,7,0,1}, /* 89 */
+    {888,56,9,0,1}, /* 90 */
+    {1128,120,15,0,1}, /* 91 */
+  },
+};
+#elif defined(PHASE4_WORLD)
 static const StagePickup fourth_stars[][STAGE_PICKUP_COUNT]={
   { /* STG4A */
     {344,136,7,0,1}, /* 60 */
@@ -314,7 +358,7 @@ static const StagePickup ascent_stars[]={
 _Static_assert(sizeof(ascent_stars)/sizeof(*ascent_stars)==STAGE_PICKUP_COUNT,"ascent stars");
 #define PICKUP_AT(i) (&ascent_stars[i])
 #endif
-#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD) || defined(PHASE4_WORLD)
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD) || defined(PHASE4_WORLD) || defined(GALLERY_ROOM)
 #define SOURCE_STARS
 #endif
 #if defined(FOREST_WORLD) || defined(KEEP_WORLD) || defined(CASTLE_WORLD)
@@ -322,7 +366,13 @@ _Static_assert(sizeof(zone_stars)/sizeof(*zone_stars)==STAGE_PICKUP_COUNT,"zone 
 #define PICKUP_AT(i) (&zone_stars[i])
 #endif
 #ifdef SOURCE_STARS
-#ifdef PHASE4_WORLD
+#ifdef GALLERY_ROOM
+/* STG5A towers use full-height coordinates. The last gallery crops
+ * 32 pixels from the third map row. Inventory words 16..19 are distinct. */
+#define PICKUP_AT(i) (&fifth_stars[pickup_scene>=18][i])
+#define PICKUP_WORD(i) campaign_items.collected[pickup_scene]
+#define TAKEN_BIT(i) (1u << (i))
+#elif defined(PHASE4_WORLD)
 /* Each group has up to 28 stars. Reserve bits 0..2 in the secondary
  * words for their existing pickups, including the stage 2 boss arena. */
 static const u8 fourth_extra[]={FILE_STAGE2C_B_MMD,FILE_STAGE4A_ALT_MMD,FILE_STAGE2_BOSS_MMD};
@@ -435,7 +485,7 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
     const StagePickup *item = PICKUP_AT(i);
     u16 *taken = &PICKUP_WORD(i);
     u16 flag = TAKEN_BIT(i);
-#ifdef PHASE4_WORLD
+#if defined(PHASE4_WORLD) || defined(GALLERY_ROOM)
     if (!item->boxed) continue;
 #endif
     if (item->room != room || (*taken & flag)) continue;
@@ -494,7 +544,7 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
 {
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
-#ifdef PHASE4_WORLD
+#if defined(PHASE4_WORLD) || defined(GALLERY_ROOM)
     if (!item->boxed) continue;
 #endif
     if (item->room != room || (PICKUP_WORD(i) & TAKEN_BIT(i))) continue;

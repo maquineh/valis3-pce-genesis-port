@@ -360,6 +360,8 @@ void main(void)
       draw();
       continue;
     }
+    /* move consumes the final slide tick before the hazard pass. */
+    u8 sliding=stage_player.slide_timer;
     move();
     nearby();
     knights();
@@ -373,7 +375,7 @@ void main(void)
     if (stage_player.slide_timer)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
-    if (tower_data==tower1_data && camera_y<2144) bar_contact();
+    if (tower_data==tower1_data && camera_y<2144) bar_contact(sliding || stage_player.slide_timer);
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();

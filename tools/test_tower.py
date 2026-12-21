@@ -35,17 +35,17 @@ def tower_route(second=False,spikes=False,initial_delay=0):
         # Move left during the ascent to clear the second ceiling bar
         # before invulnerability from the first one expires.
         (184, 144, 42, 57),
-        (56, 52, 39, 52),
+        (52, 52, 39, 52),
         (52, 52, 39, 47),
         (52, 52, 32, 41),
         (54, 120, 33, 35),
         (128, 200, 42, 31),
         # Climb through the opening between the two hanging bars.
-        (200, 124, 45, 28),
-        (124, 112, 39, 23),
-        (112, 118, 33, 17),
-        (118, 170, 32, 11),
-        (170, 170, 42, 7),
+        (200, 160, 45, 28),
+        (164, 212, 39, 23),
+        (212, 148, 39, 18),
+        (148, 88, 32, 12),
+        (118, 170, 39, 7),
     ]
     if second:
         jumps=[
@@ -83,6 +83,11 @@ def tower_route(second=False,spikes=False,initial_delay=0):
     n,x=2450,32
     expected=[]
     for start,end,duration,floor in jumps:
+        if not second and floor==52:
+            # Slide under the low bar from the safe gap at x=108.
+            events.extend([f'{n}:left:19',f'{n+18}:down:1',f'{n+18}:b:1'])
+            n+=36
+            x=54
         if x!=start:
             events.append(f"{n}:{'left' if x>start else 'right'}:{abs(start-x)//2}")
             n+=abs(start-x)//2
@@ -98,8 +103,8 @@ def tower_route(second=False,spikes=False,initial_delay=0):
             events.extend([f"{n}:right:30", f"{n}:b:22"])
             break
         if floor==61:
-            events.extend([f"{n}:right:9",f"{n+9}:left:9"])
-            n+=18
+            events.extend([f"{n}:right:6",f"{n+6}:left:6"])
+            n+=12
         x=end
     events += [f'{t}:a:2' for t in range(2458 if second else 2450,n,19)]
     return events,n,expected
@@ -307,8 +312,12 @@ def main():
     print('guards in camera',seen,'moved',moving)
     if not args.spikes:
         assert len(seen)==len(guards)
+    if not args.second:
+        slide=[r for r in rows if r[3]==912 and r[4] and 54<=r[2]<=108]
+        assert [r[2] for r in slide]==list(range(108,53,-3)), slide
+        assert len({r[6] for r in slide})==1, slide
     if args.spikes:
-        contacts=[r for r in rows if n<=r[0]<n+55 and r[3]>=800 and r[2]>=56]
+        contacts=[r for r in rows if n<=r[0]<n+55 and r[3]>=752 and r[2]>=56]
         assert contacts and contacts[-1][6] < rows[n-2450][6], contacts
     else:
         assert rows[-1][-1]==(28 if args.second else 25)

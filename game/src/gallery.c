@@ -336,6 +336,8 @@ void main(void)
       draw();
       continue;
     }
+    /* move consumes the final slide tick before the hazard pass. */
+    u8 sliding=stage_player.slide_timer;
     move();
     encounter();
     if (warning) { draw(); continue; }
@@ -367,7 +369,7 @@ void main(void)
       clearing=60;
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     }
-    if (!final_room && stage_player.x>2160) bar_contact();
+    if (!final_room && stage_player.x>2160) bar_contact(sliding || stage_player.slide_timer);
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();

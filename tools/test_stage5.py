@@ -166,6 +166,23 @@ def check_pit_source(index,route):
         assert (y,speed&255)==(ref_y,ref_speed),(index,tick,y,speed,ref_y,ref_speed)
 
 
+def check_stars(artifacts):
+    import struct
+    from pack_phase4 import ROOT,read_mode1_user_sectors
+    block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),664,40)
+    rooms=[[] for _ in range(4)]
+    for i in range(60,92):
+        x,y=block[0x980+i],block[0x924+i]
+        r=(0 if x<16 else 2) if x<64 else (1 if y<32 else 3)
+        left,top=[(0,0),(64,0),(32,0),(64,34)][r]
+        rooms[r].append(struct.pack('>HBBBB' if r%2 else '>HHBBBx',
+                                    (x-left)*16+8,(y-top)*16+8,block[0x9dc+i],0,1))
+    assert list(map(len,rooms))==[12,5,8,7]
+    for module,indices,size in [('tower',(0,2),12*8),('gallery',(1,3),7*6)]:
+        data=b''.join(b''.join(rooms[i]).ljust(size,bytes(1)) for i in indices)
+        assert data in (artifacts/f'build/{module}.mmd.elf').read_bytes()
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -192,7 +209,9 @@ def main():
         timer=next(int(v[0],16)&65535 for l in sym.splitlines() if len(v:=l.split())==3 and v[2]=='elapsed')
     events=['600:start:4','2250:start:4']+[f'{2080+20*i}:left:4' for i in range(8)]
     routes=[(2450,tower_route()[0]),(4110,gallery_route(1,0)),
-            (5800,tower_route(True,False,0)[0]),(7200,gallery_route(3,0))]
+            # Enter the second tower with 1 HP, then retry after the guard hit.
+            (5800,[v for v in tower_route(True)[0] if int(v.split(':')[0])<2570]),
+            (6040,tower_route(True)[0]),(7440,gallery_route(3,0))]
     for start,route in routes:
         for event in route:
             frame,keys=event.split(':',1)
@@ -201,12 +220,13 @@ def main():
     for module in ('tower','gallery'):
         symbols=(args.artifacts/f'build/{module}.mmd.elf.sym').read_text()
         addresses[module]={v[2]:int(v[0],16)&65535 for line in symbols.splitlines()
-                           if len(v:=line.split())==3 and v[1] in ('b','B')}
-    events=[e for e in events if int(e.split(':')[0])<7820]
-    events.append('7848:right:12')
+                           if len(v:=line.split())==3 and v[1] in ('b','B','A')}
+    events=[e for e in events if int(e.split(':')[0])<8060]
+    events.append('8088:right:12')
     keys=set()
     original=gx.event_pressed
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
+    stars={}
     fight=[]
     spells=set()
     active_shots={}
@@ -237,6 +257,9 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if scene in (26,25,27,28) and colors>10:
+            inv=symbols['campaign_items']+6
+            stars[scene]=tuple(word(inv+2*i) for i in range(16,20))
         if scene==28 and 190<=word(player)<1300 and not ctypes.c_uint8.from_address(ram+(symbols['duel']^1)).value:
             for i,center in enumerate((360,1128,1176)):
                 if abs(center-word(player)-8)>144:
@@ -308,7 +331,7 @@ def main():
                                 gx.write_png(args.output/f'bad-caption-{k}-{n}.png',video)
                             mismatches.add((k,a))
             return
-        if scene==28 and n>=7840:
+        if scene==28 and n>=8080:
             byte=lambda i:ctypes.c_uint8.from_address(ram+(i^1)).value
             e=symbols['enemies']
             page=byte(symbols['warning'])
@@ -369,6 +392,12 @@ def main():
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
+    if args.source:
+        check_stars(args.artifacts)
+    # The retry in tower two must preserve both earlier rooms.
+    assert stars[26]==(0,0xa65,0,0) and stars[25]==(0x1b,0xa65,0,0), stars
+    assert stars[27][:2]==stars[25][:2] and stars[28]==(*stars[27][:3],0x27), stars
+    print('Stars',stars)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     np.savetxt(args.output/'fight.csv',fight,fmt='%d',delimiter=',',
                header='frame,x,hp,boss_x,boss_y,boss_hp,page,active,pose,age,spell,shot')
