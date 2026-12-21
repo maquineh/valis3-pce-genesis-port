@@ -324,13 +324,18 @@ text condenses the disc passage near STG2B +0xAA0. The forest loads the 22 recor
 at indices 12 through 33. It uses eight slots with the HP values
 from templates 3 through 6. The stationary objects alternate $3F/$40.
 The two flyers use $36-$38 with a 30-update launch delay and different
-speeds. The ground enemy uses $3A-$3C and switches to $3D/$3E on damage.
+speeds. Class $11 retains the launch vector. Class $12 turns when
+the delay ends and every 30 updates thereafter. Both use the seven
+slope thresholds at $7B05, including saturation at 128 vertical pixels.
+The pad route compares 46 aim decisions across all 14 flyers against
+the $880D and $8844 handlers, given the same relative positions.
+The ground enemy uses $3A-$3C and switches to $3D/$3E on damage.
 The source check compares the animation cycles and the first 32
 vertical offsets of that jump with isolated calls to $584D.
 
 The lake reads seven type 7 positions
 and HP from sector 384. Each leap uses poses $4A through $4F.
-The 80px lead before a jump, contact damage, flyer aiming,
+The 80px lead before a jump, contact damage,
 ground following, offscreen reactivation,
 ferry speed and choice presentation remain adaptations. Rope and water effects still need reference verification.
 

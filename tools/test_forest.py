@@ -8,6 +8,27 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def flight_probe():
+    from probe_castle_actors import call,write_work,write_u16,signed8
+    from probe_phase2 import capture
+    emu=capture((384,0,2,0))
+    def velocity(kind,dx,dy):
+        emu.cpu.x=9
+        emu.cpu.y=14 if kind==4 else 15
+        call(emu,0x56d2)
+        for lo,hi,value in [(0x2568,0x2581,dx),(0x2536,0x254f,dy)]:
+            write_u16(emu,lo,hi,4096+value)
+        write_u16(emu,0x2870+9,0x2889+9,4096)
+        write_u16(emu,0x283e+9,0x2857+9,4096)
+        write_work(emu,0x251e+9,0)
+        write_work(emu,0x27c1+9,kind==5)
+        write_work(emu,0x23d9+9,0x84)
+        emu.cpu.x=9
+        call(emu,0x880d if kind==4 else 0x8844)
+        return signed8(emu.read(0x24ba+9)),signed8(emu.read(0x24a1+9))
+    return velocity
+
+
 def forest_reference():
     """Run one source object per class, with the player 60 pixels to its left."""
     from probe_castle_actors import call,write_work,write_u16,snapshot
@@ -69,6 +90,9 @@ def main():
     motion_ref=list(lake_motion()) if args.source else []
     if args.source:
         cycles,arc=forest_reference()
+        aim=flight_probe()
+    bearings=set()
+    previous={}
     records=set()
     frames=set()
     jumps_seen=set()
@@ -174,6 +198,17 @@ def main():
                 frames.add(frame)
                 if not args.source:
                     continue
+                if kind in (4,5) and previous.get(index)!=(tick,delay,turn):
+                    previous[index]=(tick,delay,turn)
+                    if delay==29 or (kind==5 and turn==29):
+                        enemy=addr['enemies']+12*i
+                        signed=lambda v:v if v<32768 else v-65536
+                        vx,vy=(signed(word(ptr+j)) for j in (4,6))
+                        dx=(x-word(enemy))*16-word(ptr)+vx
+                        dy=(word(player+2)-signed(word(enemy+2)))*16-word(ptr+2)+vy
+                        expected=aim(kind,dx,dy)
+                        assert (vx,vy)==expected,(n,index,dx,dy,vx,vy,expected)
+                        bearings.add((index,dx,dy))
                 if not jump:
                     assert cycles[kind][tick-1]==frame,(n,index,tick,frame)
                 elif 2<=jump<=33:
@@ -242,6 +277,8 @@ def main():
     assert frames==set(range(54,57))|set(range(58,65)),frames
     if args.source:
         assert jumps_seen==set(range(32))
+        print('Flight bearings',len(bearings))
+        assert len({i for i,_,_ in bearings})==14
     print('Lake',sorted(sites),len(leaps))
     if not args.resume:
         assert sites=={640,864,1120,1376,1632,1888,2080}

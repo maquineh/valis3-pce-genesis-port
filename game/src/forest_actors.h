@@ -20,19 +20,37 @@ static void forest_reset(void)
   }
 }
 
-/* $880D and $8844 use 16 directions with Q4 speeds 32 and 12.
- * Quantize the target slope to the nearest octant subdivision. */
+/* $7A34 bins floor(16*abs(dy)/abs(dx)) using $7B05. The source
+ * saturates at 128 pixels vertically. Keep the subpixel remainder on
+ * subsequent turns and compare products in a bounded 16-bit range. */
 static void forest_aim(ForestActor *a,s16 dx,s16 dy)
 {
-  static const s8 speed[2][5]={{0,12,22,29,32},{0,4,8,11,12}};
-  s16 x=dx<0?-dx:dx,y=dy<0?-dy:dy;
-  s16 lo=x<y?x:y,hi=x<y?y:x;
-  u8 angle=lo*5<hi?0:lo*3<hi*2?1:2;
-  if (x>y) angle=4-angle;
-  if (a->kind==5 && !angle) angle=1;
-  const s8 *v=speed[a->kind==5];
-  a->vx=dx<0?-v[angle]:v[angle];
-  a->vy=dy<0?-v[4-angle]:v[4-angle];
+  static const s8 wave[2][16]={
+    {0,12,22,29,32,29,22,12,0,-12,-22,-29,-32,-29,-22,-12},
+    {0,4,8,11,12,11,8,4,0,-4,-8,-11,-12,-11,-8,-4}
+  };
+  dx=dx*16-a->fx;
+  dy=dy*16-a->fy;
+  u16 x=dx<0?-dx:dx,y=dy<0?-dy:dy;
+  u8 bin=7;
+  if (x && y<2048) {
+    y<<=4;
+    if (y<16*x)
+      bin=y<6*x?(y<3*x?0:1):(y<10*x?2:3);
+    else if (y<23*x) bin=4;
+    else if (y<38*x) bin=5;
+    else if (x>819 || y<80*x) bin=6;
+  }
+  u8 angle=dx<0?(dy<0?24+bin:23-bin):(dy<0?7-bin:8+bin);
+  /* $8844 keeps the pursuing class off the cardinal axes. */
+  if (a->kind==5) {
+    if (!(angle&7)) ++angle;
+    else if ((angle&7)==7) --angle;
+  }
+  angle=((angle+1)>>1)&15;
+  const s8 *v=wave[a->kind==5];
+  a->vx=v[angle];
+  a->vy=v[(angle+12)&15];
 }
 
 static void forest_step(void)
@@ -125,7 +143,7 @@ static void forest_step(void)
         if (!a->vx && !a->vy) a->delay=29;
         forest_aim(a,dx,stage_player.y-e->y);
         e->direction=a->vx>0;
-        a->turn=30;
+        a->turn=a->delay && a->kind==5?0:30;
       }
       if (!a->delay && a->kind==5) --a->turn;
       a->fx+=a->vx;
