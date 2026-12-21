@@ -10,7 +10,7 @@
 
 typedef struct {
   u16 x;
-#if defined(WATERFALL_ROOM) || defined(TOWER_ROOM) || defined(KEEP_WORLD) || defined(ROAD_WORLD)
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(TOWER_ROOM) || defined(KEEP_WORLD) || defined(ROAD_WORLD)
   u16 y;
 #else
   u8 y;
@@ -22,7 +22,7 @@ typedef struct {
 #define PICKUP(x,y,kind) {x,y,kind,0,0}
 #define ITEM_CRATE(x,y,kind) {x,y,kind,0,1}
 static const StagePickup stage_pickup_layout[][3] = {
-  [FILE_STAGE2_MMD] = {ITEM_CRATE(280,104,ITEM_SMALL_MP), ITEM_CRATE(408,104,ITEM_POWER), ITEM_CRATE(568,88,ITEM_HEAL)},
+  [FILE_STAGE2_MMD] = {ITEM_CRATE(240,432,ITEM_SMALL_MP), ITEM_CRATE(880,336,ITEM_POWER), ITEM_CRATE(1808,208,ITEM_HEAL)},
 #ifdef WATERFALL_ROOM
   [FILE_STAGE2A2_MMD] = {ITEM_CRATE(84,2240,ITEM_SPEED), ITEM_CRATE(120,1424,ITEM_RECOVER), ITEM_CRATE(144,720,ITEM_LARGE_MP)},
 #endif

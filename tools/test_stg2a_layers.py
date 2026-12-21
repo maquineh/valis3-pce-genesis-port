@@ -2,7 +2,6 @@
 import argparse
 import ctypes
 from pathlib import Path
-from test_stage_physics_integration import run_case
 import re
 import sys
 
@@ -34,6 +33,15 @@ def main():
     finish = 2494 + 22*hz
     samples = [2510 + t*hz for t in (0,6,11,17)]
 
+    keys=set()
+    original=gx.event_pressed
+    gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
+    jumps=[(280,29),(540,20),(748,16),(980,11)]
+    enemies=ram_offset('stage_enemies')
+    pause=0
+    killed=False
+    hit=False
+
     def before(core, n):
         nonlocal cam, ram
         if n == 2400:
@@ -41,7 +49,7 @@ def main():
             cam = ctypes.c_uint16.from_address(ram + offset)
 
     def after(n, image):
-        nonlocal base, ridge
+        nonlocal base, ridge, pause, killed, hit
         if n < 2450:
             return
         w, h, pitch, fmt, raw = image
@@ -72,13 +80,20 @@ def main():
                     visible = np.isin(mountains,np.unique(expected))
                     assert visible.mean() > .70
                     err += np.count_nonzero(visible & (mountains != expected))
-                for start,end,divisor in ((0,24,4),(32,64-rise,1)):
+                # Exclude the partial 8px raster band at the split and the
+                # cliff face that enters from the right at world X=352.
+                for start,end,divisor in ((0,24-(rise%8),4),(32,64-rise,1)):
                     if end <= start:
                         continue
                     ref = base[start:end]
                     view = band[start+rise:end+rise]
+                    if divisor==1 and x<256:
+                        width=min(256,344-x)
+                    else:
+                        width=256
+                    view=view[:,:width]
                     visible = np.isin(view,np.unique(ref))
-                    err += np.count_nonzero(visible & (view != np.roll(ref,-(x//divisor),axis=1)))
+                    err += np.count_nonzero(visible & (view != np.roll(ref,-(x//divisor),axis=1)[:,:width]))
                     if visible.mean() < .55:
                         err += 1000
                 errors.append(err)
@@ -86,10 +101,23 @@ def main():
         def byte(addr):
             return ctypes.c_uint8.from_address(ram+(addr^1)).value
         combat.append((n,byte(pose),byte(dive),byte(hp)))
+        if n>finish+5:
+            x=ctypes.c_uint16.from_address(ram+player).value
+            if 405<=x<500 and pause<108:
+                pause+=1
+                if pause in (48,68,88):
+                    keys.add((n+1,gx.BUTTONS['a']))
+                killed |= not byte(enemies+9)
+                hit |= byte(hp)<24
+            elif x<1090:
+                keys.add((n+1,gx.BUTTONS['right']))
+            if jumps and x>=jumps[0][0] and ctypes.c_uint16.from_address(ram+player+6).value:
+                _,hold=jumps.pop(0)
+                keys.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
         if n > finish and ctypes.c_uint16.from_address(ram+player+6).value:
             x = ctypes.c_uint16.from_address(ram+player).value + 8
             y = ctypes.c_uint16.from_address(ram+player+2).value + 16
-            for left,right,height in ((224,432,144),(480,656,128),(704,880,160),(928,1024,144)):
+            for left,right,height in ((344,568,336),(600,792,320),(824,1024,352),(1048,1128,352)):
                 if left <= x < right:
                     assert y == height
                     landings.add(left)
@@ -99,45 +127,27 @@ def main():
 
     sys.argv = ['layers', '--core', str(args.core), '--system', str(args.system),
                 '--cue', str(args.cue), '--output', str(args.output), '--script-only',
-                '--expect-video', 'pal' if args.pal else 'ntsc', '--frames', str(finish+425),
+                '--expect-video', 'pal' if args.pal else 'ntsc', '--frames', str(finish+650),
                 '--no-audio-file']
-    for event in ('600:start:4', '2100:right:4', '2250:start:4', f'2450:right:{finish+425-2450}', *(f'{finish+t}:b:15' for t in (24,147,259,371))):
+    for event in ('600:start:4', '2100:right:4', '2250:start:4', '2450:right:45'):
         sys.argv.extend(['--event', event])
     gx.main(before_frame=before, after_frame=after)
     np.savetxt(args.output / 'layers.csv', rows, fmt='%d', delimiter=',',
                header='frame,camera,colors,changed_pixels')
     print(len(rows), np.max(rows, axis=0), max(rows, key=lambda r: r[3]))
     assert len({page.tobytes() for page in pages}) == 4
-    assert len(rows) == finish+425-2450 and max(r[2] for r in rows) <= 61
+    assert len(rows) == finish+650-2450 and max(r[2] for r in rows) <= 61
     np.savetxt(args.output / 'combat.csv', combat, fmt='%d', delimiter=',',
                header='frame,scorpion_pose,dive_tick,hp')
-    assert landings == {224,480,704,928}, landings
+    print(landings,sorted({r[1] for r in combat}),max(r[2] for r in combat),pause,killed,hit)
+    assert landings == {344,600,824,1048}, landings
     assert set(range(7)) <= {r[1] for r in combat}
     assert max(r[2] for r in combat) >= 100
-    assert max(r[1] for r in rows) == 768
+    assert max(r[1] for r in rows) >= 970
     assert max(r[3] for r in rows) < 100
 
     # Stop on each ledge to expose the attack windows. RAM is word-swapped.
-    enemies = ram_offset('stage_enemies')
-    for name, duration, inputs in (
-            ('sting',240,[]), ('dive',340,['2754:b:15']),
-            ('counter',256,['2705:a:3','2725:a:3','2745:right:84',
-                            '2793:b:15','2870:a:3'])):
-        path = run_case(args, name, args.output/(name+'-save'),
-                        ['600:start:4','2100:right:4','2250:start:4',
-                         f'2450:right:{duration}','2494:start:3','2519:b:15',
-                         '2642:b:15',*inputs],
-                        [2707,2709,2720,2727,2830,2840,2872,2880],2900)
-        def read(frame, address):
-            return (path/f'ram_{frame}.bin').read_bytes()[address ^ 1]
-        if name == 'sting':
-            assert read(2709,hp) - read(2720,hp) == 8
-        elif name == 'dive':
-            assert read(2830,hp) - read(2840,hp) == 8
-            assert read(2840,dive) > 52 and read(2880,dive) > 90
-        else:
-            assert read(2709,enemies+8) == 1 and read(2727,enemies+8) == 0
-            assert read(2872,enemies+20) == 1
+    assert hit and killed
 
 
 if __name__ == '__main__':

@@ -45,7 +45,7 @@ static unsigned char checkpoint_screens(unsigned char scene)
   if (scene == FILE_STAGE3B_MMD) return 15;
   if (scene == FILE_TRIAL_MMD) return 1;
   if (scene == FILE_STAGE1_MMD) return 8;
-  if (scene == FILE_STAGE2_MMD) return 4;
+  if (scene == FILE_STAGE2_MMD) return 12;
   if (scene == FILE_STAGE2A2_MMD) return 18;
   if (scene == FILE_STAGE3A_MMD) return 15;
   if (scene == FILE_CASTLE2_MMD) return 16;
@@ -65,6 +65,7 @@ static int checkpoint_valid_position(unsigned char scene, unsigned short x, unsi
   if (scene == FILE_TOWER_MMD || scene == FILE_TOWER2_MMD) return x<=240 && y>=96 && y<=2496;
   if (scene == FILE_STAGE3B_MMD) return x<=3824 && y<=1984;
   if (scene == FILE_TRIAL_MMD) return x<=240 && y<=464;
+  if (scene==FILE_STAGE2_MMD) return x<=3056 && y<=488;
   if (scene==FILE_STAGE2C_MMD || scene==FILE_KEEP_CHAM_MMD) return x<=464 && y<=2480;
   if (scene==FILE_STAGE2C_GREEN_MMD || scene==FILE_GROVE_CHAM_MMD) return x<=496 && y<=192;
   if (scene==FILE_STAGE2C_B_MMD) return x<=240 && y<=688;

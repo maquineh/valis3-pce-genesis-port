@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "stage_physics.h"
 #include "stage_combat.h"
+#define COAST_WORLD
 #include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"
@@ -24,7 +25,7 @@ extern const u8 res_stage2_floor[];
 extern u8 res_stage2_actors[];
 extern u16 res_stage2_hud[];
 
-#define STAGE_SCREENS 4
+#define STAGE_SCREENS 12
 #define STAGE_TILES 153
 #define COAST_WINDOW 0xF000
 extern u8 res_stage2_sea[];
@@ -42,7 +43,7 @@ static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 #define SPAWN_X 32
 #define SPAWN_Y 160
 #define SCENE_ID FILE_STAGE2_MMD
-#define STAGE_EXIT_X 992
+#define STAGE_EXIT_X 3040
 
 /* The map packer emits the contact line at each world pixel. Both actors
  * have 16px collision boxes, centred eight pixels right of their origin. */
@@ -62,6 +63,7 @@ static void coast_land(u8 follow_ground)
   }
 }
 
+#include "coast_full.h"
 #include "coast_ascent.h"
 
 static vdp_reg const stage_vdp_regs[] = {
@@ -91,6 +93,10 @@ static void draw_screen(u8 s)
 static u8 previous_screen;
 static void update_camera(u8 initial)
 {
+  if (wide) {
+    camera_y=stage_player.y>160?stage_player.y-160:0;
+    if (camera_y>288) camera_y=288;
+  }
   previous_screen = screen_no;
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256)
@@ -102,10 +108,15 @@ static void update_camera(u8 initial)
 /* Submit scroll and sprites before a long map transfer can overrun VBlank. */
 static void stream_camera(void)
 {
+  if (wide) { coast_stream(); return; }
   if (screen_no < previous_screen) draw_screen(screen_no);
   if (screen_no + 1 < STAGE_SCREENS &&
       (screen_no > previous_screen || previous_screen > screen_no + 1))
     draw_screen(screen_no + 1);
+  if (wide) {
+    camera_y=stage_player.y>160?stage_player.y-160:0;
+    if (camera_y>288) camera_y=288;
+  }
   previous_screen = screen_no;
 }
 
@@ -131,25 +142,23 @@ static void stage_load(void)
     to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W,
     63, 31, 0);
   screen_no = 0;
-  camera_x = 0;
+  camera_x = camera_y = wide = 0;
   stage_player.x = SPAWN_X;
   stage_player.y = SPAWN_Y;
   stage_player.vy = 0;
   stage_player.grounded = 0;
   engine_resume_position(SCENE_ID, &stage_player.x, &stage_player.y);
   /* A torn or stale CONTINUE coordinate must not place the player outside this capture. */
-  if (stage_player.x > STAGE_SCREENS * 256 - 16 || stage_player.y > 176) {
+  if (stage_player.x > STAGE_SCREENS * 256 - 16 || stage_player.y > 488) {
     stage_player.x = SPAWN_X; stage_player.y = SPAWN_Y;
     stage_player.vy = 0; stage_player.grounded = 0;
   }
-  if (res_stage2_floor[stage_player.x+8] == 255) {
-    while (stage_player.x && res_stage2_floor[stage_player.x+8] == 255)
-      --stage_player.x;
-    stage_player.x -= 12;
-    stage_player.y = coast_ground_y(stage_player.x);
-  }
-  /* A legacy save may still be on the old flat floor inside the cliff. */
-  coast_land(0);
+  if (stage_player.x>=120 || stage_player.y>176) {
+    coast_start();
+    u16 h=coast_support(stage_player.x+8,stage_player.y+16,stage_player.y+16);
+    if (!h && stage_player.y<=176) h=coast_support(stage_player.x+8,1,488);
+    if (h) { stage_player.y=h-16; stage_player.grounded=1; }
+  } else coast_land(0);
   stage_combat_init(&stage_combat, stage_enemies,
                     140,160,100,170, 210,160,180,235);
   ascent_reset();
@@ -170,23 +179,13 @@ static void stage_input(void)
   if (stage_combat.game_over) {
     if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
     if (!campaign_lose_life()) return;
-    stage_player.x=SPAWN_X; stage_player.y=SPAWN_Y;
+    stage_player.x=SPAWN_X; stage_player.y=wide?432:SPAWN_Y;
     stage_player.vy=0; stage_player.grounded=0;
     stage_player.slide_timer=0; stage_player.slide_hit=0;
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
     stage_combat.hp = campaign_items.hp;
     ascent_reset();
-  }
-  /* Below the lip the fall is committed. Keep the common physics
-   * helper from silently resetting the player at y=176. */
-  if (stage_player.y > SPAWN_Y && res_stage2_floor[stage_player.x+8] == 255) {
-    if (stage_player.vy < 24) stage_player.vy += 2;
-    stage_player.y += stage_player.vy / 4;
-    if (stage_player.y >= 256) {
-      stage_combat.hp = 0;
-      stage_combat_set_dead(&stage_combat, 1);
-    }
-    return;
+    hold=0;
   }
   u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
   u8 old_hp = stage_combat.hp;
@@ -201,20 +200,13 @@ static void stage_input(void)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   }
   u8 jumped = !slide_started && (bios_joy1_hit & PAD_B) && stage_player.grounded;
-  /* Use common movement and gravity, then sample the new foot position.
-   * A grounded slide follows the slope in either direction. */
-  u8 follow_ground = stage_player.grounded && !jumped;
-  phase2_jump(&stage_player, jumped, bios_joy1_hold & PAD_B);
-  stage_physics_step(&stage_player, 0, 0, 0, 0,
-                     STAGE_SCREENS * 256, bios_joy1_hold & PAD_LEFT,
-                     bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
-                     SPAWN_X, SPAWN_Y);
-  /* A low jump cannot snap up the vertical face on either side. */
-  if (res_stage2_floor[previous_x+8] == 255 &&
-      res_stage2_floor[stage_player.x+8] != 255 &&
-      stage_player.y > coast_ground_y(stage_player.x))
-    stage_player.x = previous_x;
-  coast_land(follow_ground);
+  if (wide) coast_move();
+  else {
+    phase2_jump(&stage_player,jumped,bios_joy1_hold&PAD_B);
+    stage_physics_step(&stage_player,0,0,0,0,256,bios_joy1_hold&PAD_LEFT,
+                       bios_joy1_hold&PAD_RIGHT,bios_joy1_hit&PAD_B,SPAWN_X,SPAWN_Y);
+    coast_land(stage_player.grounded && !jumped);
+  }
   if (jumped) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   if (guard_waiting) {
     if (stage_player.x > 120) stage_player.x = 120;
@@ -244,7 +236,7 @@ static void stage_input(void)
 static void player_draw(void)
 {
   /* Track high jumps without crossing the fixed 40px window. */
-  u16 lift = stage_player.y < 76 ? 76-stage_player.y : 0;
+  s16 lift = wide?-(s16)camera_y:stage_player.y < 76 ? 76-stage_player.y : 0;
   u8 frame = phase2_pose(&stage_player, stage_combat.attack_flash, walk_tick);
   u8 flip = !stage_combat.facing;
   draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
@@ -276,7 +268,7 @@ static void player_draw(void)
     sat[3] = (128+x) & 511;
     stage_items_draw(8, 0, camera_x, lift, 256);
   }
-  coast_scroll(lift);
+  coast_scroll(wide?0:lift);
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
     static u16 hud[32 * 5];
@@ -321,8 +313,13 @@ static void guard_dialogue(void)
 finished:
   guard_waiting = 0;
   bios_vblank_wait_default();
-  draw_screen(0);
-  bios_load_pal_update((Palette *)res_stage2_state_pal);
+  bios_vdp_disp_disable();
+  stage_player.y=432;
+  coast_start();
+  update_camera(1);
+  player_draw();
+  coast_stream();
+  phase2_reveal((Palette *)res_stage2_state_pal);
 
 }
 
@@ -369,6 +366,8 @@ void main(void)
         }
       }
       bios_vdp_disp_disable();
+      vdp_ctrl_32=VSRAM_W;
+      vdp_data_16=0; vdp_data_16=0;
       engine_transition_scene(FILE_STAGE2A2_MMD, FILE_STAGE2A2_MMD, 80, 172,
                               &next_module);
       return;

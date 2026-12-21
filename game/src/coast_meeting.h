@@ -15,7 +15,7 @@ static void coast_scroll(u16 lift)
   if (rise > 40) rise = 40;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = VSRAM_W;
-  vdp_data_16 = -lift;
+  vdp_data_16 = wide?(camera_y&255):-lift;
   vdp_data_16 = -rise;
   vdp_ctrl_16 = VDP_REG_MODE3 | 2;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 32;
@@ -50,7 +50,7 @@ static void guard_begin(void)
     0x4ce,0xaaa,0x422,0x644,0x006,0x02e,0,0xeee
   };
   /* CONTINUE can land partway through the approach, including mid-jump. */
-  guard_waiting = stage_player.x < 120;
+  guard_waiting = !wide && stage_player.x < 120;
   guard_age = 0;
   if (!guard_waiting) return;
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(GUARD_TILE)),

@@ -41,6 +41,22 @@ class StagePaletteTests(unittest.TestCase):
                 used = {index for line, index, _ in palette_pixels(tiles, maps) if line == 3}
                 self.assertFalse(used & RESERVED, (stage, used))
 
+    def test_coast_full(self):
+        import pack_coast_full
+        import struct
+        data=(GFX/'coast_full.bin').read_bytes()
+        self.assertEqual(len(data),320*32+384*2*(3+64))
+        for tile, in struct.iter_unpack('>H',data[12544:]):
+            self.assertTrue(tile==0 or 640<=tile<960)
+        heights=struct.unpack_from('>1152H',data,10240)
+        self.assertEqual(heights[384],448)
+        self.assertEqual(heights[383],192)
+        self.assertTrue(all(h<=512 for h in heights))
+        if (ROOT/'build/phase2/344-0.npy').exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                pack_coast_full.generate(Path(tmp))
+                self.assertEqual(data,(Path(tmp)/'coast_full.bin').read_bytes())
+
     def test_full_waterfall(self):
         import pack_falls
         import struct

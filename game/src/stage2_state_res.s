@@ -35,3 +35,6 @@ GLABEL res_coast_meeting
 .incbin "../res/gfx/coast_meeting.bin"
 GLABEL res_coast_end
 .align 2
+
+GLABEL coast_full
+.incbin "../res/gfx/coast_full.bin"

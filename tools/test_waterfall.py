@@ -14,22 +14,39 @@ def main():
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--resume',action='store_true')
+    parser.add_argument('--lower',action='store_true')
+    parser.add_argument('--coast-resume',action='store_true')
+    coast_save=None
+    coast_restored=False
+    parser.add_argument('--pickup',action='store_true')
     args=parser.parse_args()
+    recovery=0
+    detour=0
     saved=None
     restored=False
     symbols=(args.artifacts/'build/stage2a2.mmd.elf.sym').read_text()
     def address(name):
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
     player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
+    drops=address('drop_ticks')
+    fx=address('pickup_fx')
+    observations=[]
+    symbols=(args.artifacts/'build/stage2.mmd.elf.sym').read_text()
+    coast,health=map(address,('stage_player','stage_combat'))
+    plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
+          (1456,16),(1740,22),(1948,29),(2110,15),(2230,14),(2310,0),(2400,17),(2560,16),(2720,29)]
+    jumps=plan.copy()
     fall=7
     keys=set()
     original=gx.event_pressed
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     # Target a grass ledge on each jump. Wait for real landings after damage.
     route=[(112,2400),(64,2256),(96,2176),(168,2080),(80,1952),
-           (146,1824),(64,1712),(80,1632),(120,1520),(100,1440),
+           (146,1824),(64,1712),(80,1632),(120,1520),(120,1440),
            (100,1360),(182,1216),(192,1088),(112,966),(72,864),
            (152,736),(96,640),(96,544),(96,448),(60,336),(60,256),(88,176)]
+    if args.pickup:
+        route[9]=(100,1440)
     initial=route.copy()
     target=80
     hold=0
@@ -40,7 +57,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,image):
-        nonlocal target,hold,saved,restored
+        nonlocal target,hold,saved,restored,detour,coast_save,coast_restored,recovery
         if n<2450:
             return
         w,h,pitch,fmt,raw=image
@@ -54,7 +71,45 @@ def main():
         rows[-1]+= (scene,)
         if n%100==0:
             gx.write_png(args.output/f'frame-{n}.png',image)
-        if n<3100 or scene!=fall:
+        if scene==3 and n>=2500:
+            x=word(coast)
+            feet=word(coast+2)+16
+            rows[-1]=(n,colors,x,feet,word(coast+6),0,ctypes.c_uint8.from_address(ram+(health^1)).value,scene)
+            if args.coast_resume and not coast_save and x>=1550 and feet==144 and word(coast+6):
+                coast_save=rows[-1]
+                for delay,key in [(1,'start'),(341,'down'),(361,'start')]:
+                    keys.update((n+delay+i,gx.BUTTONS[key]) for i in range(4))
+                return
+            if coast_save and not coast_restored:
+                if n<coast_save[0]+390 or colors<10 or not word(coast+6):
+                    return
+                assert (x,feet,rows[-1][6])==(coast_save[2],coast_save[3],coast_save[6]),(coast_save,rows[-1])
+                coast_restored=True
+            if x<100:
+                jumps[:]=plan
+                detour=0
+            if args.lower and x>=1948 and detour<2:
+                if not detour:
+                    if feet==368 and word(coast+6):
+                        detour=1
+                        keys.update((n+1+i,gx.BUTTONS['b']) for i in range(29))
+                    elif x<2020:
+                        keys.add((n+1,gx.BUTTONS['right']))
+                if detour==1:
+                    if x>1960:
+                        keys.add((n+1,gx.BUTTONS['left']))
+                    if feet==256 and word(coast+6):
+                        detour=2
+                return
+            keys.add((n+1,gx.BUTTONS['right']))
+            if jumps and x>=jumps[0][0] and word(coast+6):
+                _,duration=jumps.pop(0)
+                if not duration:
+                    keys.add((n+1,gx.BUTTONS['down']))
+                keys.update((n+1+i,gx.BUTTONS['b']) for i in range(duration or 1))
+            if n%18==0:
+                keys.add((n+1,gx.BUTTONS['a']))
+        if n<3100 or scene!=fall or colors<10:
             return
         _,_,x,feet,ground,_,_,_=rows[-1]
         if args.resume and not saved and ground and feet==2080:
@@ -67,7 +122,22 @@ def main():
                 return
             assert (x,feet,rows[-1][6])==(saved[2],saved[3],saved[6]),(saved,rows[-1])
             restored=True
+        if args.pickup and ground and feet==1440 and recovery<36:
+            byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
+            observations.append((n,x,byte(drops+1),byte(fx),rows[-1][6]))
+            if recovery==0 or 22<=recovery<31:
+                keys.add((n+1,gx.BUTTONS['right']))
+            if recovery in (1,18):
+                keys.add((n+1,gx.BUTTONS['a']))
+            recovery+=1
+            return
+        if ground and feet==1440 and recovery<24:
+            if recovery in (0,18):
+                keys.add((n+1,gx.BUTTONS['a']))
+            recovery+=1
+            return
         if ground and feet==2496:
+            recovery=0
             route[:]=initial
         if ground:
             while route and feet<=route[0][1]+6:
@@ -87,17 +157,29 @@ def main():
             hold-=1
         if n%16==0:
             keys.add((n+1,gx.BUTTONS['a']))
-    events=['600:start:4','2100:right:4','2250:start:4','2450:right:486',
-            '2494:start:3','2519:b:15','2642:b:15','2754:b:15','2866:b:15']
+    events=['600:start:4','2100:right:4','2250:start:4','2450:right:50','2494:start:3']
     sys.argv=['waterfall','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','6200','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','7900','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',
                header='frame,colors,x,feet,grounded,camera,hp,scene')
-    stage=[r for r in rows if r[0]>=3100 and r[7]==fall]
+    stage=[r for r in rows if r[0]>=3100 and r[7]==fall and r[3]<=2549 and r[4]<=1]
+    # The BIOS publishes the scene ID before it has copied the module into RAM.
+    coast_rows=[r for r in rows if r[7]==3 and r[0]>=2500 and r[1]>10 and r[4]==1]
+    if args.pickup:
+        print('box',observations[:4],observations[22:27])
+        assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
+        assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
+    print('coast',max(r[2] for r in coast_rows),jumps[:1])
+    assert any(3020<=r[2]<=3056 and r[3]==192 for r in coast_rows)
+    if args.coast_resume:
+        assert coast_restored and any(r[7]==1 and r[0]>coast_save[0] for r in rows)
+    assert stage and not jumps
+    if args.lower:
+        assert detour==2
     print('peak',max(r[1] for r in rows),'last',stage[-1],'next',route[:1],
           'landings',sorted({r[3] for r in stage if r[4]}))
     assert max(r[1] for r in rows)<=61
