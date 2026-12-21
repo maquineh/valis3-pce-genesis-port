@@ -27,7 +27,7 @@ static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *
                                unsigned short px, unsigned short py,
                                unsigned char attack, unsigned char column_recovery,
                                unsigned char damage, unsigned char charge_delay,
-                               unsigned char freeze, unsigned char half_height)
+                               unsigned char freeze, unsigned char half_height, unsigned char enemy_damage)
 {
   unsigned char i,j;
   short playerx=(px+8)*16, playery=((short)py-8)*16;
@@ -75,12 +75,12 @@ static void stg4a_combat_step_tuned(StageCombat *c, StageEnemy *e, SkullMotion *
         (i || (skull->awake && !skull->pause)) &&
         stg4a_within(ex,playerx,(i?16:12)+3) &&
         stg4a_within(ey,playery,(i?half_height:12)+22))
-      stg4a_player_damage(c,i?3:2);
+      stg4a_player_damage(c,i?enemy_damage:2);
   }
   for (i=0;i<STG4A_SHOTS && !c->invulnerable;++i)
     if (shots[i].active && stg4a_within(shots[i].x,playerx,4+3) &&
         stg4a_within(shots[i].y,playery,4+22))
-      stg4a_player_damage(c,3);
+      stg4a_player_damage(c,enemy_damage);
 }
 
 static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
@@ -88,6 +88,6 @@ static void stg4a_combat_step(StageCombat *c, StageEnemy *e, SkullMotion *skull,
                                unsigned short px, unsigned short py,
                                unsigned char attack, unsigned char column_recovery)
 {
-  stg4a_combat_step_tuned(c, e, skull, shots, swords, px, py, attack, column_recovery, 4, 10, 0, 40);
+  stg4a_combat_step_tuned(c, e, skull, shots, swords, px, py, attack, column_recovery, 4, 10, 0, 40, 3);
 }
 #endif

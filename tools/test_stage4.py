@@ -40,7 +40,7 @@ def cemetery_reference():
     return records,cycles
 
 
-def desert_reference():
+def desert_reference(pattern=4):
     from probe_castle_actors import call,write_work,write_u16
     from probe_phase2 import capture
     emu=capture((584,0,10,0))
@@ -50,11 +50,15 @@ def desert_reference():
     write_u16(emu,0x29e6,0x29e7,2048)
     write_u16(emu,0x29e8,0x29e9,1024)
     emu.cpu.x=9
-    emu.cpu.a=4
+    emu.cpu.a=pattern
     call(emu,0x6140)
     def offset(a,i):return emu.read(a+i)+256*emu.read(a+i+51)-4096
     for _ in range(72):
-        yield {emu.read(0x2d46+i):(offset(0x2dac,i),offset(0x2e12,i)) for i in range(23,27)}
+        if pattern==4:
+            yield {emu.read(0x2d46+i):(offset(0x2dac,i),offset(0x2e12,i)) for i in range(23,27)}
+        else:
+            assert emu.read(0x2a16+26)
+            yield offset(0x2dac,26),offset(0x2e12,26)
         call(emu,0x62ad)
 
 
@@ -81,6 +85,8 @@ def main():
         from pack_phase4 import ROOT,read_mode1_user_sectors
         block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),584,40)
         arcs=list(desert_reference())
+        bolts={p:list(desert_reference(p)) for p in (10,11)}
+        bolt_checks=set()
         tracking={}
         arc_checks=set()
         spawns=[[],[],[]]
@@ -100,7 +106,11 @@ def main():
     for name in 'a0 a1 b0 b1 b2 c0 c1 c2'.split():
         width,jumps,length=route(name)
         widths.append(width)
-        if name=='b0':
+        if name=='b2':
+            events.append(f'{start}:right:695')
+            length+=820
+            events.append(f'{start+1515}:right:{length+30-1515}')
+        elif name=='b0':
             # Hold near the first totem so both leftward arcs remain in view.
             events.append(f'{start}:right:1288')
             length+=99
@@ -109,7 +119,8 @@ def main():
             events.append(f'{start}:right:{length+30}')
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,11)
-                      if name!="b0" or not 416<=i<=515)
+                      if (name!="b0" or not 416<=i<=515)
+                      and (name!="b2" or not 650<=i<=1060))
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
     pressed=set()
@@ -126,6 +137,7 @@ def main():
     rows=[]
     seen=set()
     duel=[]
+    guard=[]
     pages=set()
     previous={}
     crossings=set()
@@ -194,7 +206,25 @@ def main():
                         crossings.add(sector)
                 previous[i]=(n,scene,base,life,(x+word(addr+4))&65535)
             enemies=symbols['stage_enemies']
-            if scene==33 and byte(symbols['ice_active']):
+            if scene==31 and byte(symbols['ice_active'])==2:
+                life=byte(enemies+20)
+                pose=byte(symbols['guard_pose'])
+                tick=word(symbols['guard_tick'])
+                shot=byte(symbols['guard_shot'])
+                guard.append((n,life,pose,tick,shot))
+                if args.source and life:
+                    addr=symbols['column_shots']
+                    for pattern,release in ((11,66),(10,215)):
+                        dt=tick-release
+                        if 0<=dt<72:
+                            assert byte(addr+6)
+                            actual=word(addr)-200*16,word(addr+2)-176*16
+                            assert actual==bolts[pattern][dt],(n,pattern,dt,actual)
+                            bolt_checks.add((pattern,dt))
+                if tick in (15,68,176,217,318) and life:
+                    gx.write_png(args.output/f'guard-{tick}.png',video)
+                return
+            if scene==33 and byte(symbols['ice_active'])==1:
                 pose=byte(symbols['ice_pose'])
                 tick=word(symbols['ice_tick'])
                 life=byte(enemies+12+8)
@@ -269,6 +299,12 @@ def main():
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    print('Guardian',len(guard),sorted(set(r[1] for r in guard)),sorted(set(r[2] for r in guard)))
+    if args.source:
+        print('Guard bolts',len(bolt_checks))
+        assert len(bolt_checks)==144
+    assert guard[0][1]==120 and guard[-1][1]==0
+    assert {r[4] for r in guard}=={0,10,14}
     print('Cemetery',list(map(len,graves)),sorted(poses))
     if args.source:
         print('Hazards',{k:len(v) for k,v in checked.items()})

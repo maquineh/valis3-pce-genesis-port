@@ -141,9 +141,15 @@ static void encounter(u16 base)
 }
 
 #include "iceboss.h"
+#include "sandguard.h"
 
 static void reset(void)
 {
+  if (ice_active==2) {
+    bios_vdp_disp_disable();
+    cemetery_load();
+    bios_vdp_disp_enable();
+  }
   ice_active=0;
   for (u8 i=0;i<10;++i) sand[i].vx=0;
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
@@ -215,18 +221,21 @@ static void stage_input(void)
   }
   stage_combat_face(&stage_combat,bios_joy1_hold&PAD_LEFT,bios_joy1_hold&PAD_RIGHT);
   move();
+  if (sector==584 && room==2 && !ice_active && stage_player.x>=width-136)
+    guard_begin();
   if (sector==624 && room==2 && !ice_active && stage_player.x>=width-136)
     ice_begin();
   if (ice_active && stage_player.x<width-256) stage_player.x=width-256;
   if (sector==544) cemetery_step();
-  else if (sector==584) desert_step();
+  else if (sector==584) { if (!ice_active) desert_step(); }
   else if ((stage_player.x&0xff00)!=zone_base) encounter(stage_player.x&0xff00);
   u16 local_x=stage_player.x-zone_base;
 
   player_moving = stage_player.x != previous_x;
   if (player_moving) ++anim_tick;
   {
-    if (ice_active) ice_step(local_x);
+    if (ice_active==2) guard_step();
+    else if (ice_active) ice_step(local_x);
     else if (sector==624) local_step(local_x);
     u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
     u8 damage = 3 + campaign_items.power;
@@ -239,8 +248,10 @@ static void stage_input(void)
     }
     stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
                             swords, local_x, stage_player.y, attack, 0,
-                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, sector==544||ice_active?40:24);
+                            damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, ice_active==2?22:sector==544||ice_active?40:24,
+                            ice_active==2?ice_art[-1]:3);
   }
+  if (ice_active==2) return;
   if (sector!=624) { cemetery_hits(); return; }
   if (!stage_enemies[1].alive) defeated_large |= 1u << (zone_base>>8);
   if (!stage_enemies[0].alive) defeated |= 1u << (zone_base>>8);
@@ -336,7 +347,7 @@ static void player_draw(void)
     }
   }
   if (sector==624 && !ice_active) local_draw();
-  else if (sector==584) {
+  else if (sector==584 && !ice_active) {
     const GravePiece *orb=parts+8*(49-41);
     for (i=0;i<10;++i) if (sand[i].vx)
       piece(i<4?2+i:6+i,(s16)(sand[i].x-zone_base*16)/16+orb->x,
@@ -370,11 +381,12 @@ static void player_draw(void)
     }
   }
   u8 last=9+STG4A_SHOTS;
-  if (sector!=624) last=cemetery_draw(last);
+  if (sector!=624 && !ice_active) last=cemetery_draw(last);
   for (i=0;i<STG4A_SWORDS;++i)
     if (swords[i].life)
       last=stage_items_sprite(last,swords[i].x/16+zone_base-camera_x-4,swords[i].y/16-4,ITEM_SPARK,256);
-  if (ice_active) last=ice_draw(last);
+  if (ice_active==2) last=guard_draw(last);
+  else if (ice_active) last=ice_draw(last);
   stage_items_draw(last, 0, camera_x, 0, 256);
   bios_copy_sprlist();
 }
@@ -395,7 +407,7 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
-    if (ice_active && ice_clear>=48) {
+    if (ice_active==1 && ice_clear>=48) {
       if (!ice_delay || (bios_joy1_hit&(PAD_A|PAD_C|PAD_START))) {
         if (ice_page==6) {
           bios_vdp_disp_disable();
@@ -416,7 +428,7 @@ void main(void)
     player_draw();
 
     if (stage_combat.game_over || !stage_player.grounded) continue;
-    if (!ice_active && stage_player.x>=width-32) {
+    if ((!ice_active || (ice_active==2 && guard_clear>=48)) && stage_player.x>=width-32) {
       static const u8 next[]={FILE_STAGE4A2_MMD,FILE_STAGE4B_MMD,FILE_STAGE4B2_MMD,
         FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD};
       u8 target=next[room+(sector==544?0:sector==584?2:5)];

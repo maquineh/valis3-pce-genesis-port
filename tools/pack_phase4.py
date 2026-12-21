@@ -312,6 +312,13 @@ def build(s,r,b,bat):
     assert len(data)==8+128+640*32+2*(len(front)+len(rear))+len(heights)
     if s in (544,584):
         data+=cemetery(b,r,s==584)
+        if s==584 and r==2:
+            from pack_iceboss import alternate_frames
+            frames,tileset=alternate_frames(b,(*range(75,85),*range(91,99)))
+            assert len(tileset)==124 and b[0x9dc]==8
+            src=156+19*8
+            data+=struct.pack('>HBB',16*b[0x980]+8,b[src+16],b[src+18])
+            data+=b''.join(frames)+b''.join(tileset)
     else:
         sprites=actor_tiles(s,b)
         assert len(sprites)==32*152
