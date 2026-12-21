@@ -108,6 +108,12 @@ def build(room,bat):
             x=16*(block[0x980+i]-64)+8
             assert block[0x924+i]==15 and not height[x]
             data+=struct.pack('>H',x)
+        guards=[i for i in range(34,43) if block[0x9dc+i]&15==3]
+        assert guards==[34,37]
+        for i in guards:
+            x=16*(block[0x980+i]-64)+8
+            assert height[x]==16*(block[0x924+i]+1)
+            data+=struct.pack('>H',x)
         data+=actor_tiles(664,block)
     (OUT/f'gallery{room}.bin').write_bytes(data)
     print(room,len(tiles),len(data),'gaps',[(i,j) for i,j in enumerate(height[::16]) if not j])

@@ -46,6 +46,10 @@ static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
   e[1].hp=2; e[1].alive=1; e[1].direction=1; e[1].hit_flash=0;
 }
 
+#ifdef GALLERY_ROOM
+static unsigned char gallery_target(unsigned char i,short l,short r,short top,short bottom);
+static unsigned char gallery_contact(unsigned char i,short x,short y,unsigned char normal);
+#endif
 #ifdef KEEP_WORLD
 static unsigned char keep_slide(unsigned char i,short px,short py);
 static unsigned char keep_contact(unsigned char i,short px,short py);
@@ -72,22 +76,17 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
       short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
       short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
       if (e[i].alive && keep_target(i,left,right,py,style.sweep?2560:6)) {
+#elif defined(GALLERY_ROOM)
+      short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
+      short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
+      if (e[i].alive && gallery_target(i,left,right,style.sweep?-512:(short)py,
+                                      style.sweep?512:(short)py+16)) {
 #else
-      short ex=e[i].x;
-#ifdef GALLERY_ROOM
-      if (i>=2) {
-        short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
-        short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
-        if (!e[i].alive || left>=ex+12 || right<=ex+4 ||
-            (!style.sweep && (py>=e[i].y+28 || py+16<=e[i].y-12))) continue;
-      } else
-#endif
-      {
-        if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;
-        if (!(style.sweep ? ex >= (short)px - style.reach && ex <= (short)px + style.reach
-            : (c->facing ? ex >= (short)px && ex <= edge : ex + 16 >= edge && ex <= (short)px))) continue;
-      }
-      {
+      short ex;
+      if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;
+      ex=e[i].x;
+      if (style.sweep ? ex >= (short)px - style.reach && ex <= (short)px + style.reach
+          : (c->facing ? ex >= (short)px && ex <= edge : ex + 16 >= edge && ex <= (short)px)) {
 #endif
         e[i].hp = e[i].hp > style.damage ? e[i].hp - style.damage : 0;
         e[i].hit_flash=style.freeze ? 24 : 6;
@@ -111,19 +110,12 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     if (!crouch && !c->invulnerable && damage) {
       c->hp=c->hp>damage?c->hp-damage:0;
       c->invulnerable=90;
+#elif defined(GALLERY_ROOM)
+    unsigned char damage=gallery_contact(i,px,py,style.contact_damage);
+    if (!crouch && !c->invulnerable && damage) {
+      c->hp=c->hp>damage?c->hp-damage:0;
+      c->invulnerable=60;
 #else
-#ifdef GALLERY_ROOM
-    if (i>=2) {
-      if (!crouch && !c->invulnerable && py<e[i].y+28 && py+16>e[i].y-12 &&
-          px<e[i].x+12 && px+16>e[i].x+4) {
-        unsigned char damage=3;
-        c->hp=c->hp>damage?c->hp-damage:0;
-        c->invulnerable=60;
-        if (!c->hp) { stage_combat_set_dead(c,1); return 0; }
-      }
-      continue;
-    }
-#endif
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
@@ -167,14 +159,10 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
     if (!e[i].alive || (*hit_mask & (1u << i))) continue;
 #ifdef KEEP_WORLD
     if (!e[i].hit_flash && keep_slide(i,px,py)) {
+#elif defined(GALLERY_ROOM)
+    if (gallery_target(i,(short)px-4,px+20,py+8,py+16)) {
 #else
-#ifdef GALLERY_ROOM
-    if (i>=2 ? (py+8<e[i].y+28 && py+16>e[i].y-12 &&
-                (short)px-4<e[i].x+12 && px+20>e[i].x+4) :
-#else
-    if (
-#endif
-        py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
+    if (py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
         (short)px - 4 < e[i].x + 16 && (short)px + 20 > e[i].x) {
 #endif
 #ifdef KEEP_WORLD
