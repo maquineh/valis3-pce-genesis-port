@@ -50,6 +50,14 @@ static u16 support(u16 x)
     if (change==-10 && heights[col+1]==h-4) return h+2-((x&7)>>1);
   }
 #endif
+#ifdef PHASE4_WORLD
+  /* Use the 7px foot span on ice ledges. Keep the center sample
+   * on slopes and never reach across a full cell of empty space. */
+  if (sector==624 && x>=3 && x<width-3 && !heights[x>>3]) {
+    u16 left=heights[(x-3)>>3];
+    return left?left:heights[(x+3)>>3];
+  }
+#endif
   return heights[x>>3];
 }
 

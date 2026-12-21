@@ -40,6 +40,29 @@ def cemetery_reference():
     return records,cycles
 
 
+def cave_jump_reference(room,index,screen):
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    e=capture((624,room,screen,2*room))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=index
+    call(e,0x56d2)
+    origin=snapshot(e,9)
+    write_u16(e,0x2568,0x2581,origin['x_12_4_raw']-60*16)
+    write_u16(e,0x2536,0x254f,origin['y_12_4_raw'])
+    for t in range(80):
+        write_work(e,0x22d0,t)
+        call(e,0x584d)
+        if not e.read(0x23d9+9)&128:
+            return
+        q=snapshot(e,9)
+        yield (q['current_frame'],abs(q['x_pixels']-origin['x_pixels']),
+               q['y_pixels']-origin['y_pixels'])
+
+
 def summon_reference():
     from probe_castle_actors import call,write_work,snapshot
     from probe_phase2 import capture
@@ -90,7 +113,10 @@ def route(name):
     offset=136+640*32+56*(width//8+width//16+16)
     floor=data[offset:offset+width//8]
     from corridor_route import plan
-    return plan(width,floor,name)
+    hazards={'c0':[(x,88) for x in (3824,3888,3952)],
+             'c1':[(x,120) for x in (800,1056,1280)],
+             'c2':[(x,40) for x in (128,288,448)]+[(1504,120)]}
+    return plan(width,floor,name,ice=name in hazards,hazards=hazards.get(name,()))
 
 
 def main():
@@ -118,6 +144,15 @@ def main():
             y=block[0x924+j]
             if y!=255:
                 spawns[y//32].append((block[0x980+j]*16+8,(y%16)*16-16,block[0x9dc+j]&15))
+        block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),624,40)
+        leaps={(r,i):list(cave_jump_reference(r,j,x)) for r,i,j,x in (
+            (0,0,12,2),(0,2,14,4),(0,5,17,8),(1,5,36,7),(2,7,44,6),(2,8,45,7))}
+        leap_checks=set()
+        caves=[[],[],[]]
+        for j in range(12,48):
+            y=block[0x924+j]
+            caves[y//32].append((block[0x980+j]*16+8,(y%16)*16-16,block[0x9dc+j]&15))
+    cave_ids=[set(),set(),set()]
     desert=[set(),set(),set()]
     graves=[set(),set()]
     poses=set()
@@ -236,8 +271,8 @@ def main():
                 tick=word(symbols['guard_tick'])
                 shot=byte(symbols['guard_shot'])
                 guard.append((n,life,pose,tick,shot))
-                # Dodge the low bolt and the charge before watching the summons.
-                if tick in (72,295) and life:
+                # Dodge both bolts and the charge before watching the summons.
+                if tick in (72,215,300) and life:
                     pressed.update((n+j,gx.BUTTONS['b']) for j in range(1,19))
                 if args.source and life:
                     if 363<=tick<663:
@@ -314,12 +349,31 @@ def main():
                             if word(actor+16)==1:
                                 assert abs(word(actor+12)-x)<=1 and word(actor+14)==y,(n,x,y,index)
                         visible.append((kind,byte(actor+22)))
-            if byte(enemies+9) and byte(symbols['skull_motion']+8):
-                visible.append(('small',byte(symbols['small_pose'])))
-            if byte(enemies+12+9):
-                visible.append(('large',byte(symbols['large_pose'])))
-            if byte(symbols['column_shots']+6):
-                visible.append(('shot',0))
+            if sector==624 and scene in (24,32,33) and word(symbols['room'])==(24,32,33).index(scene):
+                room=word(symbols['room'])
+                for i in range(8):
+                    actor=symbols['grave']+26*i
+                    kind=byte(actor+18)
+                    if not kind:
+                        continue
+                    index=byte(actor+19)
+                    cave_ids[room].add(index)
+                    if args.source:
+                        x,y,expected=caves[room][index]
+                        assert kind==expected,(n,index,kind,expected)
+                        if kind==6 and byte(actor+24):
+                            t=byte(actor+25)-1
+                            actual=(byte(actor+22),abs(word(actor+12)-x),word(actor+2)/16-y)
+                            ref=leaps[room,index]
+                            assert actual==ref[t],(n,room,index,t,actual,ref[t])
+                            leap_checks.add((room,index,t))
+                        if word(actor+16)==1:
+                            assert abs(word(actor+12)-x)<=1
+                            offset=leaps[room,index][0][2] if kind==6 else {4:1,5:-1}.get(kind,0)
+                            assert word(actor+14)==y+offset
+                    visible.append((kind,byte(actor+22)))
+                if any(byte(symbols['sand']+6*i+4) for i in range(10)):
+                    visible.append((0,63))
             for kind,pose in visible:
                 key=(sector,kind,pose)
                 if key not in seen:
@@ -375,9 +429,15 @@ def main():
     for kind,frames in ((1,range(58,64)),(3,(41,42,43,45,47,48)),(4,(70,72,73,74)),
                         (5,range(64,70)),(6,range(50,58))):
         assert all((584,kind,f) in seen for f in frames),kind
-    assert all((624,'small',i) in seen for i in range(3))
-    assert all((624,'large',i) in seen for i in range(2))
-    assert (624,'shot',0) in seen
+    if args.source:
+        expected={(r,i,t) for (r,i),seq in leaps.items() for t in range(len(seq))}
+        print('Cave jumps',len(leap_checks))
+        assert leap_checks==expected,expected-leap_checks
+    print('Caves',cave_ids)
+    assert cave_ids==[set(range(k)) for k in (19,6,11)]
+    for kind,frames in ((0,[63]),(3,range(41,47)),(4,range(51,58)),(5,(49,50)),
+                        (6,range(58,63)),(7,[68])):
+        assert all((624,kind,f) in seen for f in frames),kind
     assert max(r[-1] for r in rows)<=61
 
 

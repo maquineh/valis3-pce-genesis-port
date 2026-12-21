@@ -252,11 +252,23 @@ does not track unrelated random draws earlier in the stage.
 The source test compares the 300 guardian poses and the six slots'
 X coordinates through update 128, before the first offscreen removal.
 
-STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
-Descriptors come from $A7E4 and durations from the reversed lists at
-$A744. Both sectors use their own first sprite palette on MD line 2,
-selected visually. The cave pack uses 762-913. Cave placement and HP
-remain provisional.
+STG4C loads records 12-47 with 19, 6 and 11 encounters per room.
+The five types use sector HP, contact damage and sprite descriptors.
+The patrol attacks after 120 updates. The leaping trap bursts into
+four shards. The other hazards bounce, follow rectangular paths or
+stay fixed at the spike sites. The seven-pixel foot span permits a
+landing on narrow ledges beside the spikes. The input planner scores
+spike overlaps when selecting jump holds. Terrain reflections, melee
+reach and the response to incoming attacks are still approximations.
+The source test checks spawn coordinates and 256 airborne updates
+across six leftward jumps against isolated calls to $584D. The two
+slopes and the cliff use direction-specific landing times. Rightward
+jumps were sampled on the source only.
+
+Cave sprites occupy tiles 762-953 and part of 976-1471. The alternate
+bank streams in over 16 blanks at the arena. On a retry the regular
+bank is restored. Both sectors use the first sprite palette on MD
+line 2, selected visually.
 
 In the final cave, Ashura locks the camera on the last screen.
 `tools/pack_iceboss.py` reads the alternate bank from sector 624.

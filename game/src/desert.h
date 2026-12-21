@@ -76,7 +76,7 @@ static void desert_step(void)
         a->frame=f<4?72:f<6?73:f<10?74:73;
         if (t) {
           m->y+=m->vy;
-          if (m->vy<40) m->vy+=8;
+          if (m->vy<40) m->vy+=m->vy==-8?16:8;
         }
         a->y=m->y/16;
         if (t==41) {

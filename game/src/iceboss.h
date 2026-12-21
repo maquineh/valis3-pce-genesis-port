@@ -51,12 +51,18 @@ static void ice_dialog(void)
 enum { ICE_HP=36, ICE_LIST=114, ICE_FRAMES=22 };
 static const u8 *ice_art;
 static u16 ice_tick;
-static u8 ice_pose,ice_clear;
+static u8 ice_pose,ice_clear,ice_load;
 static s16 ice_vy[2];
 
 static void ice_begin(void)
 {
-  encounter(width-256);
+  s16 shift=((s16)zone_base-(s16)(width-256))*16;
+  zone_base=width-256;
+  ice_load=0;
+  for (u8 i=0;i<STG4A_SWORDS;++i) {
+    swords[i].x+=shift;
+    swords[i].overlap=0;
+  }
   stage_enemies[0].alive=0;
   stage_enemies[1]=(StageEnemy){196,160,0,240,ICE_HP,1,0,0};
   ice_active=1;
@@ -67,6 +73,14 @@ static void ice_step(s16 px)
 {
   StageEnemy *boss=&stage_enemies[1];
   const u8 *seq=ice_art+ICE_LIST*ICE_FRAMES;
+  if (ice_load<16) {
+    u16 tile=ice_load*31;
+    bios_dma_xfer_word_ram(to_vdp_addr((976+tile)*32),seq+210+tile*32,(ice_load==15?27:31)*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    ++ice_load;
+    boss->hit_flash=2;
+    return;
+  }
   if (!boss->alive) {
     if (ice_clear<60) ++ice_clear;
     for (u8 i=0;i<2;i++) column_shots[i].active=0;
@@ -135,6 +149,7 @@ static u8 ice_draw(u8 last)
 {
   StageEnemy *boss=&stage_enemies[1];
   const u8 *seq=ice_art+ICE_LIST*ICE_FRAMES;
+  if (ice_load<16) return last;
   if (boss->alive && !(boss->hit_flash&1))
     last=ice_frame(last,ice_pose,boss->x+8,boss->y+16);
   for (u8 i=0;i<2;++i)

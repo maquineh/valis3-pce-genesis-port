@@ -19,7 +19,7 @@ static void cemetery_load(void)
   const u16 *data=(const u16 *)(heights+width/8);
   site_count=data[1];
   parts=(const GravePiece *)(data+2+data[0]);
-  sites=(const GraveSite *)(parts+(sector==584?34:15)*8);
+  sites=(const GraveSite *)(parts+(sector==584?34:sector==624?28:15)*8);
   const u8 *art=(const u8 *)(data+2);
   u16 words=data[0];
   if (sector==584) {
@@ -29,6 +29,12 @@ static void cemetery_load(void)
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
     art+=384*32;
     words-=384*16;
+  }
+  if (sector==624) {
+    bios_dma_xfer_word_ram(to_vdp_addr(762*32),art,192*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    art+=192*32;
+    words-=192*16;
   }
   bios_dma_xfer_word_ram(to_vdp_addr(976*32),art,words);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -54,7 +60,7 @@ static void cemetery_spawn(void)
     if (x < -64 || x>=320 || a->y < -96 || a->y>=288) {
       loaded[a->id]=0;
       a->kind=0;
-    } else if (sector==584 || a->kind==6) a->skull.x+=shift;
+    } else if (sector!=544 || a->kind==6) a->skull.x+=shift;
   }
   for (u8 id=0;id<site_count;++id) {
     const GraveSite *r=&sites[id];
@@ -162,19 +168,20 @@ static void cemetery_step(void)
 }
 
 #include "desert.h"
+#include "caves.h"
 
 static void cemetery_hits(void)
 {
-  static const s8 cy[]={-24,0,-40,-16,-32,-48,-16,0,-24,-4,-16,-16};
-  static const u8 rh[]={24,0,40,12,64,80,12,0,16,6,16,12},rw[]={16,0,16,12,4,6,16,0,12,10,16,12};
+  static const s8 cy[]={-24,0,-40,-16,-32,-48,-16,0,-24,-4,-16,-16,-24,-16,-8,-24,-8};
+  static const u8 rh[]={24,0,40,12,64,80,12,0,16,6,16,12,22,12,6,24,8},rw[]={16,0,16,12,4,6,16,0,12,10,16,12,10,12,6,16,32};
   for (u8 i=0;i<8;++i) {
     GraveActor *a=&grave[i];
     if (!a->kind || !a->frame || a->flash) continue;
     if (sector==544 && (a->kind==4 ||
         (a->kind==6 && a->skull.pause) || (a->kind==5 && a->phase==3))) continue;
-    u8 k=sector==584?a->kind+5:a->kind-3;
-    s16 x=a->x+(k==4?4:k==5?-8:0),y=a->y+cy[k];
-    if (k==2 || k==3 || k>=6) {
+    u8 k=sector==584?a->kind+5:sector==624?a->kind+9:a->kind-3;
+    s16 x=a->x+(k==4?4:k==5?-8:k==15?2:k==16?8:0),y=a->y+cy[k];
+    if (k==2 || k==3 || (k>=6 && k<15)) {
       for (u8 j=0;j<STG4A_SWORDS;++j) {
         Stage4aSword *s=&swords[j];
         if (!s->life || !stg4a_within((x-camera_x)*16,s->x,rw[k]+2) ||
