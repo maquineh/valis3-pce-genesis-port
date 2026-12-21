@@ -1,3 +1,5 @@
+> Historical capture prototype. See [campaign validation](campaign-validation.md) for the current coast, waterfall, forest, lake and keep.
+
 # Stage 2: PCE original vs the Mega CD port
 
 There is no official Sega Genesis/Mega Drive release of Valis III. This

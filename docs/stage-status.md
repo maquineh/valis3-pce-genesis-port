@@ -1,4 +1,8 @@
-### Retomada atual — NTSC: área 4 e passagem para STG2A — 5 de dezembro de 2026
+# Campanha do Mega CD
+
+A [validação das fases 2 a 5](campaign-validation.md) cobre os testes em NTSC e PAL até o encerramento. As anotações abaixo registram versões anteriores.
+
+### Registro anterior — NTSC: área 4 e passagem para STG2A — 5 de dezembro de 2026
 
 O alvo confirmado é US/NTSC a 60 Hz. STG1A usa H40/V28, 320×224 ativos, 40×28 células e um update PCE por VBlank. V30/240 linhas permanece exclusivo do perfil PAL. O build `build/valis3-stg1a-us-ntsc-20261205.iso` mede 3.346.432 bytes (SHA-256 `1d84137bc79a32fd9f8b827c26fec6548ff5d5669b419dc91df504e045c7b5e1`). A recaptura confirmatória usa a BIOS v1.00 fornecida pelo usuário em `build/stg1a-area4-full-20261205/ntsc-audit/system-clean-us/bios_CD_U.bin` (SHA-256 `779B09A46C25AE2B1493E0EC7E1AAF4B5963AA2E13B3AA1378B2CE5CCCCCA2E9`).
 
