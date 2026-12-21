@@ -31,6 +31,70 @@ def scorpion_reference():
     return poses[:36]
 
 
+PLANT_RECORDS=(28,32,33,35,36,38,40,41,42,43,44)
+
+
+def check_plant_limits(artifacts):
+    """Measure both $5AE0 support tests and verify the compiled patrol table."""
+    import struct
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16
+    e=capture((344,1,0,10))
+    table=bytearray()
+    for record in PLANT_RECORDS:
+        x=e.read(0xa980+record)*16+8
+        y=(e.read(0xa924+record)+1)*16
+        def height(q):
+            if record!=32:
+                return y*16
+            return 2464*16 if q<384 else 2512*16-2*q-1
+        limits=[]
+        for direction in (-1,1):
+            q=x*4
+            # The initial actor can be inside a cell without support on
+            # one side. Begin the outward sweep one cell farther in.
+            q-=direction*64
+            while 0<=q<1024:
+                write_u16(e,0x2569+9,0x2582+9,q*4)
+                write_u16(e,0x2537+9,0x2550+9,height(q))
+                write_work(e,0x24ba+9,(direction*4)&255)
+                e.cpu.x=9
+                call(e,0x5ae0)
+                if not e.read(0x20d0)&224:
+                    break
+                q+=direction
+            limits.append(q)
+        table.extend(struct.pack('>4H',x,round(height(x*4)/16)-512,*limits))
+    elf=(artifacts/'build/stage2a2.mmd.elf').read_bytes()
+    assert table in elf,list(struct.iter_unpack('>4H',table))
+    print('Directional plant limits',len(PLANT_RECORDS)*2)
+
+
+def check_plants(traces):
+    """Feed each first patrol the player positions observed in Genesis Plus GX."""
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    print('Plant patrols',list(map(len,traces)))
+    for record,trace in zip(PLANT_RECORDS,traces):
+        assert trace,record
+        page=(trace[0][2]+512)//256
+        e=capture((344,1,0,page))
+        e.mem[0x103c3c]=0x60
+        for j in range(24):
+            write_work(e,0x23d9+j,0)
+        e.cpu.x=9
+        e.cpu.y=record
+        call(e,0x56d2)
+        for t,(px,x,y,pose) in enumerate(trace):
+            write_u16(e,0x2568,0x2581,px*16)
+            write_work(e,0x22d0,t&255)
+            call(e,0x584d)
+            a=snapshot(e,9)
+            expected=(a['x_pixels'],int(a['y_pixels'])-512,a['current_frame'])
+            actual=(x,y,(58,59,60,62,63,64)[pose])
+            assert actual==expected,(record,t,actual,expected)
+
+
 def check_seeds(samples):
     from probe_phase2 import capture
     from probe_castle_actors import call,write_work,write_u16,snapshot
@@ -114,7 +178,7 @@ def check_jumpers(traces):
             call(e,0x584d)
             a=snapshot(e,9)
             expected=((a['x_pixels']+2048)%4096-2048,a['y_pixels']-512,a['current_frame'])
-            assert (x,y,frame)==expected,(record,t,(x,y,frame),expected)
+            assert (x,y,frame)==expected,(record,t,trace[max(0,t-2):t+3],expected)
             leaps+=int(frame<45)
     print('Jump frames',leaps)
     assert leaps>0
@@ -137,7 +201,7 @@ def main():
     args=parser.parse_args()
     jumpers=[[] for _ in range(14)]
     plant_samples={}
-    plant_seen=set()
+    plant_traces=[[] for _ in PLANT_RECORDS]
     rest=0
     pause=0
     storm_samples=[{} for _ in range(6)]
@@ -278,12 +342,15 @@ def main():
                 mode=read(state+i)
                 if mode not in (1,2) or read(base+9)!=1:
                     continue
-                if read(base+11) and read(base+11)!=6:
-                    continue
                 phase_id=read(phase_jump+i)
                 sprite=(43+int(phase_id>=3)) if mode==2 else (45+int(phase_id>=8))
                 sx=ctypes.c_int16(word(base+4)).value/16
                 sy=ctypes.c_int16(word(base+2)).value+word(cam)+16+word(base+6)%16/16
+                # The hit counter is decremented after movement. Keep the
+                # impact tick, skip only updates frozen at the same world position.
+                if trace and trace[-1][2:4]==(sx,sy):
+                    assert trace[-1][4]==sprite
+                    continue
                 trace.append((x,feet,sx,sy,sprite))
         if args.storm:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
@@ -303,9 +370,12 @@ def main():
                     return
         if args.plants:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
-            for i in range(11):
-                if 0<word(plant_age+2*i)<=287:
-                    plant_seen.add(i)
+            for i,path in enumerate(plant_traces):
+                base=falls_enemy+12*(i+1 if i else 0)
+                age=word(plant_age+2*i)
+                if read(base+9)==1 and age==len(path)+1 and age<=240:
+                    y=ctypes.c_int16(word(base+2)).value+word(cam)+16
+                    path.append((x+8,word(base+4)/4,y,read(plant_pose+i)))
             age=word(plant_age)
             if 286 in plant_samples and age<104:
                 age+=287
@@ -381,8 +451,8 @@ def main():
         assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
         assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
     if args.plants:
-        print('Plant records',sorted(plant_seen),len(plant_samples))
-        assert plant_seen==set(range(11))
+        check_plant_limits(args.artifacts)
+        check_plants(plant_traces)
         check_seeds(plant_samples)
     if args.storm:
         from pack_coast_storm import SITES,FALLS,patrol

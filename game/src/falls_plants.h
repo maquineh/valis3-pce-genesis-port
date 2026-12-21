@@ -2,11 +2,13 @@
  * quarter-pixel position and patrol interval. */
 enum { PLANTS=11, SEEDS=6 };
 static const u16 plant_site[PLANTS][4]={
-  /* center, local feet, minimum and maximum center in quarter pixels */
-  {40,2336,175,320},{184,1908,127,832},{184,1824,639,832},
-  {104,1440,431,576},{184,1152,703,832},{136,800,447,576},
-  {88,544,367,384},{200,544,767,785},{200,448,767,785},
-  {40,416,175,192},{104,368,383,416}
+  /* center, local feet, directional stop points in quarter pixels.
+   * $5AE0 checks the adjacent 16px cell before moving. A spawn may
+   * start outside the interval and can only approach it from there. */
+  {40,2336,191,320},{184,1908,191,832},{184,1824,639,832},
+  {104,1440,447,576},{184,1152,703,832},{136,800,447,576},
+  {88,544,383,384},{200,544,767,768},{200,448,767,768},
+  {40,416,191,192},{104,368,383,384}
 };
 static u16 plant_age[PLANTS];
 static u8 plant_pose[PLANTS];
@@ -70,7 +72,9 @@ static void plants_step(void)
   for (u8 i=0;i<PLANTS;++i) {
     const u16 *site=plant_site[i];
     StageEnemy *p=plant_slot(i);
-    s16 y=site[1];
+    /* $5AE0 samples the slope before the horizontal update. Record 32
+     * follows the descending ramp until it reaches the flat ledge. */
+    s16 y=i==1?(p->left<384?1952:1999-(p->left>>3)):site[1];
     if (!p->hp || y-camera_y< -32 || y-camera_y>272) { p->alive=0; continue; }
     p->alive=1;
     u16 t=plant_age[i];
@@ -85,10 +89,6 @@ static void plants_step(void)
       plant_pose[i]=a<8?0:a<16?1:a<23?2:1;
     }
     p->x=(p->left>>2)-8;
-    if (i==1) {
-      y=2000-((p->left+8)>>3);
-      if (y>1952) y=1952;
-    }
     p->y=y-camera_y-16;
     if (p->hit_flash) continue;
     if (t>=240) {
