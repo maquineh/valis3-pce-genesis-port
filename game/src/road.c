@@ -285,9 +285,14 @@ static void challenge(u8 index)
       if (!age) {
         e->direction=dx>=0;
         y=2*floor_at(e->x+8);
-        /* First descent across the two steeper sections and the crest. */
-        e->right=e->direction?(e->x>=3440?42:28):
-                 e->x>=3440?55:(e->x==1840 || e->x==1904)?63:60;
+        /* The slope repeats every 32 pixels. STG3B floor probes at
+         * each even launch center give different flight times uphill
+         * and downhill, including when a guard reverses after landing. */
+        static const u8 uphill[]={27,27,27,28,28,29,29,29,30,30,30,29,28,27,26,26};
+        static const u8 downhill[]={65,65,66,66,60,61,61,61,62,62,63,63,63,64,64,65};
+        u8 cell=((e->x+8)&31)>>1;
+        e->right=e->direction?(e->x>=3440?42:uphill[cell]):
+                 e->x>=3440?55:downhill[cell];
       }
       if (age<e->right) {
         if (age) y+=age<16?(s16)age-16:age<20?age-15:5;

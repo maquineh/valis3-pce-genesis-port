@@ -11,7 +11,7 @@ from castle_route import plan
 
 
 def check_road_arcs(block,arcs):
-    """Replay the first jump of each sentry with the observed player X."""
+    """Replay the opening jumps of each sentry with the observed player X."""
     from probe_phase3b import sample_at
     from probe_castle_actors import call,write_work,write_u16,snapshot
     for record,path in enumerate(arcs,13):
@@ -25,6 +25,7 @@ def check_road_arcs(block,arcs):
         e.cpu.y=record
         call(e,0x56d2)
         offset=None
+        landings=[]
         for t,(px,sx,sy,frame) in enumerate(path):
             write_u16(e,0x2568,0x2581,px*16)
             write_u16(e,0x2536,0x254f,y*256)
@@ -36,12 +37,14 @@ def check_road_arcs(block,arcs):
                 assert offset in (-1,0),(record,t,offset)
             expected=(a['x_pixels'],a['current_frame'])
             assert (sx,frame)==expected,(record,t,sx,frame,expected)
-            if offset is not None and frame==54:
-                break
+            if frame==54 and offset is not None:
+                landings.append((t,sx))
+                if len(landings)==(3 if record==13 else 1):
+                    break
             assert sy+(offset or 0)==int(a['y_pixels']*2),(record,t,sy,offset,a['y_pixels'])
         else:
             raise AssertionError((record,len(path),'missing landing'))
-        print('Guard',record,'landed at tick',t,'floor adjustment',offset/2)
+        print('Guard',record,'landings',landings,'floor adjustment',offset/2)
 
 
 def main():
@@ -95,6 +98,7 @@ def main():
     rotation={}
     volley=[]
     guards={}
+    last_age=[0]*9
     arcs=[[] for _ in range(9)]
     strikes=set()
     pairs=set()
@@ -211,7 +215,9 @@ def main():
                 base=symbols['enemies']+12*i
                 if byte(base+9)!=1 or not byte(symbols['guard_tick']+i):
                     continue
-                if args.source and byte(symbols['guard_tick']+i)==len(arcs[i])+1:
+                age=byte(symbols['guard_tick']+i)
+                if args.source and age!=last_age[i] and len(arcs[i])<300:
+                    last_age[i]=age
                     arcs[i].append((word(player)+8,word(base)+8,word(symbols['guard_y2']+2*i),
                                     byte(symbols['guard_pose']+i)+53))
                 guards.setdefault(i,(word(base+4)+88,byte(base+8)))
@@ -245,6 +251,10 @@ def main():
                         if word(player)>12:
                             pressed.add((n+1,gx.BUTTONS['left']))
                         return
+                # Stay past the first landing to observe the reversal and the
+                # next two uphill jumps without changing emulator memory.
+                if scene==22 and args.source and 820<=word(player)<830 and len(arcs[0])<250:
+                    return
                 dx=word(symbols['enemies'])-word(player)
                 if scene==22 or dx>26:
                     pressed.add((n+1,gx.BUTTONS['right']))
