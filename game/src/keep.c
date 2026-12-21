@@ -1,6 +1,7 @@
 /* STG2C. Stream the shaft, crystal garden and ascent to the roof. */
 #include "shared.h"
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 8
 #include "stage_combat.h"
 #define KEEP_WORLD
 #include "stage_pickups.h"
@@ -19,14 +20,14 @@
 extern u8 next_module;
 extern const u16 keep_room[],keep_cham[],keep_valna[];
 extern u8 keep_actors[];
-enum { HERO=352, KNIGHT=640, BAT=832, PLATFORM=864, CRYSTAL=896, CELL=1024, FONT=1100 };
+enum { HERO=352, KNIGHT=640, PLATFORM=864, CRYSTAL=256, CELL=1024, FONT=1088 };
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
+static StageEnemy enemies[STAGE_ENEMY_MAX];
 static const u16 *front,*rear;
 static const u8 *grid;
-static u16 camera_x,camera_y,last_row,defeated,lift;
-static u8 room,cham,hold,zone,tick,pose,script,events;
+static u16 camera_x,camera_y,last_row,lift;
+static u8 room,cham,hold,script,events;
 static u16 timer;
 static const u8 base_scene[]={FILE_STAGE2C_MMD,FILE_STAGE2C_GREEN_MMD,FILE_STAGE2C_B_MMD};
 
@@ -163,20 +164,7 @@ static void advance(void)
   }
 }
 
-static void spawn(u8 z)
-{
-  static const u16 places[][2]={{316,208},{316,448},{252,576},{96,800},
-    {206,1088+55},{316,1376},{244,1568},{180,1824},{392,2112},{280,2360}};
-  zone=z; tick=pose=0;
-  u16 x=room?192:places[z][0],y=room?stage_player.y-30:places[z][1]-16;
-  enemies[0]=(StageEnemy){x,y,32,464,3,!(defeated&(1u<<zone)),0,0};
-  enemies[1].alive=0;
-}
-
-static u8 region(void)
-{
-  return room==1?0:(stage_player.y+16)>>8;
-}
+#include "keep_actors.h"
 
 static void reset(void)
 {
@@ -189,7 +177,7 @@ static void reset(void)
   lift=688;
   hold=0;
   last_row=999;
-  spawn(region());
+  clear_guards();
 }
 
 static void load(void)
@@ -204,12 +192,18 @@ static void load(void)
   u8 *actor=cham?(u8 *)(keep_cham+16):room==2?(u8 *)(keep_valna+16):keep_actors;
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),actor,(cham?240:288)*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT*32),keep_actors+288*32,288*16);
+  /* Split actor art around UI tiles and the end of the shaft map. */
+  bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT*32),keep_actors+288*32,316*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(CELL*32),keep_actors+576*32,64*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(328*32),keep_actors+604*32,24*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(1148*32),keep_actors+628*32,120*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  if (room==1) bios_dma_xfer_word_ram(to_vdp_addr(CRYSTAL*32),keep_actors+748*32,32*16);
+  else bios_dma_xfer_word_ram(to_vdp_addr(CELL*32),keep_actors+780*32,64*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
-  for (u8 i=0;i<sizeof(caption_font)/8;++i) {
+  for (u8 i=0;i<='Z'-' ';++i) {
     vdp_ctrl_32=to_vdp_addr((FONT+i)*32)|VRAM_W;
     for (u8 y=0;y<8;++y) {
       u32 v=0;
@@ -226,7 +220,7 @@ static void load(void)
                     y==2 || y>=13?0x11111111:x&1?0x66666551:0x56666666;
   }
   if (!room) bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB)|VRAM_W,63,63,0);
-  defeated=events=script=0;
+  events=script=0;
   reset();
   u16 x,y;
   if (engine_resume_position(next_module,&x,&y)) {
@@ -238,7 +232,7 @@ static void load(void)
     } else if (room==2 && y>=112 && y<=672) {
       stage_player.x=x; stage_player.y=y; lift=y+16;
     }
-    spawn(region());
+    clear_guards();
   }
   stage_items_begin(base_scene[room],&stage_combat.hp);
   corridor_shift=0;
@@ -256,7 +250,7 @@ static void load(void)
   }
   stage_items_upload();
   if (room==1) {
-    bios_dma_xfer_word_ram(to_vdp_addr(1170*32),(u8 *)(keep_valna+16),48*16);
+    bios_dma_xfer_word_ram(to_vdp_addr(CELL*32),(u8 *)(keep_valna+16),48*16);
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   }
 }
@@ -275,27 +269,10 @@ static void input(void)
   if (stage_combat.game_over) return;
   if (prev==stage_player.x) walk_tick=0;
   else if (++walk_tick>48) walk_tick=1;
-  if (region()!=zone) spawn(region());
-  StageEnemy *e=enemies;
-  ++tick;
-  if (e->alive) {
-    s16 dx=stage_player.x-e->x,dy=stage_player.y-e->y;
-    e->direction=dx>0;
-    if (room || (zone&1)) {
-      pose=(tick>>3)&1;
-      if ((tick&63)<48) {
-        if (dx) e->x+=dx>0?1:-1;
-        if (dy) e->y+=dy>0?1:-1;
-      } else if (e->y>32) e->y-=2;
-    } else if (dx>32 || dx<-32) {
-      pose=(tick>>4)%3;
-      u16 nx=e->x+(dx>0?1:-1);
-      u16 h=support(nx+8,e->y+11,e->y+21);
-      if (h && (tick&1)) { e->x=nx; e->y=h-16; }
-    } else pose=(tick&31)<20?3:4;
-  }
-  u8 attack=(bios_joy1_hit&(PAD_A|PAD_C))!=0;
   u8 old=stage_combat.hp;
+  tower_step();
+  if (stage_combat.game_over) return;
+  u8 attack=(bios_joy1_hit&(PAD_A|PAD_C))!=0;
   u8 hit;
   if (cham && !stage_spell_input()) {
     /* A constant tail can become a longword at an odd stack address on 68000. */
@@ -310,7 +287,6 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
-  if (!enemies[0].alive) defeated|=1u<<zone;
   if (attack && stage_combat.attack_flash==7)
     engine_audio_command(CMD_PLAY_SFX,cham?CITY_SFX_WHIP:CITY_SFX_SWORD);
   if (hit || stage_combat.hp<old)
@@ -337,9 +313,9 @@ static void piece(u8 slot,u16 tile,s16 x,s16 y,u8 w,u8 h,u8 flip)
 
 static void draw(void)
 {
-  for (u8 slot=0;slot<22;++slot) {
+  for (u8 slot=0;slot<56;++slot) {
     bios_sprlist[slot].pos_x=bios_sprlist[slot].pos_y=0;
-    bios_sprlist[slot].next=slot==21?0:slot+1;
+    bios_sprlist[slot].next=slot==55?0:slot+1;
   }
   u8 flip=!stage_combat.facing;
   u8 visible=!stage_combat.game_over && !(stage_combat.invulnerable&4);
@@ -347,7 +323,7 @@ static void draw(void)
   if (cham) {
     u8 f=stage_combat.attack_flash?5:!stage_player.grounded?(stage_player.vy<0?3:4):
          walk_tick?1+((walk_tick>>3)&1):0;
-    draw_actor(0,HERO+36*f,x-(f==5?(flip?32:16):24),y,48,48,3,flip,visible,21);
+    draw_actor(0,HERO+36*f,x-(f==5?(flip?32:16):24),y,48,48,3,flip,visible,55);
     if (f==5 && visible) {
       for (u8 i=0;i<2;++i) {
         piece(4+i,HERO+216+16*i,x+(flip?-64:32),y+32*i,4,i?2:4,flip);
@@ -357,24 +333,55 @@ static void draw(void)
   } else {
     u8 f=stage_combat.attack_flash || stage_player.slide_timer?3:
          !stage_player.grounded?(stage_player.vy<0?4:5):walk_tick?1+((walk_tick>>3)&1):0;
-    draw_actor(0,HERO+48*f,x-(room==2?(flip?40:24):flip?48:16),y+(stage_player.slide_timer?8:0),64,48,3,flip,visible,21);
+    draw_actor(0,HERO+48*f,x-(room==2?(flip?40:24):flip?48:16),y+(stage_player.slide_timer?8:0),64,48,3,flip,visible,55);
   }
-  StageEnemy *e=enemies;
-  s16 ex=e->x+8-camera_x;
-
-  s16 ey=e->y-camera_y;
-  if (e->alive && !(e->hit_flash&1) && ex>=-24 && ex<280 && ey>=-16 && ey<272) {
-    if (room || (zone&1)) piece(6,BAT+16*pose,ex-16,ey-16,4,4,!e->direction);
-    else draw_actor(6,KNIGHT+36*pose,ex-24,ey-(pose==4?48:32),48,pose==4?64:48,2,!e->direction,1,21);
+  u8 slot=14;
+  for (u8 i=0;i<STAGE_ENEMY_MAX && slot<=50;++i) {
+    StageEnemy *e=&enemies[i];
+    u8 f=guards[i].frame,flip=!e->direction;
+    s16 ex=e->x+8-camera_x,ey=e->y+16-camera_y;
+    if (!e->alive || (e->hit_flash&1) || ex<-64 || ex>=320 || ey<=0 || ey>=288) continue;
+    if (f<=48) {
+      piece(slot++,832+16*(f-42-(f>=46)),ex-16,ey-32,4,4,0);
+    } else if (f<=55) {
+      u8 h=f==55?64:48;
+      draw_actor(slot,KNIGHT+36*(f-51),ex-24,ey-h,48,h,2,flip,1,55);
+      slot+=4;
+    } else if (f<=58) {
+      u16 tile=f==56?928:f==57?328:1148;
+      piece(slot++,tile,ex-16,ey-48,4,4,flip);
+      piece(slot++,tile+16,ex-16,ey-16,4,2,flip);
+    } else if (f==59) {
+      draw_actor(slot,1172,ex-24,ey-48,48,48,2,flip,1,55);
+      slot+=4;
+    } else {
+      for (u8 j=0;j<2;++j) {
+        u8 h=j?2:4;
+        u16 tile=1208+j*40;
+        s16 y=ey-48+j*32;
+        piece(slot++,tile,ex-16,y,4,h,flip);
+        piece(slot++,tile+4*h,ex+(flip?-48:16),y,4,h,flip);
+        piece(slot++,tile+8*h,ex+(flip?-64:48),y,2,h,flip);
+      }
+    }
   }
-  if (!room && script) draw_actor(10,CELL,x>128?32:160,96,64,64,2,0,1,21);
+  for (u8 i=0;i<6 && slot<56;++i) {
+    Seed *s=&seeds[i];
+    if (!s->age) continue;
+    u8 k=s->age-1;
+    while (k>=11) k-=11;
+    piece(slot++,952+2*(k>=6),(s->x>>1)-camera_x-8,
+                     s->y+(s->dy>>4)-camera_y-8,2,1,0);
+  }
+  if (!room && script) draw_actor(10,CELL,x>128?32:160,96,64,64,2,0,1,55);
   if (room==1 && (!events || script==4 || script==5)) {
     for (u8 i=0;i<2;++i) piece(10+i,CRYSTAL+16*i,376-camera_x,112+32*i,4,4,0);
   } else if (room==1 && camera_x>100)
-    draw_actor(10,1170,352-camera_x,128,64,48,3,1,1,21);
+    draw_actor(10,CELL,352-camera_x,128,64,48,3,1,1,55);
   if (room==2)
     for (u8 i=0;i<3;++i) piece(10+i,PLATFORM,72+32*i,lift-camera_y,4,2,0);
-  u8 last=21;
+  u8 last=slot-1;
+  bios_sprlist[last].next=0;
   if (!script) {
     for (u8 i=0;i<3;++i)
       if (stage_combat.hp>8*i) last=stage_items_sprite(last,224+i*8,8,ITEM_HEAL,256);

@@ -360,4 +360,24 @@ builds. The crossing tests peaked at 42 colors.
 Use `--source` to check all 48 visible leap updates against the
 $56D2 loader and $584D dispatcher. With `--keep`, both passengers
 reached STG3A via the tower and movie 13 on both regional builds.
-These longer runs peaked at 43 colors for Yuko and 42 for Cham.
+These longer runs peaked at 44 colors for Yuko and 46 for Cham.
+
+## STG2C tower and crystal garden
+
+Run `tools/pack_keep.py` with the sector 424 maps. The shaft loads
+26 spawn records and the garden loads two. The ascent to the rooftop
+uses the lift without the previous placeholder enemies. The port
+reserves eight actor slots and six simultaneous projectiles.
+
+The stationary attacker waits 240 updates before opening. Four seeds
+leave on update 248 (zero-based), in opposite pairs with horizontal
+speeds of 1 and 1.5 pixels per update. The walking guard responds to
+damage with a pursuit and a close-range strike. The third enemy waits
+for the player before advancing and uses an extended melee pose.
+
+`tools/test_forest.py --keep --source` exercises all 28 records and
+16 actor poses. It compares 287, 56 and 158 cycle positions with the
+three isolated PC Engine handlers and checks the first 22 offsets
+of all four seeds. The isolated tests do not cover later terrain
+impacts, patrol turns, every attack branch, damage or hit ranges.
+These remain adaptations, as do the room activation margins.

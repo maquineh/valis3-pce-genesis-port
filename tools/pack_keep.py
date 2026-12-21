@@ -94,7 +94,18 @@ def build():
     hero=(OUT/'stage2b_state_actors.bin').read_bytes()
     poses=b''.join(hero[i*1536:i*1536+1536] for i in [0,1,2,3,7,8])
     sprites=actor_tiles(424,block)
-    assert len(sprites)==352*32
+    assert len(sprites)==556*32
+    records=[]
+    for i in range(12,60):
+        if block[0x924+i]==255:
+            continue
+        x=16*block[0x980+i]
+        y=16*block[0x924+i]
+        kind=block[0x9dc+i]&15
+        assert 3<=kind<=5
+        records.append(struct.pack('>HHBB',x,y,kind,block[156+kind*19+16]))
+    assert len(records)==28 and all(int.from_bytes(v[:2],'big')<512 for v in records[:26])
+    sprites+=b''.join(records)
     (OUT/'keep_actors.bin').write_bytes(poses+sprites)
 
 

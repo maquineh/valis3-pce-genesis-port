@@ -8,6 +8,34 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def tower_reference():
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    poses={}
+    shots=[]
+    for record,count in ((13,287),(15,56),(12,158)):
+        e=capture((424,0,0,8))
+        for i in range(24):
+            write_work(e,0x23d9+i,0)
+        e.cpu.x=9
+        e.cpu.y=record
+        call(e,0x56d2)
+        a=snapshot(e,9)
+        x,y=a['x_12_4_raw'],a['y_12_4_raw']
+        write_u16(e,0x2568,0x2581,x+256)
+        write_u16(e,0x2536,0x254f,y)
+        cycle=[]
+        for t in range(count):
+            write_work(e,0x22d0,t&255)
+            call(e,0x584d)
+            cycle.append(snapshot(e,9)['current_frame'])
+            if record==13 and t>=248:
+                group=[snapshot(e,j) for j in range(10,14)]
+                shots.append([(a['x_12_4_raw']-x,a['y_12_4_raw']-y,a['current_frame']) for a in group])
+        poses[{13:3,15:4,12:5}[record]]=cycle
+    return poses,shots
+
+
 def forest_loader():
     """Return the sector 384 records selected at each camera column."""
     from functools import lru_cache
@@ -126,6 +154,13 @@ def main():
     pages=set()
     motion=[]
     if args.keep:
+        tower_ids=set()
+        tower_frames=set()
+        seed_samples=set()
+        release={}
+        cycles_seen={3:set(),4:set(),5:set()}
+        if args.source:
+            tower_cycles,volley=tower_reference()
         from test_story_frames import ActPlayback
         movie=ActPlayback(args.artifacts,13)
         from keep_route import route
@@ -174,6 +209,39 @@ def main():
             rows.append((n,scene,x,feet,hp,page,len(path),byte(keep['cham']),colors))
             if colors<=1 or n<5950:
                 return
+            if scene in (6,39,8,40) and word(keep['camera_y'])<=2336:
+                for i in range(8):
+                    g=keep['guards']+8*i
+                    kind=byte(g+2)
+                    if kind not in (3,4,5):
+                        continue
+                    age=word(g)
+                    index=byte(g+3)
+                    frame=byte(g+6)
+                    tower_ids.add(index)
+                    if frame not in tower_frames:
+                        gx.write_png(args.output/f'tower-{frame}.png',video)
+                    tower_frames.add(frame)
+                    if args.source and (kind!=4 or not byte(g+4)) and (kind!=5 or age):
+                        j=(age or len(tower_cycles[kind]))-1
+                        if kind==4 and frame>=54:
+                            continue
+                        assert tower_cycles[kind][j]==frame,(n,index,kind,age,frame)
+                        cycles_seen[kind].add(j)
+                if args.source:
+                    for i in range(6):
+                        s=keep['seeds']+10*i
+                        j=byte(s+8)-1
+                        if not 0<=j<22:
+                            continue
+                        dx=ctypes.c_int8.from_address(ram+((keep['seed_dx']+i)^1)).value
+                        k=(2,-2,3,-3).index(dx)
+                        dy=ctypes.c_int16.from_address(ram+s+4).value
+                        if j==0:
+                            release[i]=word(s)
+                        offset=(word(s)-release[i])*8
+                        assert (offset,dy-512)==volley[j][k][:2],(n,j,k,offset,dy)
+                        seed_samples.add((j,k))
             if n%120==0 or page and page not in pages:
                 gx.write_png(args.output/f'keep-{n}.png',video)
             if page:
@@ -311,6 +379,12 @@ def main():
         assert not path and pages=={1,2,3,5 if args.cham else 4,6,7}
         assert [c for _,c in changes]==[4,37,39 if args.cham else 6,40 if args.cham else 8,9,20,45,5]
         movie.finish()
+        print('Tower',len(tower_ids),sorted(tower_frames),list(map(len,cycles_seen.values())),len(seed_samples))
+        assert tower_ids==set(range(28)),tower_ids
+        assert tower_frames=={42,43,44,46,47,48,*range(51,61)},tower_frames
+        if args.source:
+            assert all(cycles_seen[k]==set(range(len(v))) for k,v in tower_cycles.items())
+            assert len(seed_samples)==88
     elif args.resume:
         assert [c for _,c in changes]==[4,37,1,38 if args.cham else 37,39 if args.cham else 6]
         before=rows[changes[2][0]-2451]
