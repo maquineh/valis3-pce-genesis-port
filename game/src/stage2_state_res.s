@@ -38,3 +38,6 @@ GLABEL res_coast_end
 
 GLABEL coast_full
 .incbin "../res/gfx/coast_full.bin"
+.align 2
+GLABEL coast_storm
+.incbin "../res/gfx/coast_storm.bin"

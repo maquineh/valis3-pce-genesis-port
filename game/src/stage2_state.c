@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "stage_physics.h"
 #define COAST_WORLD
+#define STAGE_ENEMY_MAX 7
 #include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
@@ -94,7 +95,11 @@ static u8 previous_screen;
 static void update_camera(u8 initial)
 {
   if (wide) {
-    camera_y=stage_player.y>160?stage_player.y-160:0;
+    /* Keep the takeoff ledge visible through the first 80px of a jump. */
+    if (initial || stage_player.y>camera_y+160)
+      camera_y=stage_player.y>160?stage_player.y-160:0;
+    else if (stage_player.y<camera_y+80)
+      camera_y=stage_player.y>80?stage_player.y-80:0;
     if (camera_y>288) camera_y=288;
   }
   previous_screen = screen_no;
@@ -113,10 +118,6 @@ static void stream_camera(void)
   if (screen_no + 1 < STAGE_SCREENS &&
       (screen_no > previous_screen || previous_screen > screen_no + 1))
     draw_screen(screen_no + 1);
-  if (wide) {
-    camera_y=stage_player.y>160?stage_player.y-160:0;
-    if (camera_y>288) camera_y=288;
-  }
   previous_screen = screen_no;
 }
 
@@ -134,6 +135,7 @@ static void stage_load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ASCENT_TILE)),
       res_stage2_actors + (PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES + 48)*32,
       416*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(1440*32),(u8 *)(coast_storm+24),16*16);
   walk_tick = 0;
   displayed_hp = 255;
 
@@ -249,24 +251,16 @@ static void player_draw(void)
     static const u16 poses[] = {ENEMY_TILE, ASCENT_TILE, ASCENT_TILE+48,
       ASCENT_TILE+96, ASCENT_TILE+144, ASCENT_TILE+192, ASCENT_TILE+256};
     StageEnemy *s = stage_enemies;
-    StageEnemy *f = s+1;
-    u8 pose = flash_age[0] ? 0 : scorpion_pose;
+
+    u8 pose = flash_age ? 0 : scorpion_pose;
     u8 width = pose >= 5 ? 64 : 48;
     s16 origin = pose == 6 ? 16 : 24;
     s16 x = s->x + 8 - camera_x - (s->direction ? origin : width-origin);
     if (pose == 6) x += s->direction ? 8 : -8;
-    draw_actor(4, flash_age[0] ? ASCENT_TILE+352 : poses[pose],
+    draw_actor(4, flash_age ? ASCENT_TILE+352 : poses[pose],
                x, s->y-48+lift, width,64,2,!s->direction,
-               (s->alive || flash_age[0]) && x > -width && x < 256,8);
-    x = f->x - camera_x - 8;
-    /* Keep SAT writes word-aligned on the 68000. Combining bitfields
-     * into a long at byte 3 otherwise raises an address error. */
-    volatile u16 *sat = (volatile u16 *)&bios_sprlist[8];
-    sat[0] = (f->alive || flash_age[1]) && x > -32 && x < 256 ? 128+f->y-8+lift : 0;
-    sat[1] = 0x0f00;
-    sat[2] = 0xc000 | (ASCENT_TILE+(flash_age[1] ? 400 : 320+((wing_tick>>3)&1)*16));
-    sat[3] = (128+x) & 511;
-    stage_items_draw(8, 0, camera_x, lift, 256);
+               (s->alive || flash_age) && x > -width && x < 256,8);
+    stage_items_draw(storm_draw(7,lift),0,camera_x,lift,256);
   }
   coast_scroll(wide?0:lift);
   bios_copy_sprlist();

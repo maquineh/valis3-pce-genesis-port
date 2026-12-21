@@ -43,7 +43,10 @@ def main():
     coast_restored=False
     parser.add_argument('--pickup',action='store_true')
     parser.add_argument('--source',action='store_true')
+    parser.add_argument('--storm',action='store_true')
     args=parser.parse_args()
+    pause=0
+    storm_samples=[{} for _ in range(6)]
     reference=scorpion_reference() if args.source else []
     strikes={3:set(),7:set()}
     recovery=0
@@ -59,6 +62,7 @@ def main():
     fx=address('pickup_fx')
     observations=[]
     symbols=(args.artifacts/'build/stage2.mmd.elf.sym').read_text()
+    phase,frame,enemy=map(address,('storm_pos','storm_frame','stage_enemies'))
     coast,health=map(address,('stage_player','stage_combat'))
     actor[3]=(address('sting_tick'),address('scorpion_pose'))
     plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
@@ -85,6 +89,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,image):
+        nonlocal pause
         nonlocal target,hold,saved,restored,detour,coast_save,coast_restored,recovery
         if n<2450:
             return
@@ -108,6 +113,20 @@ def main():
             x=word(coast)
             feet=word(coast+2)+16
             rows[-1]=(n,colors,x,feet,word(coast+6),0,ctypes.c_uint8.from_address(ram+(health^1)).value,scene)
+            if args.storm and colors>10:
+                for i,samples in enumerate(storm_samples):
+                    base=enemy+12*(i+1)
+                    if ctypes.c_uint8.from_address(ram+((base+9)^1)).value!=1:
+                        continue
+                    t=word(phase+2*i)
+                    if 1<=t<=240:
+                        pose=ctypes.c_uint8.from_address(ram+((frame+i)^1)).value
+                        samples.setdefault(t,(word(base)+8,ctypes.c_int16(word(base+2)).value+120,68+pose))
+                        if i==0 and t in (181,183,185):
+                            gx.write_png(args.output/f'bolt-{t}.png',image)
+                if 932<=x<940 and pause<152:
+                    pause+=1
+                    return
             if args.coast_resume and not coast_save and x>=1550 and feet==144 and word(coast+6):
                 coast_save=rows[-1]
                 for delay,key in [(1,'start'),(341,'down'),(361,'start')]:
@@ -206,6 +225,16 @@ def main():
         print('box',observations[:4],observations[22:27])
         assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
         assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
+    if args.storm:
+        from pack_coast_storm import SITES,patrol
+        from itertools import islice
+        print('Storm samples',list(map(len,storm_samples)))
+        for site,samples in zip(SITES,storm_samples):
+            assert samples,site
+            for t,(x,y,pose) in enumerate(islice(patrol(*site),max(samples)),1):
+                if t in samples:
+                    assert samples[t]==(int(x),int(y),pose),(site,t,samples[t],x,y,pose)
+        assert set(range(1,241))<=storm_samples[0].keys()
     if reference:
         print('Scorpion ticks',list(map(len,strikes.values())))
         assert all(seen==set(range(1,36)) for seen in strikes.values()),strikes
