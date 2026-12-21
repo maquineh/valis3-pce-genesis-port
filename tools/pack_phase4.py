@@ -106,7 +106,7 @@ def actor_tiles(sector,block):
                         xx,yy=x+i+origin_x,y+j+origin_y
                         assert 0<=xx<width and 0<=yy<height,(frame,xx,yy)
                         canvas[yy,xx]=index
-        if sector==464:
+        if sector in (464,504):
             # draw_actor enumerates the two upper pieces first.
             from pack_stage_state import pack_sprite
             result.extend(pack_sprite(canvas.tolist()))
@@ -129,6 +129,17 @@ def actor_tiles(sector,block):
         pose(0x41,32,16,10,9)
         for f in range(0x44,0x47):
             pose(f,48,40,27,40)
+    elif sector==504:
+        for f in range(0x35,0x39):
+            pose(f,32,48,16,48)
+        pose(0x39,64,32,32,32)
+        for f in range(0x3a,0x3d):
+            pose(f,32,64,16,64)
+        pose(0x2f,32,48,16,48)
+        pose(0x30,48,48,24,48)
+        for f in (0x32,0x33):
+            pose(f,16,48,9,48)
+        pose(0x34,32,48,17,48)
     elif sector==584:
         for f in range(0x40,0x46):
             pose(f,64 if f<0x44 else 80,48,24,48)

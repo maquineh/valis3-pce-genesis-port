@@ -1,4 +1,4 @@
-"""Drive the three STG3A rooms with pad input, checking exits and color use."""
+"""Drive the five STG3A and STG3B rooms with pad input, checking exits and color use."""
 import argparse
 import ctypes
 from pathlib import Path
@@ -45,13 +45,15 @@ def main():
         pressed.update((n,button) for n in range(frame,frame+duration))
     gx.event_pressed=lambda events,n,key:(n,key) in pressed
     addresses={}
-    for module in ('stage3a',):
+    for module in ('stage3a','stage3b'):
         symbols=(args.artifacts/f'build/{module}.mmd.elf.sym').read_text()
         addresses[module]={v[2]:int(v[0],16)&65535 for line in symbols.splitlines()
                            if len(v:=line.split())==3 and v[1] in ('b','B')}
     ram=None
     rows=[]
     seen=set()
+    pages=set()
+    trial_hp=[]
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -65,7 +67,7 @@ def main():
         assert fmt==2
         colors=np.count_nonzero(np.bincount(np.ndarray((h,w),'<u2',raw,strides=(pitch,2)).ravel()))
         scene=ctypes.c_uint8.from_address(ram+0xf501).value
-        symbols=addresses['stage3a']
+        symbols=addresses['stage3b' if scene in (22,36) else 'stage3a']
         player=symbols['stage_player']
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
@@ -83,21 +85,41 @@ def main():
                     if key not in seen:
                         seen.add(key)
                         gx.write_png(args.output/f'enemy-{key[0]}-{key[1]}.png',video)
+        if scene in (22,36) and n>=start:
+            if byte(symbols['talking']):
+                page=byte(symbols['dialog'])
+                if page not in pages:
+                    pages.add(page)
+                    gx.write_png(args.output/f'dialog-{page}.png',video)
+            elif not byte(symbols['pan']):
+                dx=word(symbols['enemies'])-word(player)
+                if scene==22 or dx>26:
+                    pressed.add((n+1,gx.BUTTONS['right']))
+                elif dx<-26:
+                    pressed.add((n+1,gx.BUTTONS['left']))
+                if n%18==0:
+                    pressed.add((n+1,gx.BUTTONS['a']))
+                if scene==36 and byte(symbols['trial']) and word(symbols['camera_y'])==288:
+                    trial_hp.append(byte(symbols['enemies']+8))
         if n%250==0:
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['castle','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+4150),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     print(changes,'peak',max(r[-1] for r in rows))
-    assert [c for _,c in changes]==[5,34,35,22]
+    assert [c for _,c in changes]==[5,34,35,22,36,10]
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]
     for row,width in zip(departure,widths):
         assert row[2]>=width-18 and row[4] and 0<row[5]<=24,row
+    assert pages==set(range(7)),pages
+    assert 12 in trial_hp and trial_hp[-1]==0,trial_hp[-8:]
+    assert departure[3][2]>=3822 and departure[3][3]==448
+    assert departure[4][5]>0
     print(sorted(seen))
     assert all((kind,pose) in seen for kind,count in enumerate([5,3,3]) for pose in range(count))
     assert max(r[-1] for r in rows)<=61

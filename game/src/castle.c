@@ -247,8 +247,8 @@ void main(void)
     if (stage_player.x>=width-16 && (room!=2 || !enemies[0].alive)) {
       u8 target=room==0?FILE_CASTLE2_MMD:room==1?FILE_CASTLE3_MMD:FILE_STAGE3B_MMD;
       bios_vdp_disp_disable();
-      engine_transition_scene(target,target,room==0?120:room==1?40:32,
-                              room==0?64:room==1?176:160,&next_module);
+      engine_transition_scene(target,target,room==1?40:120,
+                              room==0?64:room==1?176:1984,&next_module);
       return;
     }
     if (bios_joy1_hit&PAD_START) {

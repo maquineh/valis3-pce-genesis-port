@@ -13,7 +13,7 @@ Palette data is at +0x264; Shift-JIS text is at +0xC00.
 | STG2B | 384 | 2 | 2 | 4 | 1792 | root `.mc2` | `STAGE2B.MMD` |
 | STG2C | 424 | 3 | 4 | 4 | 1792 | root `.mc3`, states `.mc2`/`.mc3` (dungeon + green room) | `STAGE2C.MMD` |
 | STG3A | 464 | 4 | 3 | 5 | 1792 | root `.mc4`, states `.mc4` | `STAGE3A.MMD`, `CASTLE2.MMD`, `CASTLE3.MMD` |
-| STG3B | 504 | 5 | 2 | 5 | 1792 | runtime sampling | `STAGE3B.MMD` (opening) |
+| STG3B | 504 | 5 | 2 | 5 | 1792 | runtime sampling | `STAGE3B.MMD` (road and trial) |
 | STG4A | 544 | 6 | 2 | 5 | 1792 | states `.mc9` | `STAGE4A.MMD`, `STAGE4A2.MMD` (alternate capture `STAGE4AX.MMD`) |
 | STG4B | 584 | 7 | 3 | 5 | 1792 | runtime sampling | `STAGE4B.MMD`, `STAGE4B2.MMD`, `STAGE4B3.MMD` |
 | STG4C | 624 | 8 | 3 | 5 | 1792 | runtime sampling | `STAGE4C.MMD`, `STAGE4C2.MMD`, `STAGE4C3.MMD` |
@@ -156,8 +156,7 @@ Sector 464 supplies three rooms of 3840, 4096 and 256 pixels.
 longer initializer allowance. It reports ten added static shelves in
 gaps where sampling did not recover moving objects. The waterline
 in the third room uses the spawn height. The two corridors scroll
-the distant mountain strip at half speed. Stage 3B still uses only
-its opening window in a separate module.
+the distant mountain strip at half speed. The subsequent STG3B implementation is described below.
 
 The player uses the captured 3A poses. The guard, archer and winged
 enemy use descriptors $36-$3A, $3D-$3F, $44-$46 and arrow $41.
@@ -171,3 +170,30 @@ planned jumps in the corridors and a live exit after the guard.
 Both observed eleven enemy poses and 41 colors at peak. Separate
 tests still cover the current 3B window into 4A and all eight rooms
 of stage 4. These runs do not establish a full campaign playthrough.
+
+## STG3B road and trial
+
+Run `tools/probe_phase3b.py` then `tools/pack_road.py` with the local
+disc extract, the STG3A capture and the generated castle actors available.
+The first initializer window covers 15 by 8 pages. The second covers
+one by two. Only the occupied diagonal band needs to stream into the
+64-row rings. The forward camera spans 3584 pixels horizontally and
+tracks the climb from world Y 2000 to 448. Sampled PCE drops and
+the bridge art agree on a 1:2 rise between X 336 and 3440. The distant
+cloud layer scrolls at half speed. The sky darkens as the stars appear.
+
+The seven English cards condense the statue, justice, truth and courage
+passages near logical +0xAA0 of sector 504, using the Yuko responses.
+The sentry uses frames $35-$39. The statue and apparitions use $3A-$3C.
+The trial adapts the spinning mirror poses $2F-$34, including a mirrored
+$2F for $31. The mirror fight, projectile patterns, guardian locations,
+timings, sky ramp and staircase support remain approximations. The
+source encounter script and other playable character variants still
+need verification.
+
+In Genesis Plus GX, `test_late.py --exit` traverses all 449 eight-pixel
+camera positions, checks white lettering in the dialogue window, verifies
+180 NTSC or 150 PAL updates per card and checks the trial's 12-to-0 HP
+change. `test_castle.py` now drives the uninterrupted route from the
+start of 3A through 3B to 4A (5 -> 34 -> 35 -> 22 -> 36 -> 10).
+Both regions peaked at 41 colors in the tested route.

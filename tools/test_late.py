@@ -22,6 +22,7 @@ def main():
     player,cam,hp=map(address,('stage_player','camera_x','stage_combat'))
     ram=None
     rows=[]
+    legible=set()
     def before(core,n):
         nonlocal ram
         if n==2400:
@@ -34,28 +35,59 @@ def main():
         pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
         colors=np.count_nonzero(np.bincount(pixels.ravel()))
         word=lambda i: ctypes.c_uint16.from_address(ram+i).value
-        rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
-                     word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
-        if n in (2450,2500,2560,2600,2680,2800):
+        byte=lambda i: ctypes.c_uint8.from_address(ram+(i^1)).value
+        scene=byte(0xf500)
+        x=word(player)
+        enemy=word(enemies)
+        speaking=byte(talking)
+        page=byte(dialog) if speaking else -1
+        # Use the rendered window, not only the dialogue timer. The
+        # opening palette bug displayed dark red in place of white.
+        if scene in (22,36) and page in range(7):
+            letters=pixels[:56,:208]
+            if np.count_nonzero(((letters&0xf800)>=0xd000) &
+                                ((letters&0x07e0)>=0x0680) & ((letters&31)>=26))>100:
+                legible.add(page)
+        rows.append((n,colors,x,word(player+2)+16,word(player+6),word(cam),byte(hp),
+                     scene,word(camy),page,enemy,byte(enemies+8),byte(pan)))
+        if n%100==0 or (page>=0 and len(rows)>6 and rows[-6][9]!=page and rows[-5][9]==page):
             gx.write_png(args.output/f'frame-{n}.png',image)
-    events=['600:start:4','2250:start:4','2450:right:235','2484:b:5']
-    if args.exit:
-        events=['600:start:4','2250:start:4','2450:right:54','2650:right:125','3030:right:64']
-    events += [f'{2100+20*i}:left:4' for i in range(8-args.room)]
-    events += [f'{n}:a:2' for n in range(2450,3080 if args.exit else 2750,19)]
+        if scene not in (22,36) or speaking or byte(pan):
+            return
+        dx=enemy-x
+        if scene==22 or dx>26:
+            keys.add((n+1,gx.BUTTONS['right']))
+        elif dx<-26:
+            keys.add((n+1,gx.BUTTONS['left']))
+        if n%18==0:
+            keys.add((n+1,gx.BUTTONS['a']))
+    camy,enemies,dialog,talking,pan=map(address,('camera_y','enemies','dialog','talking','pan'))
+    events=['600:start:4','2250:start:4']+[f'{2100+20*i}:left:4' for i in range(7)]
+    keys=set()
+    original=gx.event_pressed
+    gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     sys.argv=['late','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','3270' if args.exit else '2850','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','6800' if args.exit else '3350','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',
-               header='frame,colors,x,feet,grounded,camera,hp,scene')
-    print("peak",max(r[1] for r in rows),"scenes",sorted({r[-1] for r in rows}))
+               header='frame,colors,x,feet,grounded,camera,hp,scene,camy,page,enemy,enemy_hp,pan')
+    scenes=[r[7] for i,r in enumerate(rows) if not i or rows[i-1][7]!=r[7]]
+    print("peak",max(r[1] for r in rows),"scenes",scenes)
     assert max(r[1] for r in rows)<=61
-    assert rows[0][-1]==21+args.room
+    assert rows[0][7]==22
     assert any(r[5]==256 for r in rows)
     if args.exit:
-        assert 10 in {r[-1] for r in rows}
+        assert scenes==[22,36,10]
+        assert legible==set(range(7)),legible
+        assert all(any(r[7]==22 and r[5]==x for r in rows) for x in range(0,3585,8))
+        assert any(r[7]==36 and r[11]==12 and r[8]==288 for r in rows)
+        assert any(r[7]==22 and r[2]>=3822 and r[3]==448 and r[6] for r in rows)
+        assert any(r[7]==36 and r[8]==288 and r[6] and r[11]==0 for r in rows)
+        for page in range(7):
+            assert sum(r[9]==page and r[7] in (22,36) for r in rows)==(150 if args.pal else 180),page
+
 if __name__=="__main__":
     main()

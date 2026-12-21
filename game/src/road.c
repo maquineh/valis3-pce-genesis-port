@@ -1,0 +1,429 @@
+/* STG3B: Nirvana Road and the trial above the bridge. */
+#include "shared.h"
+#include "stage_physics.h"
+#include "stage_combat.h"
+#define ROAD_WORLD
+#include "stage_pickups.h"
+#include "scene_save.h"
+#include "resource.h"
+#include "engine.h"
+#include <main/bios.h>
+#include <main/io.def.h>
+#include <main/memmap.h>
+#include <main/vdp.h>
+#include <system.h>
+#include <types.h>
+#include "phase2_actor.h"
+#include "story_font.h"
+
+extern u8 next_module;
+extern const u16 road_map[];
+extern u8 road_sprites[];
+enum { HERO=384, SENTRY=576, STATUE=704, GIRL=736, SAGE=768, MIRROR=800,
+       HEART=908, FONT=1000, GATE=FILE_TRIAL_MMD };
+#define FRONT (road_map+65+384*16)
+#define REAR (FRONT+480*64)
+#define HALL (REAR+256*64)
+
+StagePhysics stage_player;
+static StageCombat stage_combat;
+static StageEnemy enemies[2];
+static u16 camera_x,camera_y,last_a,last_b,width,defeated;
+static u8 trial,hold,current,tick,pose,events,talking,dialog,pan;
+static u16 delay;
+typedef struct { s16 x,y,dx,dy; } Bolt;
+static Bolt bolts[3];
+
+static u16 floor_at(u16 x)
+{
+  if (trial) {
+    if (x<24 || x>=232) return 480;
+    if (x<32 || x>=224) return 472;
+    if (x<40 || x>=216) return 464;
+    if (x<56 || x>=200) return 456;
+    return 448;
+  }
+  if (x<=336) return 2000;
+  if (x>=3440) return 448;
+  return 2000-((x-336)>>1);
+}
+
+static void column(const u16 *map,u16 base,u16 x)
+{
+  vdp_ctrl_32=to_vdp_addr(base+2*(x&63))|VRAM_W;
+  const u16 *src=map+64*x;
+  for (u8 y=0;y<64;++y) vdp_data_16=*src++;
+}
+
+static void stream(const u16 *map,u16 base,u16 x,u16 *last,u16 count)
+{
+  if (*last==x) return;
+  if (*last+1==x) {
+    if (x+32<count) column(map,base,x+32);
+  } else if (x+1==*last) column(map,base,x);
+  else for (u16 i=x;i<=x+32 && i<count;++i) column(map,base,i);
+  *last=x;
+}
+
+static void scroll(void)
+{
+  camera_x=stage_player.x>120?stage_player.x-120:0;
+  if (camera_x>width-256) camera_x=width-256;
+  if (!trial) camera_y=floor_at(camera_x+128)-160;
+  else camera_y=288-2*pan;
+  if (camera_y>1824) camera_y=1824;
+  vdp_ctrl_16=VDP_REG_AUTOINC|128;
+  stream(trial?HALL:FRONT,BIOS_VDP_DEFAULT_PLANEA,camera_x/8,&last_a,width/8);
+  if (!trial) stream(REAR,BIOS_VDP_DEFAULT_PLANEB,camera_x/16,&last_b,256);
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_16=-camera_x;
+  vdp_data_16=-(camera_x>>1);
+  if (!trial) {
+    static const u16 sky[]={0xe84,0xc84,0xa62,0x842,0x642,0x420,0x200,0};
+    u16 shade=camera_x<2624?0:(camera_x-2624)>>7;
+    vdp_ctrl_32=to_vdp_addr(34)|CRAM_W;
+    vdp_data_16=sky[shade];
+  }
+  vdp_ctrl_32=VSRAM_W;
+  vdp_data_16=camera_y&511;
+  vdp_data_16=(camera_y>>1)&511;
+}
+
+/* English adaptations of the four passages in sector 504, near +$0AA0. */
+static const char *const lines[][3]={
+  {"STATUE","MY MASTER KNOWS WHY YOU CAME.","FOLLOW THE NIRVANA ROAD."},
+  {"APPARITION","WHAT DRIVES YOU?",""},
+  {"YUKO","JUSTICE. THE PRAYERS OF THE","WEAK. THE DUTY OF THE STRONG."},
+  {"APPARITION","WHAT DO YOU SEEK?",""},
+  {"YUKO","TRUTH. A LIGHT IN THE DARK.","THE FOUNDATION OF PEACE."},
+  {"THE FINAL TRIAL","YOU STILL NEED COURAGE.","SHOW ME YOUR COURAGE!"},
+  {"THE FINAL TRIAL","THIS LAST TEST IS ONLY THE","PRELUDE TO YOUR DESTINY."}
+};
+
+static void show(u8 id)
+{
+  dialog=id; talking=1;
+  stage_combat.attack_flash=0;
+#ifdef VALIS3_PAL
+  delay=150;
+#else
+  delay=180;
+#endif
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW)|VRAM_W;
+  for (u8 y=0;y<7;++y) {
+    const char *line=y&1?lines[id][y>>1]:"";
+    for (u8 x=0;x<32;++x) {
+      u8 c=x>=2 && *line?*line++:' ';
+      vdp_data_16=0xe000|(FONT+c-' ');
+    }
+  }
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|7;
+}
+
+static void conversation(void)
+{
+  if (--delay && !(bios_joy1_hit&PAD_START)) return;
+  if (dialog==1 || dialog==3 || dialog==5) { show(dialog+1); return; }
+  vdp_ctrl_16=VDP_REG_WIN_VPOS;
+  talking=0;
+}
+
+static void encounter(u8 index)
+{
+  current=index;
+  u16 x=trial?176:384+index*512;
+  u8 alive=trial || (!(defeated&(1u<<index)) && x<width-16);
+  enemies[0]=(StageEnemy){x,floor_at(x+8)-16,x-88,x+56,trial?12:3,alive,0,0};
+  enemies[1].alive=0;
+  tick=pose=0;
+  for (u8 i=0;i<3;++i) bolts[i].dx=0;
+}
+
+static void reset(void)
+{
+  u16 x=120;
+  stage_player=(StagePhysics){x,floor_at(x+8)-16,0,1,0,0,0};
+  stage_combat_init(&stage_combat,enemies,0,0,0,0,0,0,0,0);
+  stage_combat.hp=campaign_items.hp;
+  stage_combat.invulnerable=45;
+  hold=0;
+  last_a=last_b=999;
+  encounter(0);
+}
+
+static void load(void)
+{
+  trial=next_module==GATE;
+  width=trial?256:3840;
+  pan=trial?144:0;
+  events=talking=defeated=0;
+
+  bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(road_map+65),384*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),road_sprites,525*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  for (u8 i=0;i<sizeof(caption_font)/8;++i) {
+    vdp_ctrl_32=to_vdp_addr((FONT+i)*32)|VRAM_W;
+    for (u8 y=0;y<8;++y) {
+      u32 pixels=0;
+      for (u8 x=0;x<8;++x)
+        pixels=(pixels<<4)|((caption_font[i][y]&(64>>x))?15:14);
+      vdp_data_32=pixels;
+    }
+  }
+  if (trial) bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB)|VRAM_W,63,63,0);
+  reset();
+  if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
+    if (stage_player.x>width-16) reset();
+    else {
+      stage_player.y=floor_at(stage_player.x+8)-16;
+      encounter(stage_player.x>>9);
+      if (!trial) events=stage_player.x>2624?3:stage_player.x>1344?2:stage_player.x>192?1:0;
+    }
+  }
+  stage_items_begin(FILE_STAGE3B_MMD,&stage_combat.hp);
+  corridor_shift=trial?3:0;
+  for (u8 i=0;i<3;++i) {
+    u16 x=trial?32+i*96:784+i*1120;
+    corridor_pickups[i]=(StagePickup){x,floor_at(x)-8,i==1?ITEM_POWER:ITEM_RECOVER,0,0};
+  }
+  stage_items_upload();
+}
+
+static void move(void)
+{
+  StagePhysics *p=&stage_player;
+  stage_combat_face(&stage_combat,bios_joy1_hold&PAD_LEFT,bios_joy1_hold&PAD_RIGHT);
+  s16 x=p->x;
+  if ((bios_joy1_hold&PAD_DOWN) && (bios_joy1_hit&PAD_B))
+    stage_slide_start(p,stage_combat.facing);
+  if (p->slide_timer) {
+    --p->slide_timer;
+    x+=p->slide_dir?3:-3;
+  } else {
+    if (bios_joy1_hold&PAD_RIGHT) x+=2;
+    if (bios_joy1_hold&PAD_LEFT) x-=2;
+    if (p->grounded && (bios_joy1_hit&PAD_B)) hold=14;
+  }
+  if (x<0) x=0;
+  if (x>width-16) x=width-16;
+  p->x=x;
+  u16 floor=floor_at(x+8);
+  if (hold && (bios_joy1_hold&PAD_B)) {
+    --hold; p->grounded=0; p->vy=-18;
+  } else hold=0;
+  if (p->vy<24) p->vy+=2;
+  p->y+=p->vy/4;
+  if (p->grounded || p->y+16>=floor) {
+    p->y=floor-16; p->grounded=1; p->vy=0;
+  }
+}
+
+static void damage(u8 amount)
+{
+  if (stage_combat.invulnerable || stage_player.slide_timer) return;
+  stage_combat.hp=stage_combat.hp>amount?stage_combat.hp-amount:0;
+  stage_combat.invulnerable=72;
+  if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
+}
+
+static void challenge(void)
+{
+  StageEnemy *e=&enemies[0];
+  s16 dx=stage_player.x-e->x;
+  if (!e->alive || e->hit_flash || dx>160 || dx < -160) return;
+  e->direction=dx>=0;
+  if (trial) {
+    if (tick==24) {
+      for (u8 i=0;i<3;++i)
+        bolts[i]=(Bolt){e->x+8,e->y-8,dx<0?-2:2,(s16)i-1};
+    }
+    if (tick==100) {
+      e->x=stage_player.x>=120?32:208;
+      e->y=floor_at(e->x+8)-16;
+    }
+    if (++tick>=128) tick=0;
+  } else {
+    /* The STG3B guard folds down ($1C), then strikes ($1E/$1F). */
+    if (tick<30) {
+      pose=tick<16?0:tick<19?1:tick<22?2:tick<25?3:tick<27?2:1;
+    } else if (tick<43) pose=tick<34?2:3;
+    else if (tick<59) {
+      pose=4;
+      if (e->x>=e->left+2 && e->x<=e->right-2)
+        e->x+=dx<0?-2:2;
+      e->y=floor_at(e->x+8)-16;
+      s16 dy=e->y-stage_player.y;
+      if (dx>=-32 && dx<=32 && dy>=-20 && dy<=24) damage(3);
+    } else pose=tick<62?3:tick<66?2:1;
+    if (++tick>=90) tick=0;
+  }
+}
+
+static void input(void)
+{
+  if (stage_combat.game_over) {
+    if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
+    if (!campaign_lose_life()) return;
+    reset();
+  }
+  move();
+  if (stage_player.x>>9!=current) encounter(stage_player.x>>9);
+  if (!trial && stage_player.grounded && events<3) {
+    static const u16 trigger[]={192,1344,2624};
+    if (stage_player.x>=trigger[events]) {
+      show(events?events*2-1:0); ++events;
+      return;
+    }
+  }
+  challenge();
+  for (u8 i=0;i<3;++i) if (bolts[i].dx) {
+    Bolt *b=&bolts[i];
+    b->x+=b->dx; b->y+=b->dy;
+    s16 dx=b->x-stage_player.x,dy=b->y-stage_player.y;
+    if (b->x<0 || b->x>=256 || b->y>=480 || b->y<288) b->dx=0;
+    else if (dx>=-3 && dx<=19 && dy>=-30 && dy<=16) { damage(2); b->dx=0; }
+  }
+  stage_items_attack(&stage_combat,enemies,(bios_joy1_hit&(PAD_A|PAD_C))!=0,
+                     stage_player.x,stage_player.y,120,0,0,stage_player.slide_timer!=0);
+  if (stage_player.slide_timer)
+    stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
+                             &stage_player.slide_hit,campaign_items.power);
+  if (!enemies[0].alive) defeated|=1u<<current;
+}
+
+static void narrow(u8 slot,u16 tile,s16 x,s16 feet,u8 w,u8 h,u8 flip)
+{
+  for (u8 row=0;row<2;++row) {
+    bios_sprlist[slot].pos_x=128+x;
+    bios_sprlist[slot].pos_y=128+feet-h*8+row*32;
+    bios_sprlist[slot].tile=tile+row*4*w;
+    bios_sprlist[slot].width=w-1;
+    bios_sprlist[slot].height=row?h-5:3;
+    bios_sprlist[slot].palette=2;
+    bios_sprlist[slot].priority=1;
+    bios_sprlist[slot].h_flip=flip;
+    bios_sprlist[slot].v_flip=0;
+    ++slot;
+  }
+}
+
+static void draw(u16 previous)
+{
+  u8 flip=!stage_combat.facing;
+  u8 frame=previous==stage_player.x?0:1+((stage_player.x>>4)&1);
+  if (stage_combat.attack_flash || stage_player.slide_timer) frame=3;
+  if (talking) frame=0;
+  draw_actor(0,HERO+frame*48,stage_player.x-camera_x-(flip?40:8),
+             stage_player.y-camera_y-(stage_player.slide_timer?24:32),64,48,3,flip,
+             !pan && !stage_combat.game_over && (talking || !(stage_combat.invulnerable&4)),14);
+  for (u8 slot=4;slot<=14;++slot) {
+    bios_sprlist[slot].pos_x=bios_sprlist[slot].pos_y=0;
+    bios_sprlist[slot].next=slot==14?0:slot+1;
+  }
+  StageEnemy *e=&enemies[0];
+  s16 x=e->x-camera_x+8,y=e->y-camera_y+16;
+  if (!pan && (!talking || trial) && e->alive && !(e->hit_flash&1) && x>=-32 && x<=288) {
+    if (trial) {
+      if (talking) narrow(4,SAGE,x-16,y,4,8,0);
+      else {
+        u8 t=tick&31;
+        if (t<8) draw_actor(4,MIRROR+24,x-24,y-48,48,48,2,0,1,14);
+        else if (t<13) narrow(4,MIRROR,x-16,y,4,6,1);
+        else if (t<16) narrow(4,MIRROR+60,x-8,y,2,6,0);
+        else if (t<21) narrow(4,MIRROR+72,x-8,y,2,6,0);
+        else if (t<26) narrow(4,MIRROR+84,x-16,y,4,6,0);
+        else narrow(4,MIRROR,x-16,y,4,6,0);
+      }
+    } else if (pose==4) {
+      for (u8 i=0;i<2;++i) {
+        u8 slot=4+i;
+        bios_sprlist[slot].pos_x=128+x-32+32*(i^(!e->direction));
+        bios_sprlist[slot].pos_y=128+y-32;
+        bios_sprlist[slot].tile=SENTRY+96+i*16;
+        bios_sprlist[slot].width=bios_sprlist[slot].height=3;
+        bios_sprlist[slot].h_flip=!e->direction;
+        bios_sprlist[slot].v_flip=0;
+        bios_sprlist[slot].palette=2;
+        bios_sprlist[slot].priority=1;
+      }
+    } else narrow(4,SENTRY+24*pose,x-16,y,4,6,!e->direction);
+  }
+  if (talking && !trial) {
+    u16 nx=stage_player.x+72;
+    narrow(8,!dialog?STATUE:dialog<3?GIRL:SAGE,nx-camera_x-16,floor_at(nx)-camera_y,4,8,0);
+  }
+  for (u8 i=0;i<3;++i) if (stage_combat.hp>8*i) {
+    u8 slot=12+i;
+    bios_sprlist[slot].pos_x=128+224+i*8;
+    bios_sprlist[slot].pos_y=136;
+    bios_sprlist[slot].tile=HEART;
+    bios_sprlist[slot].width=bios_sprlist[slot].height=0;
+    bios_sprlist[slot].palette=2;
+    bios_sprlist[slot].priority=1;
+  }
+  u8 last=14;
+  for (u8 i=0;i<3;++i) if (bolts[i].dx)
+    last=stage_items_sprite(last,bolts[i].x-4,bolts[i].y-camera_y-4,ITEM_SPARK,256);
+  if (!pan && !talking) stage_items_draw(last,0,camera_x,-camera_y,256);
+  bios_copy_sprlist();
+}
+
+static void leave(u8 target,u16 x,u16 y)
+{
+  bios_vdp_disp_disable();
+  vdp_ctrl_16=VDP_REG_WIN_VPOS;
+  vdp_ctrl_32=VSRAM_W;
+  vdp_data_16=0; vdp_data_16=0;
+  engine_transition_scene(target,target,x,y,&next_module);
+}
+
+void main(void)
+{
+  static const vdp_reg regs[]={VDP_REG_PL_SIZE|VDP_PL_W64|0x10,
+    VDP_REG_WIN_ADDR|(BIOS_VDP_DEFAULT_WINDOW>>10),VDP_REG_WIN_HPOS,
+    VDP_REG_WIN_VPOS,VDP_REG_MODE4,VDP_REG_MODE3,0};
+  bios_load_vdp_regs_default();
+  bios_load_vdp_regs(regs);
+  bios_vdp_disp_disable();
+  load();
+  scroll();
+  draw(stage_player.x);
+  /* Upload after the long map and font writes. On an intervening VBlank
+   * the BIOS can change the VDP destination while display is disabled. */
+  bios_load_pal_update((Palette *)road_map);
+  bios_vblank_wait_default();
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=CRAM_W;
+  for (u8 i=0;i<64;++i) vdp_data_16=road_map[i+1];
+  while ((vdp_hvcounter_v&0xf8)!=0xe0) {}
+  bios_vdp_disp_enable();
+  for (;;) {
+    bios_vblank_wait_default();
+    u16 previous=stage_player.x;
+    u8 busy=pan || talking;
+    if (pan) {
+      if (!--pan) show(5);
+    } else if (talking) conversation();
+    else {
+      input();
+      if (stage_items_game_over()) return;
+      stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
+                       !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
+    }
+    scroll();
+    draw(previous);
+    if (pan || talking || stage_combat.game_over || !stage_player.grounded) continue;
+    if (!trial && stage_player.x>=3824) { leave(GATE,120,432); return; }
+    if (trial && !enemies[0].alive) { leave(FILE_STAGE4A_MMD,32,128); return; }
+    if ((bios_joy1_hit&PAD_START) && !busy) {
+      engine_save_position(next_module,stage_player.x,stage_player.y);
+      vdp_ctrl_32=VSRAM_W;
+      vdp_data_16=0; vdp_data_16=0;
+      next_module=FILE_GAME_MMD;
+      return;
+    }
+  }
+}

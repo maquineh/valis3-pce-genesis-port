@@ -162,8 +162,8 @@ $(DISC_PATH)/castle3.mmd: shared_mmd_layout.s std_init.s castle.c castle2.s $(DI
 $(DISC_PATH)/stage3b.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \
-	stage3a_state.c \
-	stage3a_state_res.s \
+	road.c \
+	road_res.s \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 2C: real .mc2 save-state blue brick dungeon
