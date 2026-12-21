@@ -60,6 +60,8 @@ def main():
     trial_hp=[]
     rotation={}
     volley=[]
+    distant=[]
+    origins=[]
     # CD sound requests can stall one or more frames. Time the jump
     # against observed X, never write to emulated RAM.
     def before(core,n):
@@ -178,8 +180,16 @@ def main():
                         rotation[age]=byte(symbols['pose'])
                         gx.write_png(args.output/f'mirror-{age}.png',video)
                     if age==39:
+                        origins.append(word(symbols['enemies']))
                         volley.append([word(symbols['bolts']+8*i+4) for i in range(3)])
-                    if len(rotation)<39:
+                    # Retreat to the left edge and wait through a full relocation.
+                    gap=word(symbols['enemies'])-word(player)
+                    if gap>160 and len(volley)<=2:
+                        distant.append((age,gap))
+                        assert len(distant)<200, distant[-5:]
+                    if len(volley)<2:
+                        if word(player)>12:
+                            pressed.add((n+1,gx.BUTTONS['left']))
                         return
                 dx=word(symbols['enemies'])-word(player)
                 if scene==22 or dx>26:
@@ -222,7 +232,10 @@ def main():
     assert pages==set(range(9)),pages
     cycle=[0]*3+[2]*2+[3]*2+[4]*2+[5]*2+[6]*2+[7]*3+[8]*2+[9]*2+[4]*2+[10]*2+[11]*2
     assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation
-    assert volley and all(volley[0]),volley
+    print("Mirror positions",origins[:2],"volleys",volley[:2])
+    assert origins[:2]==[176,208],origins
+    assert len(volley)>=2 and all(map(all,volley[:2])),volley
+    assert any(age==39 and gap>160 for age,gap in distant),distant[-5:]
     assert 12 in trial_hp and trial_hp[-1]==0,trial_hp[-8:]
     assert departure[3][2]>=3822 and departure[3][3]==448
     assert departure[4][5]>0

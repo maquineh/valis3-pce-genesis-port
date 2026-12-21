@@ -239,7 +239,10 @@ static void challenge(void)
 {
   StageEnemy *e=&enemies[0];
   s16 dx=stage_player.x-e->x;
-  if (!e->alive || e->hit_flash || dx>160 || dx < -160) return;
+  /* Only road guards sleep offscreen. The entire trial stays visible,
+   * including when the mirror relocates to the opposite ledge. */
+  if (!e->alive || e->hit_flash) return;
+  if (!trial && (dx>160 || dx < -160)) return;
   e->direction=dx>=0;
   if (trial) {
     /* $A774 rotates the mirror, $A778 flashes its face before the volley. */
