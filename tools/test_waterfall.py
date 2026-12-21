@@ -8,6 +8,23 @@ import numpy as np
 import test_megacd_libretro as gx
 
 
+def check_ascent_stars(artifacts):
+    import struct
+    from pack_phase4 import ROOT,read_mode1_user_sectors
+    block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),344,40)
+    for module,offset,count in [('stage2',0,17),('stage2a2',512,14)]:
+        records=[]
+        for i in range(60,92):
+            y=block[0x924+i]*16+8
+            x=block[0x980+i]*16+8
+            kind=block[0x9dc+i]
+            if kind and (y>=512)==bool(offset):
+                records.append(struct.pack('>HHBBBx',x,y-offset,kind,0,1))
+        assert len(records)==count
+        assert b''.join(records) in (artifacts/f'build/{module}.mmd.elf').read_bytes()
+        print(module,'stars',len(records))
+
+
 def scorpion_reference():
     """Run a close target through the resident STG2A $84CE handler."""
     from probe_phase2 import capture
@@ -250,8 +267,6 @@ def main():
            (146,1824),(64,1712),(80,1632),(120,1520),(120,1440),
            (100,1360),(182,1216),(192,1088),(112,966),(72,864),
            (152,736),(96,640),(96,544),(96,448),(60,336),(60,256),(88,176)]
-    if args.pickup:
-        route[9]=(100,1440)
     initial=route.copy()
     target=80
     hold=0
@@ -415,14 +430,13 @@ def main():
                 return
             assert (x,feet,rows[-1][6])==(saved[2],saved[3],saved[6]),(saved,rows[-1])
             restored=True
-        if args.pickup and ground and feet==1440 and recovery<36:
+        if args.pickup and ground and feet==1520 and len(observations)<32:
             byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
-            observations.append((n,x,byte(drops+1),byte(fx),rows[-1][6]))
-            if recovery==0 or 22<=recovery<31:
+            observations.append((n,x,byte(drops+4),byte(fx),rows[-1][6]))
+            if 22<=len(observations)<29:
                 keys.add((n+1,gx.BUTTONS['right']))
-            if recovery in (1,18):
+            if len(observations) in (1,18):
                 keys.add((n+1,gx.BUTTONS['a']))
-            recovery+=1
             return
         if ground and feet==1440 and recovery<24:
             if recovery in (0,18):
@@ -448,7 +462,8 @@ def main():
         if hold:
             keys.add((n+1,gx.BUTTONS['b']))
             hold-=1
-        if n%16==0:
+        # Keep the first plant alive until the seed volley has been recorded.
+        if n%16==0 and (not args.plants or rest>=355):
             keys.add((n+1,gx.BUTTONS['a']))
     events=['600:start:4','2100:right:4','2250:start:4','2450:right:50','2494:start:3']
     sys.argv=['waterfall','--core',str(args.core),'--system',str(args.system),
@@ -462,10 +477,13 @@ def main():
     stage=[r for r in rows if r[0]>=3100 and r[7]==fall and r[3]<=2549 and r[4]<=1]
     # The BIOS publishes the scene ID before it has copied the module into RAM.
     coast_rows=[r for r in rows if r[7]==3 and r[0]>=2500 and r[1]>10 and r[4]==1]
+    if args.source or args.pickup:
+        check_ascent_stars(args.artifacts)
     if args.pickup:
         print('box',observations[:4],observations[22:27])
-        assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
-        assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
+        assert any(x<115 and remaining and not spark for _,x,remaining,spark,_ in observations)
+        hit=next(i for i,(_,x,_,spark,_) in enumerate(observations) if x>=115 and spark==16)
+        assert hit>0 and observations[hit][4]==min(24,observations[hit-1][4]+4)
     if args.plants:
         check_plant_limits(args.artifacts)
         check_plants(coast_plants,True)

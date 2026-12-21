@@ -50,8 +50,10 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef PICKUP
 
 enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
-#ifdef ROAD_WORLD
+#if defined(ROAD_WORLD) || defined(COAST_WORLD)
   17
+#elif defined(WATERFALL_ROOM)
+  14
 #else
   3
 #endif
@@ -70,12 +72,62 @@ static const StagePickup road_stars[]={
 #undef ROAD_STAR
 _Static_assert(sizeof(road_stars)/sizeof(*road_stars)==STAGE_PICKUP_COUNT,"road stars");
 #define PICKUP_AT(i) (&road_stars[i])
-/* The unused boot inventory word carries the seventeenth bit. */
+#elif defined(COAST_WORLD)
+static const StagePickup ascent_stars[]={
+  {424,296,7,0,1}, /* 60 */
+  {536,296,7,0,1}, /* 61 */
+  {696,264,7,0,1}, /* 62 */
+  {1192,232,11,0,1}, /* 63 */
+  {1432,104,8,0,1}, /* 64 */
+  {1912,184,3,0,1}, /* 65 */
+  {1976,216,11,0,1}, /* 66 */
+  {2072,296,7,0,1}, /* 67 */
+  {2552,344,5,0,1}, /* 68 */
+  {2312,200,11,0,1}, /* 69 */
+  {2232,88,11,0,1}, /* 70 */
+  {3000,152,7,0,1}, /* 71 */
+  {936,264,14,0,1}, /* 84 */
+  {1784,312,12,0,1}, /* 85 */
+  {2920,168,13,0,1}, /* 86 */
+  {2824,88,9,0,1}, /* 87 */
+  {2424,40,7,0,1}, /* 88 */
+};
+#elif defined(WATERFALL_ROOM)
+static const StagePickup ascent_stars[]={
+  {72,2376,9,0,1}, /* 72 */
+  {88,2216,7,0,1}, /* 73 */
+  {168,2024,8,0,1}, /* 74 */
+  {40,1784,11,0,1}, /* 75 */
+  {136,1480,5,0,1}, /* 76 */
+  {40,1016,1,0,1}, /* 77 */
+  {120,856,11,0,1}, /* 78 */
+  {136,584,11,0,1}, /* 79 */
+  {40,488,8,0,1}, /* 80 */
+  {136,488,15,0,1}, /* 81 */
+  {40,312,11,0,1}, /* 82 */
+  {136,312,11,0,1}, /* 83 */
+  {88,1624,10,0,1}, /* 89 */
+  {200,312,12,0,1}, /* 90 */
+};
+#endif
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+_Static_assert(sizeof(ascent_stars)/sizeof(*ascent_stars)==STAGE_PICKUP_COUNT,"ascent stars");
+#define PICKUP_AT(i) (&ascent_stars[i])
+#endif
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+/* The boot word holds the extra road and coast bits independently. */
 #define PICKUP_WORD(i) campaign_items.collected[(i)<16?pickup_scene:0]
+#ifdef COAST_WORLD
+#define TAKEN_BIT(i) (1u << ((i)<16?(i):1))
+#else
 #define TAKEN_BIT(i) (1u << ((i)&15))
-static u8 road_drop(u8 id)
+#endif
+static u8 star_drop(u8 id)
 {
   /* $6BB8 resolves the reward when the star breaks. */
+  if (id==12) return ITEM_1UP;
+  if (id==13) return ITEM_RECOVER;
+  if (id==14) return ITEM_LARGE_MP;
   if (id==11) id=campaign_items.power==3?7:
       campaign_items.mana>(campaign_items.power==1?3:15)?9:7;
   if (id==9 && campaign_items.power==3) id=7;
@@ -87,6 +139,7 @@ static u8 road_drop(u8 id)
   }
   switch (id) {
     case 1: return ITEM_FIRE;
+    case 3: return ITEM_THUNDER;
     case 5: return ITEM_HEAL;
     case 6: return ITEM_RECOVER;
     case 8: return ITEM_LARGE_MP;
@@ -166,9 +219,9 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
       if (!drop_ticks[i]) {
         s16 ahead = right ? dx : -dx;
         if (swing && ahead >= -6 && ahead <= 34 && dy > -45 && dy < 12) {
-#ifdef ROAD_WORLD
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
           drop_ticks[i] = 240;
-          drop_kind[i] = road_drop(kind);
+          drop_kind[i] = star_drop(kind);
 #else
           drop_ticks[i] = ITEM_DROP_TICKS;
           drop_kind[i] = item_box_contents(kind, campaign_items.power);
@@ -193,7 +246,7 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
 
 static inline u8 stage_items_sprite(u8 last, s16 x, s16 y, u8 kind, u16 width)
 {
-#ifdef WATERFALL_ROOM
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
   if (y<40) return last;
 #endif
   if (last >= 63 || x < -7 || x >= (s16)width || y < 0 || y >= 224) return last;
@@ -216,7 +269,9 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
     if (item->room != room || (PICKUP_WORD(i) & TAKEN_BIT(i))) continue;
-#ifdef ROAD_WORLD
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+    /* $69E2 hides bonus records until the first hit. */
+    if (!drop_ticks[i] && item->kind>=12 && item->kind<=14) continue;
     if (drop_ticks[i] && drop_ticks[i]<=60 && !(drop_ticks[i]&2)) continue;
 #endif
     u8 kind = item->boxed ? (drop_ticks[i] ? drop_kind[i] : ITEM_BOX) : item->kind;
