@@ -30,6 +30,37 @@ def supports(room,bat):
     return values
 
 
+def gate_art(block):
+    from render_pce_state import decode_sprite,word
+    from pack_stage_state import pack_sprite
+    cd=bytes(0xa000)+block[:0x6000]
+    vram=(bytes(8192)+block[0x6000:])[0x4000:]+bytes(0x4000)
+    # $56B4 instantiates the two permanent room objects from these tables.
+    assert cd[0xa9dc:0xa9de]==bytes([8,9])
+    assert cd[0xa980:0xa982]==bytes([12,12])
+    assert cd[0xa924:0xa926]==bytes([37,44])
+    data=bytearray()
+    for frame in range(0x47,0x50):
+        ptr=word(cd,0xa7e4+2*frame)
+        size=64 if frame==0x4f else 32
+        origin=24 if size==64 else 8 if frame in (71,75) else 16 if frame<75 else 0
+        canvas=np.zeros((size,size),dtype='u1')
+        for n in reversed(range(cd[ptr])):
+            flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
+            for j,row in enumerate(decode_sprite(vram,pattern,flags<<8,high_byte_first=True)):
+                for i,index in enumerate(row):
+                    if index:
+                        assert 0<=y+j+size<size and 0<=x+i+origin<size
+                        canvas[y+j+size,x+i+origin]=index
+        data+=pack_sprite(canvas.tolist())
+    ptr=word(cd,0xa798)
+    for i in reversed(range(cd[ptr])):
+        duration,pose=cd[ptr+1+2*i:ptr+3+2*i]
+        data+=bytes([pose-0x47])*duration
+    assert len(data)==192*32+67
+    return data+bytes(1)
+
+
 def build():
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),464,40)
     sky=sample(464,0,block)[10:14,48:56].copy()
@@ -63,6 +94,8 @@ def build():
                     rear.append(codes[int(sky[y-10,x%8])] if r!=2 and 10<=y<14 else 0)
         data+=struct.pack(f'>{len(front)+len(rear)}H',*front,*rear)
         data+=bytes(h-32 if h else 0 for h in floor)
+        if r==2:
+            data+=gate_art(block)
         (OUT/f'castle{r}.bin').write_bytes(data)
         print(r,len(data),len(tiles))
 

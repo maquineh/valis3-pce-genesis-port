@@ -32,12 +32,10 @@ def main():
         width,jumps,length=route(name)
         widths.append(width)
         if name==2:
-            # Stop in reach of the gate guard, then cross after its defeat.
-            events.extend([f'{start}:right:35',f'{start+228}:right:75'])
-            length+=193
-        else:
-            events.append(f'{start}:right:{length+30}')
-        jumps_at[start]=(length,{(40 if name==2 else 120)+2*i:hold for i,hold in jumps})
+            # The flooded gate uses feedback from the player and bell below.
+            break
+        events.append(f'{start}:right:{length+30}')
+        jumps_at[start]=(length,{120+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,18))
         start+=length+180
     # Index long input scripts once instead of scanning every interval per button.
@@ -55,6 +53,7 @@ def main():
     rows=[]
     seen=set()
     pages=set()
+    bells=[]
     trial_hp=[]
     rotation={}
     volley=[]
@@ -83,6 +82,25 @@ def main():
                 pressed.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
         def byte(index):
             return ctypes.c_uint8.from_address(ram+(index^1)).value
+        if scene==35 and word(symbols['room'])==2:
+            phase=byte(symbols['bell_phase'])
+            delay=byte(symbols['bell_delay'])
+            pose=byte(symbols['bell_pose'])
+            if phase>3:
+                return
+            bells.append((phase,delay,pose,byte(symbols['bell_damage'])))
+            if delay==70:
+                pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
+                assert np.count_nonzero((pixels[8:16]>>11)>=27)>200
+            if delay in (86,70,45) or len(bells)==40:
+                gx.write_png(args.output/f'bell-{phase}-{delay}.png',video)
+            if word(player)<160 or phase==3:
+                pressed.add((n+1,gx.BUTTONS['right']))
+            elif not delay:
+                if word(player+6):
+                    pressed.update((n+i,gx.BUTTONS['b']) for i in range(1,25))
+                if word(player+2)<=80 and byte(symbols['stage_combat']+2)<=1:
+                    pressed.add((n+1,gx.BUTTONS['a']))
         if scene in (5,34,35):
             for i in range(2):
                 if byte(symbols['enemies']+i*12+9):
@@ -119,12 +137,15 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['castle','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames',str(start+12800),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',str(start+(12600 if args.pal else 13900)),'--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',header='frame,scene,x,feet,grounded,hp,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
+    print('bells',len(bells),sorted(set(bells))[:10],bells[-2:])
+    assert all(sum(p==j and d>0 for p,d,_,_ in bells)==90 for j in (1,2,3))
+    assert set(q[2] for q in bells)==set(range(8))
     movie.finish()
     print(changes,'peak',max(r[-1] for r in rows))
     assert [c for _,c in changes]==[5,34,35,22,36,46,47,48,10]

@@ -53,7 +53,12 @@ static void move(void)
   } else {
     if (bios_joy1_hold&PAD_LEFT) x-=2;
     if (bios_joy1_hold&PAD_RIGHT) x+=2;
-    if (p->grounded && (bios_joy1_hit&PAD_B)) jump_hold=18;
+    if (p->grounded && (bios_joy1_hit&PAD_B)) {
+      jump_hold=18;
+#ifdef CASTLE_WORLD
+      if (room==2) jump_hold=24;
+#endif
+    }
   }
   if (x<0) x=0;
   if (x>width-16) x=width-16;

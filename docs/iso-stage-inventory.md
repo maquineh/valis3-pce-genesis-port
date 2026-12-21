@@ -245,8 +245,16 @@ the distant mountain strip at half speed. The subsequent STG3B implementation is
 The player uses the captured 3A poses. The guard, archer and winged
 enemy use descriptors $36-$3A, $3D-$3F, $44-$46 and arrow $41.
 The encounter positions, attack triggers, arrow trajectory, pickups,
-water collision and final gate guard are provisional. The room art
-comes from the disc. The original gate encounter remains unverified.
+and water collision are provisional.
+
+The flooded gate loads templates 8 and 9 from the first two records of
+the $56B4 spawn routine. The bell uses frames $47-$4E in the alternate
+bank and sequence $A798. The closed door uses $4F. The handler at $9102
+sets thresholds of 15, 20, 20 with a 90-update pause on each ring.
+Jump and strike the bell until Justice, Truth and Courage have sounded.
+The encounter adapts jump height, sword damage, hit range, reinforcement
+positions and the existing magic sound. The source routine at $729D
+requests reinforcements every 180 updates.
 
 `tools/test_castle.py` starts five Right presses from CITY. The
 regional pad tests recorded 5 -> 34 -> 35 -> 22, including 30 and 24

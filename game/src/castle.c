@@ -33,19 +33,26 @@ static u16 group,cleared;
 static u8 kind[2],age[2],pose[2],strike[2];
 static s16 shot_x,shot_y,shot_dx,shot_dy;
 
+static void piece(u8 slot,u16 tile,s16 x,s16 y,u8 w,u8 h,u8 flip);
+#include "castle_gate.h"
+
 static void spawn(u16 base)
 {
   group=base;
+  if (room==2) {
+    enemies[0].alive=enemies[1].alive=0;
+    return;
+  }
   for (u8 i=0;i<2;++i) {
     u16 x=base+(i?376:216);
     u8 valid=x+16<=width;
-    if (!valid || room==2) x=base+168;
-    u8 type=room==2?KNIGHT:((base>>9)+i+room)&3;
+    if (!valid) x=base+168;
+    u8 type=((base>>9)+i+room)&3;
     if (type>FLY || !support(x+8)) type=FLY;
     u16 floor=support(x+8);
     if (type==FLY) floor=104;
-    u8 enabled=valid && !(cleared&(1u<<((base>>8)+i))) && (room!=2 || !i);
-    enemies[i]=(StageEnemy){x,floor-16,x-56,x+56,room==2?6:2,enabled,0,0};
+    u8 enabled=valid && !(cleared&(1u<<((base>>8)+i)));
+    enemies[i]=(StageEnemy){x,floor-16,x-56,x+56,2,enabled,0,0};
     kind[i]=type;
     age[i]=pose[i]=strike[i]=0;
   }
@@ -59,6 +66,8 @@ static void reset(void)
   stage_combat.hp=campaign_items.hp;
   last_a=last_b=999;
   shot_dx=jump_hold=0;
+  bell_phase=bell_damage=bell_delay=bell_pose=reinforce=0;
+  vdp_ctrl_16=VDP_REG_WIN_VPOS;
   spawn(0);
 }
 
@@ -74,6 +83,7 @@ static void load_room(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),castle_sprites,539*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  if (room==2) gate_load();
   cleared=0;
   reset();
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
@@ -167,6 +177,7 @@ static void input(void)
   enemies_step();
   stage_items_attack(&stage_combat,enemies,(bios_joy1_hit&(PAD_A|PAD_C))!=0,
                      stage_player.x,stage_player.y,32,0,0,stage_player.slide_timer!=0);
+  if (room==2) gate_step();
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
@@ -218,8 +229,8 @@ static void draw(u16 previous)
   }
   if (shot_dx) piece(12,ARROW,shot_x-camera_x-(shot_dx<0?22:10),shot_y-9,4,2,shot_dx<0);
   for (u8 i=0;i<3;++i)
-    if (i*8<stage_combat.hp) piece(13+i,HEART,224+i*8,8,1,1,0);
-  stage_items_draw(15,0,camera_x,0,256);
+    if (!bell_delay && i*8<stage_combat.hp) piece(13+i,HEART,224+i*8,8,1,1,0);
+  stage_items_draw(room==2?gate_draw():15,0,camera_x,0,256);
   bios_copy_sprlist();
 }
 
@@ -244,7 +255,7 @@ void main(void)
     stage_scroll();
     draw(previous);
     if (!stage_player.grounded || stage_combat.game_over) continue;
-    if (stage_player.x>=width-16 && (room!=2 || !enemies[0].alive)) {
+    if (room==2 ? bell_phase==3 && !bell_delay && stage_player.x>=176 : stage_player.x>=width-16) {
       u8 target=room==0?FILE_CASTLE2_MMD:room==1?FILE_CASTLE3_MMD:FILE_STAGE3B_MMD;
       bios_vdp_disp_disable();
       engine_transition_scene(target,target,room==1?40:120,
