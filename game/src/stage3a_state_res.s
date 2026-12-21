@@ -9,6 +9,16 @@
 .section .rodata
 #include <macros.s>
 
+GLABEL crypt_actors
+.incbin "../res/gfx/stage4a_skull_hw2.bin"
+.incbin "../res/gfx/stage4a_column_hw2.bin"
+
+GLABEL late_rooms
+.incbin "../res/gfx/late3b.bin"
+.incbin "../res/gfx/late4b.bin"
+.incbin "../res/gfx/late4c.bin"
+.incbin "../res/gfx/late5a.bin"
+
 GLABEL res_stage3a_state_tiles
 .incbin "../res/gfx/stage3a_state_tiles.bin"
 .align 2

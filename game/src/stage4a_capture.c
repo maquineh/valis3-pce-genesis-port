@@ -343,7 +343,7 @@ void main(void)
 
     /* The original column recovers instead of being a mandatory kill. */
     if (!stage_enemies[0].alive && stage_player.x >= STAGE_EXIT_X) {
-      engine_transition_scene(FILE_STAGE3A_MMD, FILE_STAGE3A_MMD, 32, 160,
+      engine_transition_scene(FILE_STAGE4B_MMD, FILE_STAGE4B_MMD, 32, 160,
                               &next_module);
       return;
     }

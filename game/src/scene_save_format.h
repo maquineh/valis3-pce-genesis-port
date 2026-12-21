@@ -33,6 +33,7 @@ static unsigned short checkpoint_crc(const unsigned char *data, unsigned short l
 
 static unsigned char checkpoint_screens(unsigned char scene)
 {
+  if (scene >= FILE_STAGE3B_MMD && scene <= FILE_STAGE5A_MMD) return 2;
   if (scene == FILE_STAGE1_MMD) return 8;
   if (scene == FILE_STAGE2_MMD || scene == FILE_STAGE2A2_MMD ||
       scene == FILE_STAGE2C_MMD) return 4;

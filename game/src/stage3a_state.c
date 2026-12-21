@@ -52,10 +52,53 @@ StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 static u8 patrol_tick[STAGE_ENEMY_MAX];
-static const StageSurface stage_surfaces[] = { {0,511,176,176} };
+#include "late_shelves.h"
+extern const u8 late_rooms[];
+static const StageSurface routes[][3] = {
+  {{0,511,176,176}}, {{0,511,176,176}, SHELVES_3B},
+  {{0,511,176,176}, SHELVES_4B}, {{0,511,176,176}, SHELVES_4C},
+  {{0,511,176,176}, SHELVES_5A}
+};
+extern const u8 crypt_actors[];
+static u8 route, phase;
+static u8 crypt(void) { return route==2 || route==3; }
+static s16 bolt_x, bolt_y, bolt_dx, bolt_dy;
+static u8 reload;
+
+static void update_bolt(void)
+{
+  if (!route || stage_combat.game_over) return;
+  if (!bolt_dx) {
+    if (reload) { --reload; return; }
+    for (u8 i=0; i<2; ++i) {
+      StageEnemy *e = &stage_enemies[i];
+      s16 dx = (s16)stage_player.x - e->x;
+      if (!e->alive || dx < -120 || dx > 120) continue;
+      bolt_x=e->x+8; bolt_y=e->y;
+      bolt_dx=dx<0 ? -2 : 2;
+      bolt_dy=route==2 ? -4 : route==3 ? -1 : 0;
+      break;
+    }
+    return;
+  }
+  bolt_x+=bolt_dx; bolt_y+=bolt_dy;
+  if (route==2 && !(bolt_x & 14)) ++bolt_dy;
+  if (route==4 && !(bolt_x & 6))
+    bolt_y+=bolt_y<stage_player.y ? 1 : -1;
+  s16 dx=bolt_x-(s16)stage_player.x, dy=bolt_y-(s16)stage_player.y;
+  if (bolt_x<0 || bolt_x>511 || bolt_y<0 || bolt_y>176) bolt_dx=0;
+  else if (dx>=-3 && dx<=19 && dy>=-3 && dy<=19 &&
+           !stage_player.slide_timer && !stage_combat.invulnerable) {
+    stage_combat.hp=stage_combat.hp>4 ? stage_combat.hp-4 : 0;
+    stage_combat.invulnerable=60;
+    if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
+    bolt_dx=0;
+  }
+  if (!bolt_dx) reload=84-route*12;
+}
 #define SPAWN_X 32
 #define SPAWN_Y 160
-#define SCENE_ID FILE_STAGE3A_MMD
+#define SCENE_ID next_module
 #define STAGE_EXIT_X 496
 
 static vdp_reg const stage_vdp_regs[] = {
@@ -87,12 +130,14 @@ static void draw_screen(u8 col, u8 s)
 
 static void stage_load(void)
 {
-  /* stage art + palette */
+  route = SCENE_ID == FILE_STAGE3A_MMD ? 0 : SCENE_ID - FILE_STAGE3B_MMD + 1;
+  bolt_dx=0; reload=55;
+  const u8 *room = route ? late_rooms + (route-1)*13954 : 0;
   bios_dma_xfer_word_ram(
     to_vdp_addr(vram_addr_from_tileidx(0)),
-    &res_stage3a_state_tiles[0],
+    route ? room : res_stage3a_state_tiles,
     (STAGE_TILES * 32) >> 1);
-  bios_load_pal_update((Palette *)&res_stage3a_state_pal[0]);
+  bios_load_pal_update((Palette *)(route ? room + 5632 : res_stage3a_state_pal));
 
   bios_dma_xfer_word_ram(
     to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
@@ -119,7 +164,20 @@ static void stage_load(void)
                     150,160,140,180, 400,160,390,430);
   patrol_tick[0] = patrol_tick[1] = 0;
 
-  /* plane B stays clear behind the stage */
+  if (route) {
+    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),room+5762,2048);
+    /* BIOS DMA changes the source register. Recompute it for plane B. */
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),room+9858,2048);
+    phase=0;
+    if (crypt()) {
+      asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+      bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ENEMY_TILE)),crypt_actors,112*16);
+      stage_enemies[1].left=stage_enemies[1].right=400;
+    }
+    stage_enemies[1].hp=route+2;
+    return;
+  }
   bios_plane_fill(
     to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
     63, 31, 0);
@@ -136,6 +194,8 @@ static void stage_input(void)
     stage_player.slide_timer=0; stage_player.slide_hit=0;
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
     stage_combat.hp = campaign_items.hp;
+    bolt_dx=0; reload=55;
+    if (route) stage_enemies[1].hp=route+2;
   }
   stage_combat_face(&stage_combat, bios_joy1_hold & PAD_LEFT,
                     bios_joy1_hold & PAD_RIGHT);
@@ -144,12 +204,21 @@ static void stage_input(void)
     stage_slide_start(&stage_player, stage_combat.facing);
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   }
-  stage_physics_step(&stage_player, stage_surfaces,
-                     sizeof(stage_surfaces) / sizeof(stage_surfaces[0]),
+  /* The original short hop cannot reach the 56px shelves. */
+  if (route && stage_player.grounded && !stage_player.slide_timer && (bios_joy1_hit & PAD_B)) {
+    stage_player.vy = -34;
+    stage_player.grounded = 0;
+  }
+  stage_physics_step(&stage_player, routes[route], route ? 3 : 1,
                      0, 0,
                      STAGE_SCREENS * 256, bios_joy1_hold & PAD_LEFT,
                      bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
                      SPAWN_X, SPAWN_Y);
+  ++phase;
+  if (crypt()) {
+    u8 height=phase & 63;
+    stage_enemies[0].y=160-(height<32 ? height : 63-height);
+  }
   stage_items_attack(&stage_combat, stage_enemies,
                     (bios_joy1_hit & (PAD_A | PAD_C)) != 0 && !stage_player.slide_timer,
                     stage_player.x, stage_player.y, SPAWN_X, SPAWN_Y,
@@ -162,7 +231,7 @@ static void stage_input(void)
   if (camera_x > (STAGE_SCREENS - 1) * 256)
     camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
-  if (screen_no != previous_screen) {
+  if (!route && screen_no != previous_screen) {
     draw_screen(0, screen_no);
     draw_screen(SCREEN_COLS, next_screen(screen_no));
   }
@@ -181,6 +250,24 @@ static void player_draw(u16 previous_x)
     StageEnemy *enemy = &stage_enemies[i];
     s16 x = enemy->x - (s16)camera_x - 24;
     u8 in_view = enemy->alive && x > -64 && x < 256;
+    if (crypt()) {
+      for (u8 part=0; part<4; ++part) {
+        u8 slot=4+i*4+part;
+        bios_sprlist[slot].pos_x=128+x+16;
+        bios_sprlist[slot].pos_y=in_view && part<(i ? 3 : 1) && !(enemy->hit_flash&1)
+          ? 128+enemy->y-(i ? 64 : 16)+part*32 : 0;
+        bios_sprlist[slot].tile=ENEMY_TILE+(i ? 32+(phase%12>=6 ? 40 : 0)+16*part
+                                                : (phase%10>=5 ? 16 : 0));
+        bios_sprlist[slot].width=3;
+        bios_sprlist[slot].height=part==2 ? 1 : 3;
+        bios_sprlist[slot].palette=2;
+        bios_sprlist[slot].priority=1;
+        bios_sprlist[slot].h_flip=!i && !enemy->direction;
+        bios_sprlist[slot].v_flip=0;
+        bios_sprlist[slot].next=slot+1;
+      }
+      continue;
+    }
     u8 tick = patrol_tick[i], hold = res_stage3a_patrol_steps[0];
     /* The source holds its final pose. The port restarts the sequence when
      * the actor enters view, or turns around after reaching that pose. */
@@ -202,7 +289,10 @@ static void player_draw(u16 previous_x)
     bios_sprlist[slot].priority = 1;
     bios_sprlist[slot].next = i < 2 ? slot + 1 : 0;
   }
-  stage_items_draw(14, 0, camera_x, 0, 256);
+  u8 last=14;
+  if (bolt_dx)
+    last=stage_items_sprite(last,bolt_x-camera_x-4,bolt_y-4,ITEM_SPARK,256);
+  stage_items_draw(last, 0, camera_x, 0, 256);
   bios_copy_sprlist();
 }
 
@@ -210,7 +300,8 @@ static void stage_scroll(void)
 {
   u16 hscroll[2];
   hscroll[0] = -(camera_x & 255);
-  hscroll[1] = hscroll[0];
+  if (route) hscroll[0] = -camera_x;
+  hscroll[1] = -(camera_x >> (route==3 ? 1 : 2));
   bios_dma_xfer(to_vdp_addr(HSCROLL_ADDR), (const u8 *)hscroll, 2);
 }
 
@@ -226,14 +317,17 @@ void main(void)
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
-  draw_screen(0, screen_no);
-  draw_screen(SCREEN_COLS, next_screen(screen_no));
+  if (!route) {
+    draw_screen(0, screen_no);
+    draw_screen(SCREEN_COLS, next_screen(screen_no));
+  }
 
   for (;;)
   {
     bios_vblank_wait_default();
     u16 previous_x = stage_player.x;
     stage_input();
+    update_bolt();
     if (stage_items_game_over()) return;
     stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                        !stage_combat.game_over, stage_combat.facing,
@@ -242,8 +336,15 @@ void main(void)
     stage_scroll();
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
-      engine_transition_scene(FILE_STAGE2_MMD, FILE_STAGE2_MMD, 32, 160,
-                              &next_module);
+      static const u8 exits[] = {FILE_STAGE3B_MMD, FILE_STAGE4A_MMD,
+                                 FILE_STAGE4C_MMD, FILE_STAGE5A_MMD, FILE_GAME_MMD};
+      u8 target = exits[route];
+      if (target == FILE_GAME_MMD) {
+        engine_stop_cdda();
+        next_module = target;
+      } else {
+        engine_transition_scene(target, target, 32, route==1 ? 128 : 160, &next_module);
+      }
       return;
     }
 

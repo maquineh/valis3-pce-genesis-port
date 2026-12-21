@@ -283,7 +283,7 @@ void main(void)
     stage_scroll();
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
-      engine_transition_scene(FILE_STAGE2_BOSS_MMD, FILE_STAGE2_BOSS_MMD, 48, 160,
+      engine_transition_scene(FILE_STAGE2C_GREEN_MMD, FILE_STAGE2C_GREEN_MMD, 32, 120,
                               &next_module);
       return;
     }

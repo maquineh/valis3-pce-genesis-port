@@ -39,10 +39,11 @@ static void caption_init(void)
 
 static void caption_row(u16 row, const char *s, u16 len)
 {
+  if (len > 32) len = 32;
   u16 left = (32 - len) / 2;
   vdp_ctrl_32 = to_vdp_addr(CAPTION_MAP + row * 64) | VRAM_W;
   for (u16 x = 0; x < 32; ++x) {
-    u16 cell = 0;
+    u16 cell = 0x6000 | CAPTION_TILE;
     if (x >= left && x < left + len)
       cell = 0x6000 | (CAPTION_TILE + s[x-left] - ' ');
     vdp_data_16 = cell;
@@ -161,11 +162,14 @@ void main(void)
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
   bios_clear_vram();
+  elapsed = used = 0;
   caption_init();
+  /* Movie tile zero changes during playback. Use the space glyph in
+   * the window gutters, including the rows between and below lines. */
+  for (u16 row = 24; row < 28; ++row) caption_row(row, "", 0);
   bios_sprlist[0].pos_y = 0;
   bios_sprlist[0].next = 0;
-  bios_vdp_disp_enable();
-  bios_vblank_wait_default();
+  u8 revealed = 0;
   engine_audio_command(CMD_PLAY_ONCE, track);
   last_timer = *ga_reg_stopwatch;
   u8 skip = 0;
@@ -198,6 +202,12 @@ void main(void)
        * entering the deadline wait. Keep subtitles live while decoding. */
       caption_step(&cue, &visible);
       record += (compressed + 1) / 2;
+    }
+    if (!revealed) {
+      bios_vblank_wait_default();
+      bios_vdp_disp_enable();
+      revealed = 1;
+      update_time();
     }
   }
   engine_stop_cdda();

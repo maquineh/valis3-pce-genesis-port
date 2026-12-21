@@ -149,7 +149,9 @@ char const * const filenames[] = {
   "STAGE3A.MMD;1", "STAGE2C.MMD;1", "STAGE2A2.MMD;1", "STAGE2CG.MMD;1",
   "STAGE2CB.MMD;1", "STAGE4A.MMD;1", "STAGE1A.MMD;1", "STAGE4AX.MMD;1",
   "STORY06.MMD;1", "STORY07.MMD;1", "STORY08.MMD;1", "STORY09.MMD;1",
-  "STORY10.MMD;1", "STORY11.MMD;1", "STORY12.MMD;1", "STG2BOSS.MMD;1", "PARTY.BIN;1"};
+  "STORY10.MMD;1", "STORY11.MMD;1", "STORY12.MMD;1", "STG2BOSS.MMD;1", "PARTY.BIN;1",
+  /* Late rooms share an executable. next_module selects the terrain. */
+  "STAGE3A.MMD;1", "STAGE3A.MMD;1", "STAGE3A.MMD;1", "STAGE3A.MMD;1"};
 
 extern const u8 city_sfx_data[];
 
