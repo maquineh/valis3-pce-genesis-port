@@ -115,6 +115,11 @@ def main():
     player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
     ram=None
     rows=[]
+    guards=[(40,2272),(200,864),(120,768)] if args.second else [(216,1776),(216,1040)]
+    seen=set()
+    moving=set()
+    base=address('enemies')
+    frames=address('knight_frame')
     def before(core,n):
         nonlocal ram
         if n==2400:
@@ -129,6 +134,19 @@ def main():
         word=lambda i: ctypes.c_uint16.from_address(ram+i).value
         rows.append((n,colors,word(player),word(player+2)+16,word(player+6),
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
+        if rows[-1][-1]==(27 if args.second else 26):
+            for i,(x,y) in enumerate(guards):
+                e=base+12*i
+                if not 48<=y-word(cam)<224:
+                    continue
+                assert (word(e+6),word(e+2)+16)==(x,y)
+                pose=ctypes.c_uint8.from_address(ram+((frames+i)^1)).value
+                assert 41<=pose<=47
+                if word(e+4)!=2*x:
+                    moving.add(i)
+                if i not in seen and 64<=y-word(cam)<=180:
+                    gx.write_png(args.output/f'guard-{i}.png',image)
+                    seen.add(i)
         if n in (2450,2550,2800,3100,3400,3700,3950,4100):
             gx.write_png(args.output/f'frame-{n}.png',image)
     events=['600:start:4','2250:start:4']
@@ -150,6 +168,9 @@ def main():
     for t,x,feet in expected:
         row=rows[t-2450]
         assert row[2:5]==(x,feet,1), (row,(t,x,feet))
+    print('guards in camera',seen,'moved',moving)
+    if not args.spikes:
+        assert len(seen)==len(guards)
     if args.spikes:
         contacts=[r for r in rows if n<=r[0]<n+55 and r[3]>=800 and r[2]>=56]
         assert contacts and contacts[-1][6] < rows[n-2450][6], contacts

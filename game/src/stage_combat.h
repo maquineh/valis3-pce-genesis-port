@@ -80,7 +80,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
       short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
       short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
       if (e[i].alive && gallery_target(i,left,right,style.sweep?-512:(short)py,
-                                      style.sweep?512:(short)py+16)) {
+                                      style.sweep?2560:(short)py+16)) {
 #else
       short ex;
       if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;

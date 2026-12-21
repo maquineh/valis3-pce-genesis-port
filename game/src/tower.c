@@ -1,5 +1,7 @@
 #include "shared.h"
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 3
+#define GALLERY_ROOM
 #include "stage_combat.h"
 #define TOWER_ROOM
 #include "stage_pickups.h"
@@ -22,9 +24,18 @@ static const u16 *tower_data;
 #define TRAPS (FLOORS+160)
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
-static u16 camera_y, tick, last_row, killed;
-static u8 wave, walk;
+static StageEnemy enemies[STAGE_ENEMY_MAX];
+static u16 camera_y, tick, last_row;
+static u8 walk;
+#define KNIGHT_TILE 640
+#define KNIGHT_COUNT 3
+#define knight_camera_x 0
+#define knight_camera_y ((s16)camera_y)
+static u8 knight_floor(s16 x,s16 y)
+{
+  return x>=0 && x<256 && (FLOORS[y>>4]&(1u<<(x>>4)));
+}
+#include "stg5_knights.h"
 
 static void stream(void)
 {
@@ -53,7 +64,16 @@ static void reset(void)
   stage_combat.hp=campaign_items.hp;
   camera_y=2336;
   last_row=999;
-  wave=255;
+  const u16 *records=TRAPS+160;
+  knight_seed=0x7a16;
+  for (u8 i=0;i<KNIGHT_COUNT;++i) {
+    if (i>=records[0]) { enemies[i].alive=0; continue; }
+    s16 x=records[1+2*i],feet=records[2+2*i];
+    enemies[i]=(StageEnemy){x-8,feet-16,x*2,x,20,1,0,0};
+    knight_frame[i]=41;
+    knight_recovery[i]=0;
+    knight_age[i]=knight_block[i]=0;
+  }
   walk=jump_extend=0;
 }
 
@@ -105,26 +125,6 @@ static void move(void)
   if (dest>camera_y+176) camera_y=dest-176;
 }
 
-static void swarm(void)
-{
-  u8 zone=stage_player.y/320;
-  for (u8 i=0;i<2;++i) {
-    StageEnemy *e=enemies+i;
-    s16 y=zone*320+80+i*144;
-    if (zone!=wave) {
-      *e=(StageEnemy){i?216:24,y,0,240,1,!(killed&(1u<<(zone*2+i))),i==0,0};
-    }
-    if (!e->alive || e->hit_flash) continue;
-    if (!(tick&31)) e->direction=e->x<stage_player.x;
-    e->x+=e->direction?1:-1;
-    if (e->x<=0) e->direction=1;
-    if (e->x>=240) e->direction=0;
-    s16 t=(tick+i*32)&63;
-    e->y=y+(t<32?t:63-t)-16;
-  }
-  wave=zone;
-}
-
 static void draw(void)
 {
   stream();
@@ -132,16 +132,7 @@ static void draw(void)
   u8 flip=!stage_combat.facing;
   draw_actor(0,176+frame*48,stage_player.x-(flip?40:8),stage_player.y-camera_y-32,
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
-  for (u8 i=0;i<2;++i) {
-    StageEnemy *e=enemies+i;
-    volatile u16 *sat=(volatile u16 *)&bios_sprlist[4+i];
-    s16 y=e->y-camera_y;
-    sat[0]=e->alive && y>-24 && y<232 ? 120+y : 0;
-    sat[1]=0x0f00|(i?0:5);
-    sat[2]=0x4000|(608+((tick>>2)&1)*16)|(e->direction?0x800:0);
-    sat[3]=120+e->x;
-  }
-  u8 last=5;
+  u8 last=draw_knights();
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,0,-camera_y,256);
@@ -161,9 +152,11 @@ void main(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(176*32),tower_actors,464*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)(tower1_data+30978/2+5),292*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)REAR,2048);
   reset();
-  tick=killed=0;
+  tick=0;
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
     camera_y=stage_player.y>144?stage_player.y-144:0;
     if (camera_y>2336) camera_y=2336;
@@ -171,7 +164,7 @@ void main(void)
   }
   stage_items_begin(next_module,&stage_combat.hp);
   stage_items_upload();
-  swarm();
+  knights();
   draw();
   phase2_reveal((Palette *)tower_data);
   for (;;) {
@@ -183,17 +176,19 @@ void main(void)
         campaign_lose_life();
         if (stage_items_game_over()) return;
         reset();
-        swarm();
+        knights();
       }
       draw();
       continue;
     }
     move();
-    swarm();
+    knights();
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,2496,0,stage_player.slide_timer!=0);
-    for (u8 i=0;i<2;++i) if (!enemies[i].alive) killed|=1u<<(wave*2+i);
+    if (stage_player.slide_timer)
+      stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
+                               &stage_player.slide_hit,campaign_items.power);
     stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();

@@ -74,6 +74,23 @@ def build(bat,room=0):
     data += b"".join(tiles).ljust(176*32,bytes(1))
     data += struct.pack(">12608H",*back,*front,*floors,*spikes)
     assert len(data)==30978
+    guards=[]
+    for i in (range(12,34) if room==0 else range(43,55)):
+        if block[0x9dc+i]&15!=3 or block[0x980+i]//16!=room:
+            continue
+        x=block[0x980+i]%16
+        row=block[0x924+i]+1
+        assert floors[row]&(1<<x)
+        guards.append((x*16+8,row*16))
+    assert len(guards)==(3 if room else 2)
+    data+=struct.pack('>H',len(guards))
+    for x,y in guards:
+        data+=struct.pack('>HH',x,y)
+    if not room:
+        from pack_phase4 import actor_tiles
+        sprites=actor_tiles(664,block)[72*32:]
+        assert len(sprites)==292*32
+        data+=sprites
     (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 
