@@ -41,6 +41,22 @@ class StagePaletteTests(unittest.TestCase):
                 used = {index for line, index, _ in palette_pixels(tiles, maps) if line == 3}
                 self.assertFalse(used & RESERVED, (stage, used))
 
+    def test_full_waterfall(self):
+        import pack_falls
+        import struct
+        data=(GFX/'falls.bin').read_bytes()
+        self.assertEqual(len(data), 320*32*3+192*32+32*32*2)
+        for tile, in struct.iter_unpack('>H',data[:20480]+data[-2048:]):
+            self.assertTrue(tile==0 or 1088<=tile<1280)
+        grid=data[20480:30720]
+        self.assertTrue(all(v<=8 for v in grid))
+        self.assertEqual(grid[312*32+10],1)
+        self.assertEqual(grid[22*32+26],1)
+        if (ROOT/'build/phase2/344-1.npy').exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                pack_falls.generate(Path(tmp))
+                self.assertEqual(data,(Path(tmp)/'falls.bin').read_bytes())
+
     def test_waterfall_packing(self):
         import tempfile
         import pack_waterfall

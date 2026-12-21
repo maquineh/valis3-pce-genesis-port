@@ -17,3 +17,6 @@ GLABEL room_map
 GLABEL room_actors
 .incbin "../res/gfx/stage2a2_state_actors.bin"
 .align 2
+
+GLABEL falls
+.incbin "../res/gfx/falls.bin"

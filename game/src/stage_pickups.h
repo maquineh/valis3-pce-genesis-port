@@ -24,7 +24,7 @@ typedef struct {
 static const StagePickup stage_pickup_layout[][3] = {
   [FILE_STAGE2_MMD] = {ITEM_CRATE(280,104,ITEM_SMALL_MP), ITEM_CRATE(408,104,ITEM_POWER), ITEM_CRATE(568,88,ITEM_HEAL)},
 #ifdef WATERFALL_ROOM
-  [FILE_STAGE2A2_MMD] = {ITEM_CRATE(72,344,ITEM_SPEED), ITEM_CRATE(88,280,ITEM_RECOVER), ITEM_CRATE(80,136,ITEM_LARGE_MP)},
+  [FILE_STAGE2A2_MMD] = {ITEM_CRATE(84,2240,ITEM_SPEED), ITEM_CRATE(120,1424,ITEM_RECOVER), ITEM_CRATE(144,720,ITEM_LARGE_MP)},
 #endif
   [FILE_STAGE2B_MMD] = {PICKUP(96,120,ITEM_FIRE), PICKUP(168,120,ITEM_SMALL_MP), PICKUP(296,120,ITEM_1UP)},
   [FILE_STAGE2C_MMD] = {PICKUP(148,48,ITEM_ICE), PICKUP(216,48,ITEM_HEAL), PICKUP(360,48,ITEM_LARGE_MP)},
@@ -181,7 +181,7 @@ static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
                             30, 8, 0, 0};
   /* Small airborne enemies in the towers and galleries inflict half a life cell. */
   if (pickup_scene==FILE_STAGE3A_MMD || pickup_scene==13 || pickup_scene==FILE_STAGE2B_MMD) style.contact_damage=3;
-#ifdef KEEP_WORLD
+#if defined(KEEP_WORLD) || defined(WATERFALL_ROOM)
   style.contact_damage=3;
 #endif
   if (pickup_scene>=16 && pickup_scene<=19) style.contact_damage=4;
