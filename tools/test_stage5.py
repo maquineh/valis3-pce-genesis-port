@@ -209,7 +209,8 @@ def main():
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     fight=[]
     spells=set()
-    last_sample={}
+    active_shots={}
+    overlap=[]
     orbit=[]
     volleys={}
     pages=set()
@@ -314,12 +315,15 @@ def main():
             active=byte(symbols['duel'])
             pose=byte(symbols['boss_pose'])
             age=word(symbols['attack_age'])
+            latest=byte(symbols['latest'])
+            banks=[symbols['volleys']+66*i for i in range(4)]
+            masks=[byte(base+64) for base in banks]
             fight.append((n,word(player),hp,word(e),word(e+2),byte(e+8),page,active,pose,age,
-                          byte(symbols['spell']),word(symbols['shot_v'])))
+                          byte(symbols['spell']),masks[latest]))
             if page and page not in pages:
                 gx.write_png(args.output/f'page-{page}.png',video)
                 pages.add(page)
-            if active and not page:
+            if active and not page and byte(e+8):
                 if args.source and args.spells and byte(symbols['orbit_mask']):
                     orbit.append([(ctypes.c_int16(word(symbols['orbs']+8*i)).value,
                                    word(symbols['orbs']+8*i+2),
@@ -336,14 +340,21 @@ def main():
                     keys.add((n+1,gx.BUTTONS['right']))
                 elif not wait and delta< -15:
                     keys.add((n+1,gx.BUTTONS['left']))
-                if word(symbols['shot_v']):
-                    kind=byte(symbols['cast'])
+                if sum(bool(m) for m in masks)>1:
+                    overlap.append(n)
+                for bank,(base,mask) in enumerate(zip(banks,masks)):
+                    if not mask:
+                        active_shots.pop(bank,None)
+                        continue
+                    kind=byte(base+65)
                     spells.add(kind)
-                    if args.source and (kind not in last_sample or (last_sample[kind]==n-1 and (ground or age%60!=(23 if kind==2 else 43)))):
-                        path=volleys.setdefault(kind,[])
-                        last_sample[kind]=n
-                        parts=[tuple(word(symbols['bolts']+8*i+j) for j in (0,2,4)) for i in range(8)]
-                        path.append((fight[-2][3],fight[-2][4],word(symbols['shot_v']),parts))
+                    if args.source:
+                        if bank not in active_shots:
+                            path=[]
+                            volleys.setdefault(kind,[]).append(path)
+                            active_shots[bank]=path
+                        parts=[tuple(word(base+8*i+j) for j in (0,2,4)) for i in range(8)]
+                        active_shots[bank].append((fight[-2][3],fight[-2][4],mask,parts))
                 if not wait and not ground and word(e+2)<165 and age%38==1:
                     keys.update((n+i,gx.BUTTONS['b']) for i in range(1,13))
                 if not wait and (n%19==0 if ground else (age-60)%18==0):
@@ -367,8 +378,11 @@ def main():
         if args.spells:
             check_opening(fight,orbit)
             assert set(volleys)=={0,1,2}
-            for k,trace in volleys.items():
-                check_glames_cast(k,trace)
+            print('Overlapping casts',len(overlap))
+            assert overlap
+            for k,paths in volleys.items():
+                for trace in paths:
+                    check_glames_cast(k,trace)
         check_bars(rows)
         packed=np.fromfile(Path(__file__).resolve().parents[1]/'game/res/gfx/gallery3.bin','>u2')[-448:]
     for index,route in zip((56,58,59),drips):

@@ -22,7 +22,6 @@ static const u16 *art,*map;
 static const u8 *floor_y;
 static u16 width,camera_x,last_col,tick;
 static u8 walk,final_room,boss_palette;
-static u16 shot_v;
 StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy enemies[STAGE_ENEMY_MAX];
@@ -103,7 +102,7 @@ static void reset(void)
   }
   warning=duel=clearing=boss_pose=spell=attack_age=0;
   last_col=999;
-  shot_v=0;
+  glames_reset_shots();
   walk=jump_extend=0;
 }
 
@@ -354,7 +353,8 @@ void main(void)
     /* Estimated handoff on depletion. Scale the disc HP (80,100) by four. */
     if (duel && opening && !enemies[0].alive && !stage_combat.game_over) {
       opening=0;
-      shot_v=orbit_mask=0;
+      glames_reset_shots();
+      orbit_mask=0;
       action_tick=attack_age=0;
       knight_seed=0x7a16;
       flight.x=160*16;

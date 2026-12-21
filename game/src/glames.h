@@ -4,8 +4,17 @@ extern const u16 glames[];
 static u8 boss_pose,spell,warning,duel,clearing;
 static u16 attack_age,notice;
 typedef struct { s16 x,y,vx,vy; } GlamesShot;
-static GlamesShot bolts[8];
-static u8 cast,opening;
+/* Four volleys cover the longest diagonal flight across the arena.
+ * A new cast can start while earlier waves are still on screen. */
+typedef struct { GlamesShot bolts[8]; u8 mask,kind; } GlamesVolley;
+static GlamesVolley volleys[4];
+static u8 latest,opening;
+
+static void glames_reset_shots(void)
+{
+  for (u8 j=0;j<4;++j) volleys[j].mask=0;
+  latest=3;
+}
 enum { BOSS_FONT=1344, BOSS_HP=20 };
 
 static void glames_load(void)
@@ -91,10 +100,12 @@ static void glames_cast(StageEnemy *e)
   static const s8 vx[]={32,22,0,-22,-32,22,0,-22};
   static const s8 vy[]={0,-22,-32,-22,0,22,32,22};
   s16 dir=e->direction?1:-1;
-  cast=spell;
-  shot_v=cast==2?255:1;
+  latest=(latest+1)&3;
+  GlamesVolley *v=volleys+latest;
+  u8 cast=v->kind=spell;
+  v->mask=cast==2?255:1;
   for (u8 i=0;i<(cast==2?8:1);++i) {
-    GlamesShot *b=bolts+i;
+    GlamesShot *b=v->bolts+i;
     b->x=(e->x+8-1280+(cast==2?0:24*dir))*16;
     b->y=(e->y+16-(cast==2?70:56))*16;
     b->vx=dir*(cast==2?vx[i]:40);
@@ -103,21 +114,22 @@ static void glames_cast(StageEnemy *e)
   engine_audio_command(CMD_PLAY_SFX,CITY_SFX_MAGIC);
 }
 
-static void glames_projectiles(u8 advance)
+static void glames_projectiles(GlamesVolley *v,u8 advance)
 {
+  u8 cast=v->kind;
   static const u8 radius[]={32,16,6};
   s16 px=(stage_player.x+8-1280)*16;
   u8 low=stage_player.grounded && (bios_joy1_hold&PAD_DOWN);
   s16 py=(stage_player.y-(low?0:8))*16;
   for (u8 i=0;i<8;++i) {
-    if (!(shot_v&(1u<<i))) continue;
-    GlamesShot *b=bolts+i;
+    if (!(v->mask&(1u<<i))) continue;
+    GlamesShot *b=v->bolts+i;
     if (advance) {
       b->x+=b->vx;
       b->y+=b->vy;
     }
     if (b->x< -256 || b->x>=272*16 || b->y<0 || b->y>=224*16) {
-      shot_v&=~(1u<<i);
+      v->mask&=~(1u<<i);
       continue;
     }
     s16 dx=b->x-px,dy=b->y-py;
@@ -205,7 +217,7 @@ static void glames_ground(StageEnemy *e,const u8 *frames)
     if (ground_action==2) {
       if (t>=45) boss_pose=t<120?frames[t+3]:10;
       if (t==77) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
-      if (t==88) { glames_cast(e); glames_projectiles(0); }
+      if (t==88) { glames_cast(e); glames_projectiles(volleys+latest,0); }
     } else if (ground_action==1 && t==22) glames_hurt(3);
     else if (ground_action==3 && t==23) {
       orbit_tick=0;
@@ -234,7 +246,7 @@ static void glames_air(StageEnemy *e,const u8 *frames)
   boss_pose=spell?(t<45?frames[168+t]:11):frames[48+t];
   if (t==(spell?22:42)) {
     glames_cast(e);
-    glames_projectiles(0);
+    glames_projectiles(volleys+latest,0);
   }
   if (new_course) {
     u8 i=(knight_random()*12)>>8;
@@ -259,7 +271,7 @@ static void glames_step(void)
 {
   StageEnemy *e=enemies;
   if (!duel || !e->alive || warning) return;
-  if (shot_v) glames_projectiles(1);
+  for (u8 j=0;j<4;++j) if (volleys[j].mask) glames_projectiles(volleys+j,1);
   if (orbit_mask) glames_orbs(e);
   if (e->hit_flash>6) return;
   const u8 *frames=(const u8 *)(glames+16+19*81+128*64);
@@ -278,10 +290,14 @@ static u8 glames_draw(void)
     if (orbit_mask&(1u<<i))
       last=glames_parts(last,orb_frame[i]<2?17:18,orbs[i].x>>4,orbs[i].y>>4,0);
   }
-  if (shot_v && e->alive) for (u8 i=0;i<8;++i) {
-    if (!(shot_v&(1u<<i))) continue;
-    GlamesShot *b=bolts+i;
-    last=glames_parts(last,14+cast,b->x>>4,b->y>>4,b->vx<0);
+  if (e->alive) for (u8 j=0;j<4;++j) {
+    GlamesVolley *v=volleys+((latest-j)&3);
+    if (!v->mask) continue;
+    for (u8 i=0;i<8;++i) {
+      if (!(v->mask&(1u<<i))) continue;
+      GlamesShot *b=v->bolts+i;
+      last=glames_parts(last,14+v->kind,b->x>>4,b->y>>4,b->vx<0);
+    }
   }
   if (!warning) for (u8 i=0;i<e->hp;i+=2)
     last=stage_items_sprite(last,8+i*4,8,ITEM_SPARK,256);
