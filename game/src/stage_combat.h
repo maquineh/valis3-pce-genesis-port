@@ -46,6 +46,11 @@ static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
   e[1].hp=2; e[1].alive=1; e[1].direction=1; e[1].hit_flash=0;
 }
 
+#ifdef KEEP_WORLD
+static unsigned char keep_contact(unsigned char i,short px,short py);
+static unsigned char keep_target(unsigned char i,short left,short right,short y,short h);
+#endif
+
 static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
                                         unsigned char attack,
                                         unsigned short px, unsigned short py,
@@ -62,11 +67,17 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     short edge = (short)px + (c->facing ? style.reach : 12 - style.reach);
     c->attack_cooldown=style.cooldown; c->attack_flash=7;
     for (i=0; i<STAGE_ENEMY_MAX; ++i) {
+#ifdef KEEP_WORLD
+      short left=style.sweep?(short)px-style.reach:c->facing?(short)px:edge;
+      short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
+      if (e[i].alive && keep_target(i,left,right,py,style.sweep?2560:6)) {
+#else
       short ex;
       if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;
       ex=e[i].x;
       if (style.sweep ? ex >= (short)px - style.reach && ex <= (short)px + style.reach
           : (c->facing ? ex >= (short)px && ex <= edge : ex + 16 >= edge && ex <= (short)px)) {
+#endif
         e[i].hp = e[i].hp > style.damage ? e[i].hp - style.damage : 0;
         e[i].hit_flash=style.freeze ? 24 : 6;
         if (!e[i].hp) e[i].alive=0;
@@ -84,11 +95,18 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
       if (e[i].x <= e[i].left) { e[i].x=e[i].left; e[i].direction=1; }
       if (e[i].x >= e[i].right) { e[i].x=e[i].right; e[i].direction=0; }
     }
+#ifdef KEEP_WORLD
+    unsigned char damage=keep_contact(i,px,py);
+    if (!crouch && !c->invulnerable && damage) {
+      c->hp=c->hp>damage?c->hp-damage:0;
+      c->invulnerable=90;
+#else
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
       c->hp = c->hp > style.contact_damage ? c->hp - style.contact_damage : 0;
       c->invulnerable=60;
+#endif
       if (!c->hp) { stage_combat_set_dead(c, 1); return 0; }
     }
   }
@@ -124,8 +142,12 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
   unsigned char i, hit = 0;
   for (i=0; i<STAGE_ENEMY_MAX; ++i) {
     if (!e[i].alive || (*hit_mask & (1u << i))) continue;
+#ifdef KEEP_WORLD
+    if (keep_target(i,(short)px-4,(short)px+20,py+12,4)) {
+#else
     if (py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
         (short)px - 4 < e[i].x + 16 && (short)px + 20 > e[i].x) {
+#endif
       e[i].hp = e[i].hp > power ? e[i].hp - power : 0;
       e[i].hit_flash=6;
       if (!e[i].hp) e[i].alive=0;

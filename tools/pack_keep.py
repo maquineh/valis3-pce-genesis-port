@@ -106,6 +106,9 @@ def build():
         records.append(struct.pack('>HHBB',x,y,kind,block[156+kind*19+16]))
     assert len(records)==28 and all(int.from_bytes(v[:2],'big')<512 for v in records[:26])
     sprites+=b''.join(records)
+    for k in (0,3,4,5):
+        src=156+19*k
+        sprites+=block[src+4:src+12]+block[src+18:src+19]
     (OUT/'keep_actors.bin').write_bytes(poses+sprites)
 
 

@@ -8,6 +8,47 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def tower_damage_reference(cham):
+    """Probe both sides of all four contact edges in the resident routine."""
+    from probe_castle_actors import call,write_work,write_u16
+    from probe_phase2 import capture
+    import struct
+    emu=capture((424,0,0,8))
+    # Return immediately from the sound driver in this isolated RAM copy.
+    assert emu.cpu.mpr[3]==0x81
+    emu.mem[0x103c3c]=0x60
+    data=(Path(__file__).resolve().parents[1]/'game/res/gfx/keep_actors.bin').read_bytes()
+    amounts=set()
+    for i,kind in enumerate((0,3,4,5)):
+        for j in range(24):
+            write_work(emu,0x23d9+j,0)
+        emu.cpu.x=9
+        emu.cpu.a=kind
+        call(emu,0x5765)
+        off=844*32+28*6+i*9
+        y,x,h,w=struct.unpack_from('bbBB',data,off)
+        assert data[off+4:off+8]==bytes(emu.read(a+9) for a in (0x267c,0x2695,0x26ae,0x26c7))
+        hit=data[off+8]+int(cham)
+        amounts.add(hit)
+        for axis,radius in enumerate((w+3,h+14)):
+            for side in (-1,1):
+                for outside in (0,1):
+                    dx=x+(side*(radius+outside) if axis==0 else 0)
+                    dy=y+16+(side*(radius+outside) if axis==1 else 0)
+                    for a,v in ((0x238d,24),(0x24eb,0),(0x2398,0),(0x23a0,0),(0x2026,0),
+                                (0x2378,int(cham)),(0x23d9+9,128),(0x246f+9,42)):
+                        write_work(emu,a,v)
+                    write_u16(emu,0x2536,0x254f,4096+16*dy)
+                    write_u16(emu,0x2568,0x2581,4096+16*dx)
+                    write_u16(emu,0x2870+9,0x2889+9,4096)
+                    write_u16(emu,0x283e+9,0x2857+9,4096)
+                    call(emu,0xc262)
+                    expected=(24,0) if outside else (24-hit,90)
+                    actual=emu.read(0x238d),emu.read(0x24eb)
+                    assert actual==expected,(kind,dx,dy,actual,expected)
+    return amounts
+
+
 def tower_reference():
     from probe_castle_actors import call,write_work,write_u16,snapshot
     from probe_phase2 import capture
@@ -154,12 +195,14 @@ def main():
     pages=set()
     motion=[]
     if args.keep:
+        damage_seen=set()
         tower_ids=set()
         tower_frames=set()
         seed_samples=set()
         release={}
         cycles_seen={3:set(),4:set(),5:set()}
         if args.source:
+            damage_expected=tower_damage_reference(args.cham)
             tower_cycles,volley=tower_reference()
         from test_story_frames import ActPlayback
         movie=ActPlayback(args.artifacts,13)
@@ -209,6 +252,9 @@ def main():
             rows.append((n,scene,x,feet,hp,page,len(path),byte(keep['cham']),colors))
             if colors<=1 or n<5950:
                 return
+            if scene in (6,39) and rows[-2][1]==scene and 0<hp<rows[-2][4]<=24:
+                damage_seen.add(rows[-2][4]-hp)
+                assert byte(keep['stage_combat']+1)==90,(n,hp)
             if scene in (6,39,8,40) and word(keep['camera_y'])<=2336:
                 for i in range(8):
                     g=keep['guards']+8*i
@@ -385,6 +431,8 @@ def main():
         if args.source:
             assert all(cycles_seen[k]==set(range(len(v))) for k,v in tower_cycles.items())
             assert len(seed_samples)==88
+            print('Tower damage',sorted(damage_seen))
+            assert damage_seen==damage_expected
     elif args.resume:
         assert [c for _,c in changes]==[4,37,1,38 if args.cham else 37,39 if args.cham else 6]
         before=rows[changes[2][0]-2451]

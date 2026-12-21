@@ -379,5 +379,15 @@ for the player before advancing and uses an extended melee pose.
 16 actor poses. It compares 287, 56 and 158 cycle positions with the
 three isolated PC Engine handlers and checks the first 22 offsets
 of all four seeds. The isolated tests do not cover later terrain
-impacts, patrol turns, every attack branch, damage or hit ranges.
+impacts, patrol turns, every attack branch or weapon reach.
 These remain adaptations, as do the room activation margins.
+
+Sector 424 supplies separate contact and target rectangles from
+template offsets 4 through 11. The standing player uses half-extents
+3 and 14, centered 16 pixels above the feet. The source test probes
+each contact edge and one pixel beyond it via $C262, with the sound
+driver stubbed in the isolated emulator. It also compares the packed
+target fields to the loaded actor. Projectiles and enemies deal 2 to
+4 HP to Yuko and 3 to 5 HP to Cham. The regional pad tests observed
+all three amounts per character and a 90-update recovery counter.
+The melee extension and slide geometry remain adaptations.

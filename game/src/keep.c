@@ -2,8 +2,8 @@
 #include "shared.h"
 #include "stage_physics.h"
 #define STAGE_ENEMY_MAX 8
-#include "stage_combat.h"
 #define KEEP_WORLD
+#include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
 #include "resource.h"

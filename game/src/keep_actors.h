@@ -8,6 +8,46 @@ static Seed seeds[6];
 static s8 seed_dx[6];
 static u8 spent[28];
 
+/* Template offsets 4..11 are relative to the feet, in Y/X order.
+ * $C2E8/$C33F test contact. $C45C tests weapon overlap separately. */
+typedef struct { s8 y,x; u8 h,w; } KeepBox;
+typedef struct { KeepBox contact,target; u8 damage; } KeepBody;
+
+static const KeepBody *tower_body(u8 kind)
+{
+  const KeepBody *b=(const KeepBody *)(keep_actors+844*32+28*6);
+  return &b[kind?kind-2:0];
+}
+
+static u8 tower_damage(u8 kind)
+{
+  u8 amount=tower_body(kind)->damage;
+  return amount+cham;
+}
+
+static u8 tower_overlap(s16 x,s16 y,const KeepBox *b,s16 px,s16 py,s16 w,s16 h)
+{
+  s16 dx=x+b->x-px,dy=y+b->y-py;
+  w+=b->w;
+  h+=b->h;
+  return dx>=-w && dx<=w && dy>=-h && dy<=h;
+}
+
+static u8 keep_contact(u8 i,s16 px,s16 py)
+{
+  const KeepBody *b=tower_body(guards[i].kind);
+  if (enemies[i].hit_flash || !tower_overlap(enemies[i].x+8,enemies[i].y+16,&b->contact,
+                                            px+8,py,3,14)) return 0;
+  return tower_damage(guards[i].kind);
+}
+
+static u8 keep_target(u8 i,s16 left,s16 right,s16 y,s16 h)
+{
+  const KeepBox *b=&tower_body(guards[i].kind)->target;
+  s16 x=enemies[i].x+8+b->x,dy=enemies[i].y+16+b->y-y;
+  return x+b->w>=left && x-b->w<=right && dy>=-h-b->h && dy<=h+b->h;
+}
+
 static void clear_guards(void)
 {
   for (u8 i=0;i<28;++i) spent[i]=0;
@@ -31,11 +71,12 @@ static void scatter(StageEnemy *e)
   }
 }
 
-static void tower_hurt(void)
+static void tower_hurt(u8 kind)
 {
   if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
-  stage_combat.hp=stage_combat.hp>3?stage_combat.hp-3:0;
-  stage_combat.invulnerable=60;
+  u8 amount=tower_damage(kind);
+  stage_combat.hp=stage_combat.hp>amount?stage_combat.hp-amount:0;
+  stage_combat.invulnerable=91; /* decremented by combat later this tick */
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
 
@@ -48,14 +89,13 @@ static void seeds_step(void)
     if (s->vy<40) s->vy+=8;
     if (!s->vy) s->vy=8;
     s->dy+=s->vy;
-    s16 dx=(s->x>>1)-stage_player.x,dy=s->y+(s->dy>>4)-stage_player.y;
     s16 x=s->x>>1,y=s->y+(s->dy>>4);
     if (++s->age>144 || x<0 || x>=512 || y<0 || y>=2560 ||
         (s->vy>0 && support(x,y-2,y))) { s->age=0; continue; }
     if (!stage_combat.invulnerable && !stage_player.slide_timer &&
-        dx>=-4 && dx<=20 && dy>=-18 && dy<=20) {
+        tower_overlap(x,y,&tower_body(0)->contact,stage_player.x+8,stage_player.y,3,14)) {
       s->age=0;
-      tower_hurt();
+      tower_hurt(0);
     }
   }
 }
@@ -117,7 +157,7 @@ static void tower_step(void)
       if (a->phase) {
         a->frame=a->phase<8?54:55;
         if (a->phase==8 && dx>=-22 && dx<=22 && dy>=-42 && dy<=16)
-          tower_hurt();
+          tower_hurt(a->kind);
         if (++a->phase>40) { a->phase=a->anger=0; a->age=0; }
         continue;
       }
@@ -141,7 +181,7 @@ static void tower_step(void)
         a->frame=t<126?59:60;
         if (t==126 && dy>=-32 && dy<=12) {
           s16 reach=e->direction?dx:-dx;
-          if (reach>=0 && reach<=60) tower_hurt();
+          if (reach>=0 && reach<=60) tower_hurt(a->kind);
         }
         if (t>=158) { a->age=1; a->frame=56; }
         continue;
