@@ -95,7 +95,7 @@ def actor_tiles(sector,block):
 
     def pose(frame,width,height,origin_x,origin_y):
         ptr=word(cd,0xa7e4+2*frame)
-        assert 0xa000<=ptr and 0<cd[ptr]<=8
+        assert 0xa000<=ptr and 0<cd[ptr]<=16
         canvas=np.zeros((height,width),dtype='u1')
         for n in reversed(range(cd[ptr])):
             flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
@@ -106,7 +106,7 @@ def actor_tiles(sector,block):
                         xx,yy=x+i+origin_x,y+j+origin_y
                         assert 0<=xx<width and 0<=yy<height,(frame,xx,yy)
                         canvas[yy,xx]=index
-        if sector in (384,464,504):
+        if sector in (384,424,464,504):
             # draw_actor enumerates the two upper pieces first.
             from pack_stage_state import pack_sprite
             result.extend(pack_sprite(canvas.tolist()))
@@ -127,6 +127,15 @@ def actor_tiles(sector,block):
             pose(f,32,32,16,32)
         for f in (0x29,0x2a):
             pose(f,112,16,48,16)
+    elif sector==424:
+        for f in (0x33,0x34,0x35):
+            pose(f,48,48,24,48)
+        pose(0x36,48,48,22,48)
+        pose(0x37,48,64,23,64)
+        for f in (0x42,0x43,0x2f,0x30):
+            pose(f,32,32,16,32)
+        pose(0x41,32,64,16,64)
+        pose(0x40,64,64,24,64)
     elif sector==464:
         for f in range(0x36,0x39):
             pose(f,32,48,16,48)

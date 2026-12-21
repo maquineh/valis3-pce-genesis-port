@@ -1,0 +1,10 @@
+.section .rodata
+#include <macros.s>
+GLABEL keep_actors
+.incbin "../res/gfx/keep_actors.bin"
+GLABEL keep_cham
+.incbin "../res/gfx/lake_cham.bin"
+GLABEL keep_valna
+.incbin "../res/gfx/keep_valna.bin"
+GLABEL keep_room
+.incbin "../res/gfx/keep2.bin"

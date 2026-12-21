@@ -174,24 +174,24 @@ $(DISC_PATH)/stage3b.mmd: \
 $(DISC_PATH)/stage2c.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \
-	stage2c_state.c \
-	stage2c_state_res.s \
+	keep.c \
+	keep0.s \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 2C green room: one wrapped 32x24 window from the .mc3 capture
 $(DISC_PATH)/stage2cg.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \
-	stage2c_green_state.c \
-	stage2c_green_state_res.s \
+	keep.c \
+	keep1.s \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 2C castle corridor: one window from the root .mc3 capture
 $(DISC_PATH)/stage2cb.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \
-	stage2c_b_state.c \
-	stage2c_b_state_res.s \
+	keep.c \
+	keep2.s \
 	$(DISC_PATH)/ipx.mmd
 
 $(DISC_PATH)/gallery.mmd: shared_mmd_layout.s std_init.s gallery.c gallery_res.s $(DISC_PATH)/ipx.mmd

@@ -347,9 +347,9 @@ void main(void)
     draw();
     if (busy || !stage_player.grounded || stage_combat.game_over) continue;
     if (room?boat>=width-48:stage_player.x>=width-32) {
-      u8 target=room?FILE_STAGE2C_MMD:FILE_LAKE_MMD;
+      u8 target=room?(cham?FILE_KEEP_CHAM_MMD:FILE_STAGE2C_MMD):FILE_LAKE_MMD;
       bios_vdp_disp_disable();
-      engine_transition_scene(target,target,room?100:32,room?50:128,&next_module);
+      engine_transition_scene(target,target,room?248:32,room?2480:128,&next_module);
       return;
     }
     if (bios_joy1_hit&PAD_START) {

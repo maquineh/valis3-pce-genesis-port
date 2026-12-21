@@ -10,3 +10,7 @@ stage2_boss_tiles:
 stage2_boss_pal:
 .byte 0, 63
 .incbin "res/gfx/stage2_boss_pal.bin"
+
+.globl boss_valna
+boss_valna:
+.incbin "res/gfx/keep_valna.bin"

@@ -20,7 +20,7 @@
 extern u8 next_module;
 extern u8 res_stage2c_b_state_tiles[];
 extern u8 res_stage2c_b_state_maps[];
-extern u8 res_stage2_actors[];
+extern const u16 boss_valna[];
 extern u8 stage2_boss_tiles[];
 extern u8 stage2_boss_pal[];
 
@@ -42,6 +42,7 @@ static s16 boss_x, boss_feet, boss_bob;
 static u8 boss_hp, boss_flash, boss_tick, boss_shoot, boss_clear, boss_clear_timer;
 static u8 player_hp, invulnerable, hurt, attack, attack_cd, facing, walk_tick, jumped;
 static u8 attack_magic;
+static s16 bolt_x,bolt_y,bolt_dx;
 static u16 intro_tick;
 static u8 displayed_player_hp, displayed_boss_hp;
 static u16 hud[64];
@@ -74,6 +75,7 @@ static void reset_player(void)
 {
   stage_player = (StagePhysics){48, 160, 0, 0};
   player_hp = campaign_items.hp;
+  bolt_dx = 0;
   attack_magic = 0;
   invulnerable = 60;
   hurt = attack = attack_cd = 0;
@@ -142,7 +144,12 @@ static void player_step(void)
       if (!spell || attack_magic) {
         attack = 12;
         attack_cd = campaign_items.speed ? 12 : 18;
-        if (!spell) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
+        if (!spell && !bolt_dx) {
+          bolt_dx = (dir ? dir > 0 : facing) ? 5 : -5;
+          bolt_x = stage_player.x + 8 + bolt_dx * 3;
+          bolt_y = stage_player.y - 8;
+          engine_audio_command(CMD_PLAY_SFX, CITY_SFX_MAGIC);
+        }
       }
     }
   }
@@ -162,13 +169,26 @@ static void player_step(void)
     }
   }
   if (pad & (PAD_LEFT|PAD_RIGHT)) ++walk_tick; else walk_tick = 0;
+  if (bolt_dx) {
+    bolt_x += bolt_dx;
+    s16 left = boss_x - 8, bottom = boss_feet - boss_bob;
+    if (bolt_x < -8 || bolt_x > 264) bolt_dx = 0;
+    else if (bolt_x >= left && bolt_x < left + 48 && bolt_y >= bottom-64 && bolt_y < bottom) {
+      bolt_dx = 0;
+      if (!boss_flash) {
+        boss_hp = boss_hp > campaign_items.power ? boss_hp - campaign_items.power : 0;
+        boss_flash = 16;
+        engine_audio_command(CMD_PLAY_SFX, CITY_SFX_HIT);
+      }
+    }
+  }
   if (attack) {
-    if (attack >= 7 && attack <= 10 && !boss_flash) {
+    if (attack_magic && attack >= 7 && attack <= 10 && !boss_flash) {
       s16 dx = (boss_x + 16) - (s16)stage_player.x;
       s16 dy = (boss_feet - 16) - (s16)stage_player.y;
       s16 ahead = facing ? dx : -dx;
       if (attack_magic == ITEM_THUNDER ||
-          (ahead >= 0 && ahead < (attack_magic ? 68 : 46) && dy > -36 && dy < 36)) {
+          (ahead >= 0 && ahead < 68 && dy > -36 && dy < 36)) {
         u8 damage = attack_magic == ITEM_ICE ? 1 : campaign_items.power + (attack_magic != 0);
         boss_hp = boss_hp > damage ? boss_hp - damage : 0;
         boss_flash = 20;
@@ -223,7 +243,7 @@ static void draw(void)
   u8 frame = sliding ? 3 : attack ? 3 : walk_tick ? 1 + ((walk_tick >> 3) & 1) : 0;
   u8 flip = !facing;
   draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
-             (s16)stage_player.x - (flip ? 40 : 8),
+             (s16)stage_player.x - (flip ? 32 : 16),
              (s16)stage_player.y - 32,
              64, 48, 3, flip,
              intro_tick < BOSS_VOICE_TICKS || (!(invulnerable & 4) && !(hurt & 2)), 11);
@@ -248,7 +268,17 @@ static void draw(void)
     bios_sprlist[slot].next = slot == 11 ? 0 : slot + 1;
     if (!fire[i].life) { bios_sprlist[slot].pos_x = 0; bios_sprlist[slot].pos_y = 0; }
   }
-  stage_items_draw(11, 0, 0, 0, 256);
+  u8 last=11;
+  if (bolt_dx) {
+    last=stage_items_sprite(last,bolt_x-8,bolt_y-8,ITEM_SPARK,256);
+    if (last==12) {
+      bios_sprlist[12].tile=400;
+      bios_sprlist[12].width=1;
+      bios_sprlist[12].height=1;
+      bios_sprlist[12].h_flip=bolt_dx<0;
+    }
+  }
+  stage_items_draw(last, 0, 0, 0, 256);
   bios_copy_sprlist();
   draw_hud();
 }
@@ -261,7 +291,8 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(0)),
                          res_stage2c_b_state_tiles, BG_TILES * 16);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
-                         res_stage2_actors, 4 * PLAYER_FRAME_TILES * 16);
+                         (u8 *)(boss_valna+16), 4 * PLAYER_FRAME_TILES * 16);
+  bios_dma_xfer_word_ram(to_vdp_addr(400*32),(u8 *)(boss_valna+16+288*16),64);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(BOSS_TILE)),
                          stage2_boss_tiles, (SOLID_TILE + 2 - BOSS_TILE) * 16);
 
@@ -282,8 +313,12 @@ void main(void)
   intro_tick = 0;
   displayed_player_hp = displayed_boss_hp = 255;
   engine_repeat_cdda(23); /* PCE 39, the encounter dialogue. */
-  bios_vdp_disp_enable();
   bios_vblank_wait_default();
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = CRAM_W;
+  for (u8 i=0;i<64;++i)
+    vdp_data_16=i<48?((const u16 *)stage2_boss_pal)[i+1]:boss_valna[i-48];
+  bios_vdp_disp_enable();
 
   for (;;) {
     bios_vblank_wait_default();
