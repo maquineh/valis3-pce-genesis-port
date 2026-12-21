@@ -25,7 +25,7 @@ extern u8 res_stage2_actors[];
 extern u16 res_stage2_hud[];
 
 #define STAGE_SCREENS 4
-#define STAGE_TILES 165
+#define STAGE_TILES 153
 #define COAST_WINDOW 0xF000
 extern u8 res_stage2_sea[];
 #define SCREEN_COLS 32
@@ -34,7 +34,7 @@ extern u8 res_stage2_sea[];
 #define PLAYER_FRAME_TILES 48
 #define ENEMY_TILE (PLAYER_TILE + PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES)
 
-static u8 screen_no, walk_tick, encounter_started, displayed_hp, room_no;
+static u8 screen_no, walk_tick, displayed_hp;
 static u16 camera_x;
 StagePhysics stage_player;
 static StageCombat stage_combat;
@@ -54,6 +54,7 @@ static u16 coast_ground_y(u16 x)
 static void coast_land(u8 follow_ground)
 {
   u16 y = coast_ground_y(stage_player.x);
+  if (y == 255 - 16) return;
   if (follow_ground || stage_player.y >= y) {
     stage_player.y = y;
     stage_player.grounded = 1;
@@ -61,19 +62,7 @@ static void coast_land(u8 follow_ground)
   }
 }
 
-static void place_patrol(void)
-{
-  for (u8 i = 0; i < STAGE_ENEMY_MAX; ++i)
-    stage_enemies[i].y = coast_ground_y(stage_enemies[i].x);
-}
-
-static void room_enemies(u8 room)
-{
-  u16 base = (u16)room << 8;
-  stage_enemies[0] = (StageEnemy){base+140,160,base+100,base+235,2,1,1,0};
-  stage_enemies[1] = (StageEnemy){base+210,160,base+180,base+235,2,1,1,0};
-  place_patrol();
-}
+#include "coast_ascent.h"
 
 static vdp_reg const stage_vdp_regs[] = {
     (VDP_REG_PL_SIZE & 0xFF00) | (VDP_PL_W64 | VDP_PL_H32),
@@ -130,7 +119,11 @@ static void stage_load(void)
 
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
                          res_stage2_actors, (PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES + 48) * 16);
-  walk_tick = encounter_started = 0;
+  /* The first pose precedes the dialogue tiles. Other poses are above items. */
+  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ASCENT_TILE)),
+      res_stage2_actors + (PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES + 48)*32,
+      416*16);
+  walk_tick = 0;
   displayed_hp = 255;
 
   /* Populate the camera window after resolving CONTINUE. */
@@ -149,23 +142,21 @@ static void stage_load(void)
     stage_player.x = SPAWN_X; stage_player.y = SPAWN_Y;
     stage_player.vy = 0; stage_player.grounded = 0;
   }
+  if (res_stage2_floor[stage_player.x+8] == 255) {
+    while (stage_player.x && res_stage2_floor[stage_player.x+8] == 255)
+      --stage_player.x;
+    stage_player.x -= 12;
+    stage_player.y = coast_ground_y(stage_player.x);
+  }
   /* A legacy save may still be on the old flat floor inside the cliff. */
   coast_land(0);
   stage_combat_init(&stage_combat, stage_enemies,
                     140,160,100,170, 210,160,180,235);
-  room_no = (u8)(stage_player.x >> 8);
-  room_enemies(room_no);
+  ascent_reset();
 
   /* Fill both halves once. Plane A streams only the solid cliffs. */
-  bios_plane_fill(
-    to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
-    63, 31, 0);
-  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
-  vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB + 5 * 128) | VRAM_W;
-  const u16 *sea = (const u16 *)res_stage2_sea;
-  for (u16 row = 0; row < 23; ++row)
-    for (u16 col = 0; col < 64; ++col)
-      vdp_data_16 = sea[row * 32 + (col & 31)];
+  bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),
+                         res_stage2_sea, 64 * 28);
   vdp_ctrl_16=VDP_REG_WIN_ADDR|(COAST_WINDOW>>10);
   vdp_ctrl_16=VDP_REG_WIN_HPOS;
   vdp_ctrl_16=VDP_REG_WIN_VPOS|5;
@@ -184,6 +175,18 @@ static void stage_input(void)
     stage_player.slide_timer=0; stage_player.slide_hit=0;
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
     stage_combat.hp = campaign_items.hp;
+    ascent_reset();
+  }
+  /* Below the lip the fall is committed. Keep the common physics
+   * helper from silently resetting the player at y=176. */
+  if (stage_player.y > SPAWN_Y && res_stage2_floor[stage_player.x+8] == 255) {
+    if (stage_player.vy < 24) stage_player.vy += 2;
+    stage_player.y += stage_player.vy / 4;
+    if (stage_player.y >= 256) {
+      stage_combat.hp = 0;
+      stage_combat_set_dead(&stage_combat, 1);
+    }
+    return;
   }
   u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
   u8 old_hp = stage_combat.hp;
@@ -206,6 +209,11 @@ static void stage_input(void)
                      STAGE_SCREENS * 256, bios_joy1_hold & PAD_LEFT,
                      bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
                      SPAWN_X, SPAWN_Y);
+  /* A low jump cannot snap up the vertical face on either side. */
+  if (res_stage2_floor[previous_x+8] == 255 &&
+      res_stage2_floor[stage_player.x+8] != 255 &&
+      stage_player.y > coast_ground_y(stage_player.x))
+    stage_player.x = previous_x;
   coast_land(follow_ground);
   if (jumped) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   if (guard_waiting) {
@@ -214,23 +222,18 @@ static void stage_input(void)
     else if (++walk_tick > 48) walk_tick = 1;
     return;
   }
-  if (stage_player.x >= 64) encounter_started = 1;
-  u8 room = (u8)(stage_player.x >> 8);
-  if (room != room_no) {
-    room_no = room;
-    room_enemies(room);
-  }
+  ascent_step();
   if (!stage_player.grounded || stage_player.slide_timer || stage_player.x == previous_x)
     walk_tick = 0;
   else if (++walk_tick > 48) walk_tick = 1;
   u8 hit = stage_items_attack(&stage_combat, stage_enemies,
                              attack && !stage_player.slide_timer,
                              stage_player.x, stage_player.y, SPAWN_X, SPAWN_Y,
-                             1, stage_player.slide_timer != 0);
-  place_patrol();
+                             0, stage_player.slide_timer != 0);
   if (stage_player.slide_timer && stage_combat_slide_power(
         &stage_combat, stage_enemies, stage_player.x, stage_player.y,
         &stage_player.slide_hit, campaign_items.power)) hit = 1;
+  ascent_hit();
   if (attack && !stage_player.slide_timer)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
@@ -240,30 +243,45 @@ static void stage_input(void)
 
 static void player_draw(void)
 {
+  /* Track high jumps without crossing the fixed 40px window. */
+  u16 lift = stage_player.y < 76 ? 76-stage_player.y : 0;
   u8 frame = phase2_pose(&stage_player, stage_combat.attack_flash, walk_tick);
   u8 flip = !stage_combat.facing;
   draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
              (s16)stage_player.x - camera_x - (flip ? 40 : 8),
-             (s16)stage_player.y - 32,
+             (s16)stage_player.y - 32 + lift,
              64, 48, 3, flip, !stage_combat.game_over && !(stage_combat.invulnerable & 4), 11);
   if (guard_waiting) {
     guard_draw(0);
   } else {
-    for (u8 i = 0; i < STAGE_ENEMY_MAX; ++i) {
-      StageEnemy *e = &stage_enemies[i];
-      s16 x = e->x - (s16)camera_x - 16;
-      draw_actor(4 + i * 4, ENEMY_TILE, x, e->y - 48, 48, 64, 2,
-                 e->direction, encounter_started && e->alive && !(e->hit_flash & 1)
-                               && x > -48 && x < 256, 11);
-    }
-    stage_items_draw(11, 0, camera_x, 0, 256);
+    static const u16 poses[] = {ENEMY_TILE, ASCENT_TILE, ASCENT_TILE+48,
+      ASCENT_TILE+96, ASCENT_TILE+144, ASCENT_TILE+192, ASCENT_TILE+256};
+    StageEnemy *s = stage_enemies;
+    StageEnemy *f = s+1;
+    u8 pose = flash_age[0] ? 0 : scorpion_pose;
+    u8 width = pose >= 5 ? 64 : 48;
+    s16 origin = pose == 6 ? 16 : 24;
+    s16 x = s->x + 8 - camera_x - (s->direction ? origin : width-origin);
+    if (pose == 6) x += s->direction ? 8 : -8;
+    draw_actor(4, flash_age[0] ? ASCENT_TILE+352 : poses[pose],
+               x, s->y-48+lift, width,64,2,!s->direction,
+               (s->alive || flash_age[0]) && x > -width && x < 256,8);
+    x = f->x - camera_x - 8;
+    /* Keep SAT writes word-aligned on the 68000. Combining bitfields
+     * into a long at byte 3 otherwise raises an address error. */
+    volatile u16 *sat = (volatile u16 *)&bios_sprlist[8];
+    sat[0] = (f->alive || flash_age[1]) && x > -32 && x < 256 ? 128+f->y-8+lift : 0;
+    sat[1] = 0x0f00;
+    sat[2] = 0xc000 | (ASCENT_TILE+(flash_age[1] ? 400 : 320+((wing_tick>>3)&1)*16));
+    sat[3] = (128+x) & 511;
+    stage_items_draw(8, 0, camera_x, lift, 256);
   }
-  coast_scroll();
+  coast_scroll(lift);
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
     static u16 hud[32 * 5];
     for (u16 i = 0; i < 32 * 5; ++i) hud[i] = res_stage2_hud[i];
-    for (u8 i = (stage_combat.hp + 1) / 2; i < 12; ++i) hud[32 + 4 + i] = 0;
+    for (u8 i = (stage_combat.hp + 1) / 2; i < 12; ++i) hud[32 + 4 + i] = res_stage2_hud[0];
     /* H32 window stride is 32 cells, unlike the 64-cell field. */
     vdp_ctrl_32=to_vdp_addr(COAST_WINDOW)|VRAM_W;
     for (u16 i=0;i<160;i++) vdp_data_16=hud[i]|0x8000;
@@ -288,7 +306,7 @@ static void guard_dialogue(void)
   for (u8 row=16; row<22; ++row) {
     vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA + row*128 + 26) | VRAM_W;
     for (u8 col=13; col<32; ++col)
-      vdp_data_16 = cliff[(25 + row%3)*32 + col];
+      vdp_data_16 = cliff[(25 + row%3)*32 + (col & 15)];
   }
   for (u8 page=0; page<4; ++page) {
     for (u16 tick=0; tick<hz*seconds[page]; ++tick) {
@@ -305,9 +323,7 @@ finished:
   bios_vblank_wait_default();
   draw_screen(0);
   bios_load_pal_update((Palette *)res_stage2_state_pal);
-  /* Leave a clear landing area when the guard gives way to combat. */
-  stage_enemies[0].x = 194;
-  stage_enemies[1].x = 230;
+
 }
 
 void main(void)
@@ -339,7 +355,7 @@ void main(void)
     player_draw();
     stream_camera();
 
-    if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
+    if (stage_player.x >= STAGE_EXIT_X && stage_player.grounded && !stage_combat.game_over) {
       bios_vdp_disp_disable();
       engine_transition_scene(FILE_STAGE2A2_MMD, FILE_STAGE2A2_MMD, 80, 172,
                               &next_module);

@@ -58,24 +58,64 @@ def components(vram, parts, width, height):
 
 
 def coast_height(x):
-    """Connect the two captured cliff heights across the prototype's empty spans."""
-    if x < 256:
+    """Foot contact in world pixels. 255 denotes open water."""
+    if x < 192:
         return 176
-    if x < 512:
-        return 176 - (x - 256) // 4
-    if x < 768:
-        return 112
-    return 112 + (x - 768) // 4
+    if x < 224:
+        return 255
+    if x < 432:
+        return 144
+    if x < 480:
+        return 255
+    if x < 656:
+        return 128
+    if x < 704:
+        return 255
+    if x < 880:
+        return 160
+    if x < 928:
+        return 255
+    return 144
+
+
+# Stage 2A VRAM cells and CDRAM component lists, relative to the feet.
+SCORPION = (0xae87, 0xae9c, 0xaeb1, 0xaec6, 0xaedb, 0xaef5, 0xaf0a)
+
+
+def coast_enemies(first, colors):
+    # Share the scorpion's warm ramp with the flyer's purple and green.
+    bank = colors[256:272]
+    for index, src in [(7,10),(8,11),(9,12),(10,1),(11,2),(12,3)]:
+        bank[index] = colors[272+src]
+    remap = np.array([0,10,11,12,6,7,6,4,2,1,7,8,9,13,14,15])
+    frames = []
+    c = first['CDRAM']
+    for ptr in SCORPION:
+        parts = []
+        for j in range(c[ptr]):
+            flags,y,x,pattern = struct.unpack_from('<BbbH',c,ptr+1+5*j)
+            parts.append((x+24,y+64,pattern,flags<<8))
+        pixels = np.array(component_pixels(first['VRAM'], parts, 72,64))
+        # The final lunge has its stinger behind the body. Recenter it.
+        left = 8 if ptr == SCORPION[-1] else 0
+        width = 64 if ptr in SCORPION[-2:] else 48
+        assert not pixels[:,:left].any() and not pixels[:,left+width:].any()
+        frames.append(pixels[:,left:left+width])
+    for pattern in (256,260):
+        frames.append(remap[component_pixels(first['VRAM'],[(0,0,pattern*2,0x1100)],32,32)])
+    for idx in (0,7):
+        frames.append(np.where(frames[idx],15,0))
+    return bank, b''.join(pack_sprite(f.tolist()) for f in frames)
 
 
 def generate():
     first = load(ROOT / (STEM + '.mc0'))
-    seaside = load(ROOT / 'states' / (STEM + '.mc1'))
+
     vram = first['VRAM']
     words = struct.unpack('<32768H', vram)
     colors = [pce_color_to_md(w) for w in struct.unpack('<512H', first['color_table'])]
-    sea_colors = [pce_color_to_md(w) for w in struct.unpack('<512H', seaside['color_table'])]
-    palettes = [colors[:16], [], sea_colors[256:272], colors[336:352]]
+    enemy_bank, enemy_art = coast_enemies(first, colors)
+    palettes = [colors[:16], [], enemy_bank, colors[336:352]]
     hud = []
     for row in range(17, 22):
         for entry in words[row*64:row*64+32]:
@@ -96,13 +136,13 @@ def generate():
         # hardware color zero, which is transparent on plane B as well.
         return distance[:,[vi[v] for v in [0,*bank[1:]]]].min(axis=1)
     fixed = np.minimum.reduce([hist @ errors(palettes[i]) for i in (0,2,3)])
-    bank = [0]+[v for v,_ in freq.most_common(15)]
+    bank = [0]+[v for v,_ in freq.most_common(14)]+[0]
     def score(b):
         return np.minimum(fixed, hist @ errors(b)).sum()
     while True:
         best = score(bank)
         replacement = None
-        for i in range(1,len(bank)):
+        for i in range(1,len(bank)-1):
             for v in sorted(freq.keys()-set(bank)):
                 trial = bank.copy(); trial[i] = v
                 cost = score(trial)
@@ -122,8 +162,11 @@ def generate():
 
     hud_map = []
     for t, tile in enumerate(hud):
-        line = int(costs[:,t].argmin())
-        hud_map.append(entry([int(lookup[line][vi[v]]) for v in tile], line))
+        # The window covers moving scenery. Index zero would leak the
+        # horizon through black text outlines and empty health slots.
+        line = 1 + int(costs[1:,t].argmin())
+        black = 15 if line == 1 else 14
+        hud_map.append(entry([int(lookup[line][vi[v]]) or black for v in tile], line))
     # The saved BAT has only one grass lip and no support in the two
     # intervening sea windows. Use that same lip and rock pattern along
     # the continuous route. Collision and the art share the pixel profile.
@@ -141,9 +184,22 @@ def generate():
     # Plane B repeats horizontally. Keep its vertical phase continuous
     # across the two plane-A wraps, even when reversing direction.
     sea = source_rows(32, 54)
-    water = np.vstack((sea, sea[:8]))
+    # Move the distant island one cell higher. The VDP switches speeds
+    # on an 8px boundary, so rows 64..71 must be clear while rising.
+    sea[8:24] = sea[16:32].copy()
+    sea[24:32] = sea[8:16, :8].repeat(32, axis=1)
+    # The capture stores the horizon in VRAM patterns $100..$147.
+    # It is above the visible BAT when the camera is at sea level.
+    ridge = np.block([[np.array(bg_tile_pixels(vram[i*32:i*32+32]))
+                       for i in range(start, start+8)]
+                      for start in range(0x100, 0x150, 16)])
+    # The upper-left cell is a blank pattern. Extend the sky above the peak.
+    ridge = np.where((ridge == 0) | (ridge == 10), 4, ridge)
+    ridge = np.vstack((np.full((3,64),4), ridge[:37]))
+    water = np.vstack((np.tile(ridge, (1,4)), sea, sea[:8]))
     background = [entry(tile.tolist(), 0) for tile in
-                  water.reshape(23,8,32,8).transpose(0,2,1,3).reshape(-1,64)]
+                  water.reshape(28,8,32,8).transpose(0,2,1,3).reshape(-1,64)]
+    background = np.tile(np.array(background).reshape(28,32), (1,2)).ravel().tolist()
     cliff = source_rows(54, 64)
     maps = []
     for screen in range(4):
@@ -155,6 +211,12 @@ def generate():
         # Transparent sky along the grass. Keep cracks opaque over water.
         field = np.where((depth<0) | ((depth<4) & ((rock==15)|(rock==4))),
                          0, np.where(rock==0,10,rock))
+        for start,end in ((192,224),(432,480),(656,704),(880,928)):
+            wx = xx + screen*256
+            # Bevel only the exposed outer edge, leaving the contact line intact.
+            edge = np.minimum(abs(wx-start+1), abs(wx-end))
+            field[(depth < 3) & (edge < 3-depth)] = 0
+            field[(depth >= 3) & (edge == 0) & ((wx == start-1) | (wx == end))] = 10
         maps.extend([0] * (5 * 32))
         for tile in field[40:].reshape(23, 8, 32, 8).transpose(0, 2, 1, 3).reshape(-1, 64):
             maps.append(entry(tile.tolist(), 0))
@@ -169,12 +231,7 @@ def generate():
             flags,y,x,pattern = struct.unpack_from('<BbbH',c,ptr+1+n*5)
             parts.append((x+16,y+48,pattern,flags<<8))
         actors.extend(components(vram,parts,64,48))
-    parts = []
-    for idx in (3,4):
-        y,x,pattern,attr = struct.unpack_from('<4H',seaside['SAT'],idx*8)
-        assert attr & 15 == 0
-        parts.append((x-212,y-184,pattern,attr))
-    actors.extend(components(seaside['VRAM'],parts,48,64))
+    actors.extend(enemy_art)
     def write(name, data):
         (OUT/(PREFIX+name+'.bin')).write_bytes(data)
     def words_be(data):
@@ -189,7 +246,7 @@ def generate():
     (OUT/'stage2_state.json').write_text(json.dumps(dict(screens=4, screen_rows=28,
         screen_cols=32, tiles=len(tiles), tiles_bytes=32*len(tiles),maps_bytes=2*len(maps),
         sea_bytes=2*len(background),
-        pal_bytes=128, hud_rows=5, floor_bytes=len(heights), source=STEM+'.mc0', enemy_source='states/'+STEM+'.mc1'),indent=2)+'\n')
+        pal_bytes=128, hud_rows=5, floor_bytes=len(heights), source=STEM+'.mc0', enemy_source=STEM+'.mc0', enemy_tiles=len(enemy_art)//32),indent=2)+'\n')
     print(len(tiles),'tiles;',len(actors),'actor bytes; HUD palette error',score(bank))
 
 

@@ -46,23 +46,23 @@ def main():
     roof = {2550: 40, 2570: 68, 2610: 132, 2910: 138, 3050: 58, 4250: 140}
     # Both sides of the plane wrap, including the frame of the map upload.
     coast = (2453, 2620, 2621, 2622, 2633, 2748, 2749, 2750, 2753)
-    # Combat changes how much HP survives the roof. Locate the life loss
-    # from campaign RAM instead of assuming one fixed lethal hit frame.
+    # Locate the first fall into the gap after skipping the dialogue
+    # from campaign RAM instead of assuming one fixed death frame.
     # The subtitled rescue movie can add 44 frames before the coast.
     # Allow that load time, then leave a full slope's walk after respawn.
     # Sample every four frames so we catch the first visible pose before
     # invulnerability starts blinking the player off for four frames.
     probes = range(8785, 9024, 4)
-    after_respawn = 9160
+    after_respawn = 9180
     captures = run_case(args, 'route', args.output / 'save',
                         ['600:start:4', '2230:left:4', '2255:left:4', '2280:left:4',
-                         '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680", "8700:start:3"],
+                         '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680", "8700:start:3", "8868:b:15", "8991:b:15", "9103:b:15"],
                         [*roof, 8640, *probes, *(f + 1 for f in probes), after_respawn], 9305)
     def lives(frame):
         return (captures / f'ram_{frame}.bin').read_bytes()[0xf506]
     initial = lives(8640)
     respawn = next((f for f in probes if lives(f) == initial - 1), None)
-    check(respawn is not None, 'coast contact costs one life')
+    check(respawn is not None, 'missing the first jump costs one life')
     campaign = captures
 
     for frame, centre in roof.items():
@@ -81,8 +81,30 @@ def main():
             edge = cap[:4] == cap[4:] and sum(cap) == 6
         check(edge, f'STG1A frame {frame} roof edge at y=200')
 
+    # A tap reaches the wall below its top. A held jump clears the same gap.
+    offset = symbol(args.artifacts, 'stage2')
+    for label, button in [('short', '2525:b:1'), ('long', '2519:b:15')]:
+        path = run_case(args, label, args.output / (label + '-save'),
+                        ['600:start:4', '2100:right:4', '2250:start:4',
+                         '2450:right:135', '2494:start:3', button],
+                        [2518, 2543, 2558, 2640], 2650)
+        def sample(n):
+            return state(path / f'ram_{n}.bin', offset)
+        def life(n):
+            return (path / f'ram_{n}.bin').read_bytes()[0xf506]
+        check(life(2518) - life(2640) == int(label == 'short'), label + ' jump life count')
+        if label == 'short':
+            x, y, vy, grounded = sample(2543)
+            check(192 <= x + 8 < 224 and y > 160 and vy > 0 and not grounded,
+                  'short jump falls against the wall without snapping up')
+            check(sample(2640) == (32, 160, 0, 1), 'return after falling')
+        else:
+            x, y, vy, grounded = sample(2558)
+            check(224 <= x + 8 < 384 and y == 128 and not vy and grounded,
+                  'held jump lands on the upper platform')
+
     captures = run_case(args, 'coast', args.output / 'coast-save',
-                        ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600', '2494:start:3'],
+                        ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600', '2494:start:3', '2519:b:15', '2642:b:15', '2754:b:15', '2866:b:15'],
                         coast, 3050)
     heights = (Path(__file__).resolve().parents[1] /
                'game/res/gfx/stage2_state_floor.bin').read_bytes()
@@ -98,19 +120,22 @@ def main():
         # Sample away from the player. Allow one frame of camera latency,
         # the jagged grass cap, and occasional occlusion by a sprite.
         matches = 0
-        for column in range(8, 104, 8):
+        for column in (*range(8,104,8), *range(160,249,8)):
+            if heights[camera + column] == 255:
+                continue
             top = grass_top(image, column)
             if top is not None and abs(top + 3 - heights[camera + column]) <= 2:
                 matches += 1
         check(matches >= 9, f'STG2A frame {frame} visible cliff matches collision')
         # Work RAM updates before the next sprite list reaches the display.
-        if frame in (2453, 2633, 2753, 8640, respawn + 1):
+        # 2753 is the off phase of the scorpion damage blink.
+        if frame in (2453, 2633, 2748, 8640, respawn + 1):
             feet = foot_line(image, x + 8 - camera, coast=True)
             check(abs(feet - y - 16) <= 2, f'STG2A frame {frame} boot line y={feet}')
         if frame == respawn:
             check(32 <= x < 100, 'respawn returns to the opening platform')
         if frame == after_respawn:
-            check(x > 256, 'movement resumes across the first slope after death')
+            check(x > 256, 'movement resumes across the platforms after death')
 
 
 if __name__ == '__main__':

@@ -7,16 +7,23 @@ static u16 intro_palette[65];
 static u8 guard_waiting;
 static u16 guard_age;
 
-static void coast_scroll(void)
+static void coast_scroll(u16 lift)
 {
   /* Mode 3 cell scroll. Keep each island entirely inside one band. */
+  /* Reveal the five rows above the water as the route climbs. */
+  u16 rise = camera_x <= 96 ? 0 : (camera_x - 96) >> 2;
+  if (rise > 40) rise = 40;
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = VSRAM_W;
+  vdp_data_16 = -lift;
+  vdp_data_16 = -rise;
   vdp_ctrl_16 = VDP_REG_MODE3 | 2;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 32;
   vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL) | VRAM_W;
   for (u8 row=0; row<28; ++row) vdp_data_16 = -(camera_x & 511);
   vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL+2) | VRAM_W;
   for (u8 row=0; row<28; ++row)
-    vdp_data_16 = -((row < 9 ? camera_x >> 2 : camera_x) & 511);
+    vdp_data_16 = -((row < 9 + (rise >> 3) ? camera_x >> 2 : camera_x) & 511);
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
 }
 

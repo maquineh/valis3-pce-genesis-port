@@ -65,7 +65,7 @@ def generate():
                 t = packed(np.asarray(box)[y:y+8,x:x+8].ravel().tolist())
                 maps.extend(tiles.setdefault(t,len(tiles)).to_bytes(2,'big'))
     art = b''.join(guard(i) for i in (0,1,3)) + b''.join(tiles)
-    assert 645 + len(art)//32 <= 960
+    assert 633 + len(art)//32 <= 960
     (OUT/'coast_meeting.bin').write_bytes(maps+art)
     print(len(art)//32, 'tiles')
 
