@@ -324,12 +324,16 @@ void main(void)
   stage_load();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
-  bios_vdp_disp_enable();
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
   draw_screen(0, screen_no);
   draw_screen(SCREEN_COLS, next_screen(screen_no));
+  stage_scroll();
+  player_draw();
+  bios_vblank_wait_default();
+  while ((vdp_hvcounter_v & 0xf8) != 0xe0) {}
+  bios_vdp_disp_enable();
 
   for (;;)
   {
@@ -343,7 +347,7 @@ void main(void)
 
     /* The original column recovers instead of being a mandatory kill. */
     if (!stage_enemies[0].alive && stage_player.x >= STAGE_EXIT_X) {
-      engine_transition_scene(FILE_STAGE4B_MMD, FILE_STAGE4B_MMD, 32, 160,
+      engine_transition_scene(FILE_STAGE4B_MMD, FILE_STAGE4B_MMD, 32, 128,
                               &next_module);
       return;
     }

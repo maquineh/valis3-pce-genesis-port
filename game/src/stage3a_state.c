@@ -41,10 +41,10 @@ extern const u8 res_stage3a_patrol_steps[];
 #define STAGE_TILES 176
 #define SCREEN_COLS 32
 #define SCREEN_ROWS 24
-#define PLAYER_TILE STAGE_TILES
+#define PLAYER_TILE 352
 #define ENEMY_TILE (PLAYER_TILE + 4 * 48)
 #define HEART_TILE (ENEMY_TILE + 6 * 64)
-#define HSCROLL_ADDR 0xBC00
+
 
 static u8 screen_no;
 static u16 camera_x;
@@ -52,13 +52,15 @@ StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 static u8 patrol_tick[STAGE_ENEMY_MAX];
-#include "late_shelves.h"
 extern const u8 late_rooms[];
-static const StageSurface routes[][3] = {
-  {{0,511,176,176}}, {{0,511,176,176}, SHELVES_3B},
-  {{0,511,176,176}, SHELVES_4B}, {{0,511,176,176}, SHELVES_4C},
-  {{0,511,176,176}, SHELVES_5A}
+static const StageSurface routes[][2] = {
+  {{0,511,176,176}},
+  {{0,335,176,176},{336,511,176,88}},
+  {{0,511,144,144}},
+  {{0,319,160,160},{368,511,176,176}},
+  {{0,127,128,128},{160,511,176,176}}
 };
+static const u8 spawn_height[]={160,160,128,144,112};
 extern const u8 crypt_actors[];
 static u8 route, phase;
 static u8 crypt(void) { return route==2 || route==3; }
@@ -97,7 +99,7 @@ static void update_bolt(void)
   if (!bolt_dx) reload=84-route*12;
 }
 #define SPAWN_X 32
-#define SPAWN_Y 160
+#define SPAWN_Y spawn_height[route]
 #define SCENE_ID next_module
 #define STAGE_EXIT_X 496
 
@@ -132,12 +134,12 @@ static void stage_load(void)
 {
   route = SCENE_ID == FILE_STAGE3A_MMD ? 0 : SCENE_ID - FILE_STAGE3B_MMD + 1;
   bolt_dx=0; reload=55;
-  const u8 *room = route ? late_rooms + (route-1)*13954 : 0;
+  const u8 *room = route ? late_rooms + (route-1)*19586 : 0;
   bios_dma_xfer_word_ram(
     to_vdp_addr(vram_addr_from_tileidx(0)),
     route ? room : res_stage3a_state_tiles,
-    (STAGE_TILES * 32) >> 1);
-  bios_load_pal_update((Palette *)(route ? room + 5632 : res_stage3a_state_pal));
+    (route ? 352 : STAGE_TILES) * 16);
+  bios_load_pal_update((Palette *)(route ? room + 11264 : res_stage3a_state_pal));
 
   bios_dma_xfer_word_ram(
     to_vdp_addr(vram_addr_from_tileidx(PLAYER_TILE)),
@@ -160,15 +162,22 @@ static void stage_load(void)
     stage_player.x = SPAWN_X; stage_player.y = SPAWN_Y;
     stage_player.vy = 0; stage_player.grounded = 0;
   }
+  if (stage_player.x==32 && stage_player.y==160) stage_player.y=SPAWN_Y;
   stage_combat_init(&stage_combat, stage_enemies,
                     150,160,140,180, 400,160,390,430);
+  if (route==2) stage_enemies[1].y=128;
+  if (route==4) {
+    stage_enemies[0].x=194;
+    stage_enemies[0].left=174;
+    stage_enemies[0].right=212;
+  }
   patrol_tick[0] = patrol_tick[1] = 0;
 
   if (route) {
-    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),room+5762,2048);
+    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),room+11394,2048);
     /* BIOS DMA changes the source register. Recompute it for plane B. */
     asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),room+9858,2048);
+    bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),room+15490,2048);
     phase=0;
     if (crypt()) {
       asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -209,15 +218,16 @@ static void stage_input(void)
     stage_player.vy = -34;
     stage_player.grounded = 0;
   }
-  stage_physics_step(&stage_player, routes[route], route ? 3 : 1,
+  stage_physics_step(&stage_player, routes[route], route && route!=2 ? 2 : 1,
                      0, 0,
                      STAGE_SCREENS * 256, bios_joy1_hold & PAD_LEFT,
                      bios_joy1_hold & PAD_RIGHT, bios_joy1_hit & PAD_B,
                      SPAWN_X, SPAWN_Y);
+  if (route==1) stage_enemies[1].y=160-((stage_enemies[1].x+8-336)>>1);
   ++phase;
   if (crypt()) {
     u8 height=phase & 63;
-    stage_enemies[0].y=160-(height<32 ? height : 63-height);
+    stage_enemies[0].y=SPAWN_Y-(height<32 ? height : 63-height);
   }
   stage_items_attack(&stage_combat, stage_enemies,
                     (bios_joy1_hit & (PAD_A | PAD_C)) != 0 && !stage_player.slide_timer,
@@ -298,11 +308,10 @@ static void player_draw(u16 previous_x)
 
 static void stage_scroll(void)
 {
-  u16 hscroll[2];
-  hscroll[0] = -(camera_x & 255);
-  if (route) hscroll[0] = -camera_x;
-  hscroll[1] = -(camera_x >> (route==3 ? 1 : 2));
-  bios_dma_xfer(to_vdp_addr(HSCROLL_ADDR), (const u8 *)hscroll, 2);
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_16=route ? -camera_x : -(camera_x&255);
+  vdp_data_16=-(camera_x>>(route==3?1:2));
 }
 
 void main(void)
@@ -313,7 +322,6 @@ void main(void)
   stage_load();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
-  bios_vdp_disp_enable();
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256) camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
@@ -321,6 +329,12 @@ void main(void)
     draw_screen(0, screen_no);
     draw_screen(SCREEN_COLS, next_screen(screen_no));
   }
+
+  stage_scroll();
+  player_draw(stage_player.x);
+  bios_vblank_wait_default();
+  while ((vdp_hvcounter_v & 0xf8) != 0xe0) {}
+  bios_vdp_disp_enable();
 
   for (;;)
   {
@@ -338,12 +352,13 @@ void main(void)
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
       static const u8 exits[] = {FILE_STAGE3B_MMD, FILE_STAGE4A_MMD,
                                  FILE_STAGE4C_MMD, FILE_TOWER_MMD, FILE_GAME_MMD};
+      bios_vdp_disp_disable();
       u8 target = exits[route];
       if (target == FILE_GAME_MMD) {
         engine_stop_cdda();
         next_module = target;
       } else {
-        engine_transition_scene(target, target, 32, route==1 ? 128 : route==3 ? 2496 : 160, &next_module);
+        engine_transition_scene(target, target, 32, route==1 ? 128 : route==2 ? 144 : route==3 ? 2496 : 160, &next_module);
       }
       return;
     }

@@ -23,7 +23,7 @@ Tile sheets: `build/gfx/stg_inventory/<NAME>_tiles.png`; contact sheet: `build/g
 
 The four blocks **STG3B, STG4B, STG4C and STG5A** are present in the ISO with their raw tile bytes, palettes, text and undecoded variable/object bytes, but no save state covers them.  Their BAT is generated at runtime, so a gameplay F5 state is required to pack them like the others.
 
-## Playable route T62
+## Historical prototype T62
 
 `tools/pack_late_rooms.py` reads the local raw data track and verifies the four block
 signatures at sectors 504, 584, 624 and 664. It emits two 64 x 32 tile planes,
@@ -47,3 +47,36 @@ for a complete first frame. These checks do not cover tearing at every cut.
 Still to verify against gameplay captures are the actual room maps, original
 spawn tables, attack cadence, remaining boss encounters and ending. Test a
 continuous run through the entire campaign and BRAM reloads on hardware.
+
+## Runtime map recovery T67
+
+The room initializer at $42A3 also accepts the local STG3B, 4B, 4C and
+5A blocks when a copy of the 3A capture provides the resident engine.
+The new sector mode in `tools/probe_stg1a_rooms.py` loads block bytes
+0..$5FFF in CD RAM at $A000 and $6000..$13FFF in VRAM at $2000.
+Spawn overrides affect only the emulated copy. VDC scroll registers
+still reflect the original capture. Read the BAT using the sampled
+world coordinates, wrapping every 64 tile rows and columns.
+
+* `tools/pack_tower.py` samples ten 256px bands of room 0 in 5A. It
+  extracts 146 tiles and derives landing and spike masks from the BAT.
+  The cartridge planes use a 64-row foreground ring and a rear wall
+  scrolling at half speed. The arch leads to room 1.
+* `tools/pack_late_rooms.py` packs the first 512px of room 0 in 3B, 4B,
+  4C and room 1 in 5A. The backgrounds use two palette lines, leaving
+  two lines for actors. Layer separation, scroll ratios, movement,
+  enemies and collision rules remain adaptations.
+* From CITY press Left eight times for the shaft, seven for 3B,
+  six for 4B, five for 4C or four for the 5A corridor.
+
+Genesis Plus GX T67 checks in PAL and NTSC used `tools/test_late.py`
+with rooms 1 through 4, with and without `--exit`. The maximum across
+these runs was 46 colors. Enabling the display during blanking fixed
+a 69-color frame on the previous build at the 3B to 4A transition.
+`tools/test_tower.py` checked 31 landings and the handoff to room 1 in
+both regions, peaking at 35 colors. The `--spikes` variant exercises the
+trap at y=800. No PCE replay equivalence is implied by controller tests.
+
+Remaining work includes extending the horizontal strips, the later
+rooms and encounters, original enemy placement and movement, and
+the ending. These tests do not verify continuous play from stage 2.

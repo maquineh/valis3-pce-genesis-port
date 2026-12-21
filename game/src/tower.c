@@ -196,7 +196,7 @@ void main(void)
                      !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     draw();
     if (stage_player.grounded && stage_player.y==96 && !stage_combat.game_over) {
-      engine_transition_scene(FILE_STAGE5A_MMD,FILE_STAGE5A_MMD,32,160,&next_module);
+      engine_transition_scene(FILE_STAGE5A_MMD,FILE_STAGE5A_MMD,32,112,&next_module);
       return;
     }
     if ((bios_joy1_hit&PAD_START) && !stage_combat.game_over && stage_player.grounded) {

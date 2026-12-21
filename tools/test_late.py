@@ -41,6 +41,12 @@ def main():
     events=['600:start:4','2250:start:4','2450:right:235','2484:b:5']
     if args.exit:
         events=['600:start:4','2250:start:4','2450:right:54','2650:right:125','3030:right:64']
+    if args.room==3:
+        if args.exit:
+            events[2:4]=["2450:right:57","2650:right:122"]
+        events.append("2726:b:4" if args.exit else "2580:b:4")
+    if args.room==4 and args.exit:
+        events[2:4]=["2450:right:70","2480:b:4","2650:right:111"]
     events += [f'{2100+20*i}:left:4' for i in range(8-args.room)]
     events += [f'{n}:a:2' for n in range(2450,3080 if args.exit else 2750,19)]
     sys.argv=['late','--core',str(args.core),'--system',str(args.system),
