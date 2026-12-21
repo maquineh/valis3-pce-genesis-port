@@ -145,6 +145,7 @@ static void encounter(u16 base)
 static void reset(void)
 {
   ice_active=0;
+  for (u8 i=0;i<10;++i) sand[i].vx=0;
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
   stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);
   stage_combat.hp=campaign_items.hp;
@@ -335,7 +336,12 @@ static void player_draw(void)
     }
   }
   if (sector==624 && !ice_active) local_draw();
-  else if (sector==544) {
+  else if (sector==584) {
+    const GravePiece *orb=parts+8*(49-41);
+    for (i=0;i<10;++i) if (sand[i].vx)
+      piece(i<4?2+i:6+i,(s16)(sand[i].x-zone_base*16)/16+orb->x,
+            sand[i].y/16+orb->y,orb->tile,orb->w,orb->h,0);
+  } else if (sector==544) {
     for (i=0; i<STG4A_SHOTS; ++i) {
       u8 slot=10+i;
       bios_sprlist[slot].tile=PROJECTILE_TILE;

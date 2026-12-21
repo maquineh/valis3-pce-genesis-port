@@ -221,9 +221,17 @@ pieces across frames $29-$4A. Tiles 448-639, 762-953 and 976-1279 leave
 the player and pickup banks intact. The fighter approaches at half a
 pixel per update and starts its 56-update thrust at 48 pixels. The fish
 switches to $46/$47 after a 42-update leap. Check the thrust hit area,
-movement on slopes, projectile releases and the separate room-end actor
+movement on slopes and the separate room-end actor
 before treating the desert as complete. The source test checks record
 identity and initial coordinates, not the full behavior of each actor.
+
+On the second update of frame $30 the desert totem fires pattern 4
+from 48 pixels above its base. The four projectiles share frame $31.
+In Q4 their velocities start at (±18, -44) and (±29, -12). Gravity
+adds one before each movement until vertical speed reaches 48.
+The source test calls $6140 and $62AD and compares each arc up to
+its lower exit or 72 samples with live RAM while the player stops near
+the first totem. The ten shot slots are independent of the enemies.
 
 STG4C uses the caster ($2F-$30), projectile ($31-$32) and shell ($40-$42).
 Descriptors come from $A7E4 and durations from the reversed lists at

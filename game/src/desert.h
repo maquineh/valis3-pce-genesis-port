@@ -1,8 +1,44 @@
 /* Sector 584. Positions are relative to the scrolling camera in Q4. */
+/* $9653 launches pattern 4 from the mouth on the second tick of $30.
+ * X is unsigned world Q4 so shots can cross the 2048-pixel boundary. */
+typedef struct { u16 x; s16 y; s8 vx,vy; } SandShot;
+static SandShot sand[10];
+
+static void sand_fire(const GraveActor *a)
+{
+  static const s8 vx[]={-18,18,-29,29};
+  u8 j=0;
+  for (u8 i=0;i<10 && j<4;++i) {
+    if (sand[i].vx) continue;
+    sand[i].x=a->x*16;
+    sand[i].y=(a->y-48)*16;
+    sand[i].vx=vx[j];
+    sand[i].vy=j<2?-44:-12;
+    ++j;
+  }
+}
+
+static void sand_move(void)
+{
+  for (u8 i=0;i<10;++i) {
+    SandShot *s=&sand[i];
+    if (!s->vx) continue;
+    s->x+=s->vx;
+    if (s->vy<48) ++s->vy;
+    s->y+=s->vy;
+    s16 x=s->x-camera_x*16;
+    if (x < -256 || x>=272*16 || s->y>=240*16) s->vx=0;
+    else if (stg4a_within(s->x,(stage_player.x+8)*16,7) &&
+             stg4a_within(s->y,(stage_player.y-8)*16,26))
+      stg4a_player_damage(&stage_combat,2);
+  }
+}
+
 static void desert_step(void)
 {
   static const u8 wings[]={58,59,60,60,61,62,62,63,60,60,61,58};
   cemetery_spawn();
+  sand_move();
   for (u8 i=0;i<8;++i) {
     GraveActor *a=&grave[i];
     if (!a->kind) continue;
@@ -23,6 +59,7 @@ static void desert_step(void)
     }
     case 3:
       a->frame=t<95?41:t<100?42:t<102?43:t<105?45:t<110?48:t<114?47:t<115?45:t<120?42:41;
+      if (t==106) sand_fire(a);
       if (t==120) a->timer=0;
       a->flip=dx<0;
       break;

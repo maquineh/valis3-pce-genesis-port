@@ -40,6 +40,24 @@ def cemetery_reference():
     return records,cycles
 
 
+def desert_reference():
+    from probe_castle_actors import call,write_work,write_u16
+    from probe_phase2 import capture
+    emu=capture((584,0,10,0))
+    emu.mem[0x103c3c]=0x60
+    for i in range(51):write_work(emu,0x2a16+i,0)
+    for lo,hi in ((0x2870+9,0x2889+9),(0x283e+9,0x2857+9)):write_u16(emu,lo,hi,4096)
+    write_u16(emu,0x29e6,0x29e7,2048)
+    write_u16(emu,0x29e8,0x29e9,1024)
+    emu.cpu.x=9
+    emu.cpu.a=4
+    call(emu,0x6140)
+    def offset(a,i):return emu.read(a+i)+256*emu.read(a+i+51)-4096
+    for _ in range(72):
+        yield {emu.read(0x2d46+i):(offset(0x2dac,i),offset(0x2e12,i)) for i in range(23,27)}
+        call(emu,0x62ad)
+
+
 def route(name):
     data=(Path(__file__).resolve().parents[1]/'game/res/gfx'/f'phase4{name}.bin').read_bytes()
     width=int.from_bytes(data[:2],'big')
@@ -62,6 +80,9 @@ def main():
     if args.source:
         from pack_phase4 import ROOT,read_mode1_user_sectors
         block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),584,40)
+        arcs=list(desert_reference())
+        tracking={}
+        arc_checks=set()
         spawns=[[],[],[]]
         for j in range(12,38):
             y=block[0x924+j]
@@ -79,7 +100,13 @@ def main():
     for name in 'a0 a1 b0 b1 b2 c0 c1 c2'.split():
         width,jumps,length=route(name)
         widths.append(width)
-        events.append(f'{start}:right:{length+30}')
+        if name=='b0':
+            # Hold near the first totem so both leftward arcs remain in view.
+            events.append(f'{start}:right:1288')
+            length+=99
+            events.append(f'{start+1387}:right:{length+30-1387}')
+        else:
+            events.append(f'{start}:right:{length+30}')
         jumps_at[start]=(length,{32+2*i:hold for i,hold in jumps})
         events.extend(f'{start+i}:a:2' for i in range(0,length,11)
                       if name!="b0" or not 416<=i<=515)
@@ -191,6 +218,23 @@ def main():
                 return
             visible=[]
             if sector==584 and scene in (23,30,31) and word(symbols['room'])==(23,30,31).index(scene):
+                if args.source:
+                    for j in range(10):
+                        addr=symbols['sand']+6*j
+                        vx=byte(addr+4)
+                        if not vx:
+                            tracking.pop(j,None)
+                            continue
+                        if j not in tracking:
+                            tracking[j]=(n,word(addr),word(addr+2)+768)
+                        first,x,y=tracking[j]
+                        t=n-first
+                        if t<len(arcs):
+                            actual=(word(addr)-x,word(addr+2)-y)
+                            assert actual==arcs[t][vx],(n,j,t,vx,actual,arcs[t][vx])
+                            arc_checks.add((t,vx))
+                            if t==20 and j==0:
+                                gx.write_png(args.output/f'volley-{first}.png',video)
                 for i in range(8):
                     actor=symbols['grave']+26*i
                     kind=byte(actor+18)
@@ -246,6 +290,13 @@ def main():
     for row,width in zip(departure[:-2],widths[:-1],strict=True):
         assert row[2]>=width-34 and row[4] and 0<row[5]<=24,row
     print(sorted(seen))
+    if args.source:
+        print('Arc checks',len(arc_checks))
+        # Totem feet are at 224. Low arcs exit below the viewport
+        # before update 72. Check every position up to the culling line.
+        expected={(t,vx) for t,points in enumerate(arcs)
+                  for vx,(_,dy) in points.items() if 224*16+dy<240*16}
+        assert arc_checks==expected,(expected-arc_checks,arc_checks-expected)
     print('Desert',desert)
     assert desert==[set(range(k)) for k in (11,9,5)]
     for kind,frames in ((1,range(58,64)),(3,(41,42,43,45,47,48)),(4,(70,72,73,74)),
