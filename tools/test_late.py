@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--room", type=int, choices=(1,), default=1)
     parser.add_argument("--exit",action="store_true")
     args=parser.parse_args()
-    symbols=(args.artifacts/'build/stage3a.mmd.elf.sym').read_text()
+    symbols=(args.artifacts/'build/stage3b.mmd.elf.sym').read_text()
     def address(name):
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
     player,cam,hp=map(address,('stage_player','camera_x','stage_combat'))

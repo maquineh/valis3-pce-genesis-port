@@ -77,7 +77,7 @@ def page(job):
     emu=init(sector,room,col)
     initial=emu.mem[0x1f0000:0x1f2000]
     mpr=emu.cpu.mpr[:]
-    assert camera_position(emu)==(col*256,room*8192)
+    assert camera_position(emu)==(col*256,room*(4096 if sector==464 else 8192))
     floors=[]
     for x in range(4,256,8):
         emu.mem[0x1f0000:0x1f2000]=initial

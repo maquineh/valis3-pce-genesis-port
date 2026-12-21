@@ -44,6 +44,9 @@ all: \
 	$(DISC_PATH)/stage2.mmd \
 	$(DISC_PATH)/stage2b.mmd \
 	$(DISC_PATH)/stage3a.mmd \
+	$(DISC_PATH)/castle2.mmd \
+	$(DISC_PATH)/castle3.mmd \
+	$(DISC_PATH)/stage3b.mmd \
 	$(DISC_PATH)/stage2c.mmd \
 	$(DISC_PATH)/stage2cg.mmd \
 	$(DISC_PATH)/stage2cb.mmd \
@@ -73,6 +76,9 @@ $(PROJECT_ID).iso: \
 	$(DISC_PATH)/stage2.mmd \
 	$(DISC_PATH)/stage2b.mmd \
 	$(DISC_PATH)/stage3a.mmd \
+	$(DISC_PATH)/castle2.mmd \
+	$(DISC_PATH)/castle3.mmd \
+	$(DISC_PATH)/stage3b.mmd \
 	$(DISC_PATH)/stage2c.mmd \
 	$(DISC_PATH)/stage2cg.mmd \
 	$(DISC_PATH)/stage2cb.mmd \
@@ -147,7 +153,13 @@ $(DISC_PATH)/stage2b.mmd: \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 3A: real .mc4 save-state ice castle
-$(DISC_PATH)/stage3a.mmd: \
+$(DISC_PATH)/stage3a.mmd: shared_mmd_layout.s std_init.s castle.c castle0.s $(DISC_PATH)/ipx.mmd
+
+$(DISC_PATH)/castle2.mmd: shared_mmd_layout.s std_init.s castle.c castle1.s $(DISC_PATH)/ipx.mmd
+
+$(DISC_PATH)/castle3.mmd: shared_mmd_layout.s std_init.s castle.c castle2.s $(DISC_PATH)/ipx.mmd
+
+$(DISC_PATH)/stage3b.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \
 	stage3a_state.c \

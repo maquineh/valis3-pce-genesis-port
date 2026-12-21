@@ -28,7 +28,7 @@ def sample(sector,room,block):
         if not path.exists():
             old=sys.argv
             try:
-                sys.argv=["probe","--sector",str(sector),"--room",str(room),"--spawn",
+                sys.argv=["probe","--max-steps","450000","--sector",str(sector),"--room",str(room),"--spawn",
                           str(col+8),str(spawn),"--state",str(ROOT/"states/stg3a_additional.mc4"),
                           "--out-dir",str(dest)]
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -106,6 +106,11 @@ def actor_tiles(sector,block):
                         xx,yy=x+i+origin_x,y+j+origin_y
                         assert 0<=xx<width and 0<=yy<height,(frame,xx,yy)
                         canvas[yy,xx]=index
+        if sector==464:
+            # draw_actor enumerates the two upper pieces first.
+            from pack_stage_state import pack_sprite
+            result.extend(pack_sprite(canvas.tolist()))
+            return
         for x in range(0,width,32):
             for y in range(0,height,32):
                 piece=canvas[y:y+32,x:x+32]
@@ -114,7 +119,17 @@ def actor_tiles(sector,block):
                         tile=piece[ty:ty+8,tx:tx+8]
                         result.extend((tile[:,::2]*16+tile[:,1::2]).tobytes())
 
-    if sector==584:
+    if sector==464:
+        for f in range(0x36,0x39):
+            pose(f,32,48,16,48)
+        pose(0x39,32,64,16,64)
+        pose(0x3a,64,48,16,48)
+        for f in range(0x3d,0x40):
+            pose(f,32,64,10,64)
+        pose(0x41,32,16,10,9)
+        for f in range(0x44,0x47):
+            pose(f,48,40,27,40)
+    elif sector==584:
         for f in range(0x40,0x46):
             pose(f,64 if f<0x44 else 80,48,24,48)
         for f in range(0x48,0x4b):
@@ -129,14 +144,10 @@ def actor_tiles(sector,block):
     return result
 
 
-def build(s,r,b,bat):
-    name=f'phase4{"abc"[(s-544)//40]}{r}'
-    bat=bat.copy()
-    heights=terrain(s,r,bat)
+def encode_tiles(b,bat,grouping):
     tiles=[bytes(32)]
     pal=[pce_color_to_md(int(v)) for v in np.frombuffer(b[612:1124],'<u2')]
     # Keep the cemetery ground, sand and ice on their own line.
-    grouping={544:{2,3},584:{1,4},624:{0}}[s]
     images={}
     used=[Counter(),Counter()]
     for w,n in Counter(map(int,bat[4:].flat)).items():
@@ -158,6 +169,14 @@ def build(s,r,b,bat):
         t=bytes(a*16+b for a,b in zip(idx[::2],idx[1::2]))
         if t not in tiles: tiles.append(t)
         codes[w]=(line<<13)|tiles.index(t)
+    return tiles,lines,codes
+
+
+def build(s,r,b,bat):
+    name=f'phase4{"abc"[(s-544)//40]}{r}'
+    bat=bat.copy()
+    heights=terrain(s,r,bat)
+    tiles,lines,codes=encode_tiles(b,bat,{544:{2,3},584:{1,4},624:{0}}[s])
     assert len(tiles)<=640
     front=[]
     rear=[]

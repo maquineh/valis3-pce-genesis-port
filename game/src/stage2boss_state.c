@@ -293,7 +293,7 @@ void main(void)
       boss_bob = (intro_tick & 31) < 16 ? (intro_tick & 15) : 15 - (intro_tick & 15);
     } else if (boss_clear) {
       if (++boss_clear_timer == 120) {
-        engine_transition_scene(FILE_STAGE3A_MMD, FILE_STAGE3A_MMD, 32, 160, &next_module);
+        engine_transition_scene(FILE_STAGE3A_MMD, FILE_STAGE3A_MMD, 120, 64, &next_module);
         return;
       }
     } else {

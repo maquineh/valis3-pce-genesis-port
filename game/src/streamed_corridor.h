@@ -1,0 +1,74 @@
+#ifndef VALIS_STREAMED_CORRIDOR_H
+#define VALIS_STREAMED_CORRIDOR_H
+/* Two 64-cell rings and one support sample per 8px column. */
+static const vdp_reg stage_vdp_regs[]={
+  VDP_REG_PL_SIZE|VDP_PL_W64|VDP_PL_H32,VDP_REG_MODE4,VDP_REG_MODE3,
+  VDP_REG_WIN_HPOS,VDP_REG_WIN_VPOS,0};
+
+static void write_column(const u16 *map,u16 base,u16 x,u16 count)
+{
+  if (x>=count) return;
+  vdp_ctrl_32=to_vdp_addr(base+2*(x&63))|VRAM_W;
+  const u16 *p=map+28*x;
+  for (u8 i=0;i<28;++i) vdp_data_16=*p++;
+}
+
+static void update_plane(const u16 *map,u16 base,u16 count,u16 col,u16 *last)
+{
+  if (col==*last) return;
+  if (col==*last+1) write_column(map,base,col+32,count);
+  else if (col+1==*last) write_column(map,base,col,count);
+  else for (u16 x=col;x<=col+32;++x) write_column(map,base,x,count);
+  *last=col;
+}
+
+static void stage_scroll(void)
+{
+  camera_x=stage_player.x>120?stage_player.x-120:0;
+  if (camera_x>width-256) camera_x=width-256;
+  vdp_ctrl_16=VDP_REG_AUTOINC|128;
+  update_plane(front,BIOS_VDP_DEFAULT_PLANEA,width/8,camera_x/8,&last_a);
+  update_plane(rear,BIOS_VDP_DEFAULT_PLANEB,width/16+16,camera_x/16,&last_b);
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_16=-camera_x;
+  vdp_data_16=-(camera_x>>1);
+}
+
+static u16 support(u16 x)
+{
+  return heights[x>>3];
+}
+
+static void move(void)
+{
+  StagePhysics *p=&stage_player;
+  s16 x=p->x,feet=p->y+16;
+  if (p->slide_timer) {
+    x+=p->slide_dir?3:-3;
+    --p->slide_timer;
+  } else {
+    if (bios_joy1_hold&PAD_LEFT) x-=2;
+    if (bios_joy1_hold&PAD_RIGHT) x+=2;
+    if (p->grounded && (bios_joy1_hit&PAD_B)) jump_hold=18;
+  }
+  if (x<0) x=0;
+  if (x>width-16) x=width-16;
+  if (jump_hold && (bios_joy1_hold&PAD_B)) { p->vy=-20; --jump_hold; }
+  else jump_hold=0;
+  if (p->vy<24) p->vy+=2;
+  s16 step=p->vy/4, dest=feet+(step?step:1);
+  s16 floor=support(x+8);
+  if (p->grounded && floor && feet>floor+8) {
+    x=p->x;
+    floor=support(x+8);
+  }
+  if (floor && step>=0 && feet<=floor+8 && (dest>=floor || (p->grounded && floor<=feet+8))) {
+    dest=floor; p->grounded=1; p->vy=0;
+  } else p->grounded=0;
+  if (dest<48) { dest=48; p->vy=0; jump_hold=0; }
+  if (dest>232) { stage_combat.hp=0; stage_combat_set_dead(&stage_combat,1); }
+  p->x=x; p->y=dest-16;
+}
+
+#endif
