@@ -132,7 +132,11 @@ airborne enemies and placement of pickups need further source comparison.
 ## Acts 2 through 4
 
 Victory saves the next playable room before launching the film. Start skips
-to that room. The Japanese CD-DA is present, English cues are pending.
+to that room. The Japanese CD-DA has 56 timed English captions. A second build
+of the same player selects the five middle chapters so the text fits in
+the 8 KiB code slot. The tests verify that the caption window only covers
+black pixels on each source frame and compare the glyphs in Genesis Plus
+GX against the font during the middle half of every cue.
 
 | Route | Story modules | Audio tracks | Distinct pictures | Peak colors |
 | --- | --- | --- | --- | --- |

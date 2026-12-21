@@ -14,50 +14,83 @@ def digest(rgb):
     return hashlib.sha256(rgb.tobytes()).digest()
 
 
-def reference(track):
+def reference(track,cues=None):
     path=Path(__file__).resolve().parents[1]/'game/res/gfx'/f'story{track:02}.bin'
     red=np.array([0,4,8,12,17,21,25,29],dtype='<u2')
     green=np.array([0,8,17,25,34,42,51,59],dtype='<u2')
     result={}
+
+    def check_band(start,stop,raster):
+        # The window replaces the whole band, including blank columns.
+        for (chapter,a),(b,_,rows) in cues.items():
+            if chapter==track and start*544<(b+4)*3255 and stop*544>(a+4)*3255:
+                assert not raster[-16*rows:].any(), ('caption over art',track,a,start)
+
     for tick,palette,lines,tiles,_ in frames(path,False):
         cram=np.frombuffer(palette,'>u2').copy()
         shift=int(cram[0]) if track in (14,20) else 0
         cram[0]=0
-        if cram[63]==0 and track not in (13,14,15,16,17,21):
+        if cram[63]==0 and track!=21:
             cram[63]=0xeee
         rgb=red[cram>>1&7]<<11 | green[cram>>5&7]<<5 | red[cram>>9&7]
-        count=896 if track in (13,14,15,16,17,21) else 768
+        count=896 if track==21 or cues else 768
         data=np.frombuffer(b''.join(tiles[:count]),'u1')
         indices=np.stack((data>>4,data&15),axis=1).reshape(count,64)
         cells=rgb[indices+(lines[:count,None]<<4)]
         image=cells.reshape(-1,32,8,8).transpose(0,2,1,3).reshape(-1,256)
         if shift:
             image=np.roll(image,shift,axis=1)
+        if cues:
+            if result:
+                check_band(previous_tick,tick,previous_image)
+            previous_tick,previous_image=tick,image
+            image=image[:192]
         result[digest(image)]=tick
+    if cues:
+        check_band(previous_tick,65535,previous_image)
     return result
 
 
 class ActPlayback:
-    def __init__(self,*tracks):
-        self.refs={t:reference(t) for t in tracks}
+    def __init__(self,artifacts,*tracks):
+        from test_story_subtitles import subtitles
+        symbols=(artifacts/'build/midplayer.mmd.elf.sym').read_text().splitlines()
+        self.timer=next(int(v[0],16)&65535 for l in symbols if len(v:=l.split())==3 and v[2]=='elapsed')
+        self.cues={(t,a):(b,mask,lines) for t,a,b,mask,lines in subtitles() if t in tracks}
+        self.captions=set()
+        self.started=set()
+        self.refs={t:reference(t,self.cues) for t in tracks}
         self.seen={t:set() for t in tracks}
         self.peak=0
 
-    def check(self,scene,n,video):
+    def check(self,scene,n,video,ram):
         t=scene-32
         if t not in self.refs:
             return
         w,h,pitch,fmt,raw=video
         assert fmt==2
         pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
-        key=digest(pixels)
+        key=digest(pixels[:192])
+        word=lambda addr:ct.c_uint16.from_address(ram+addr).value
+        clock=(word(self.timer)*65536+word(self.timer+2))/3255-4
+        if -4<=clock<0 and key in self.refs[t]:
+            self.started.add(t)
+        if t in self.started:
+            for (track,a),(b,mask,lines) in self.cues.items():
+                if track==t and abs(clock-(a+b)/2)<(b-a)/4:
+                    top=0 if lines==2 else 16
+                    actual=pixels[192+top:]
+                    assert np.array_equal((actual>>11)>=27,mask[top:]),(track,a,n,clock)
+                    self.captions.add((t,a))
         if key in self.refs[t]:
             self.seen[t].add(key)
             self.peak=max(self.peak,np.count_nonzero(np.bincount(pixels.ravel())))
-        elif self.seen[t] and np.any(pixels):
+        elif self.seen[t] and np.any(pixels[:192]):
             raise AssertionError(('unexpected movie image',t,n,w,h))
 
     def finish(self):
+        print('captions',len(self.captions))
+        assert self.captions==self.cues.keys(),self.cues.keys()-self.captions
         print('movies',[(k,len(self.seen[k]),len(r)) for k,r in self.refs.items()],'peak',self.peak)
         for t,r in self.refs.items():
             assert self.seen[t]==r.keys(),(t,sorted(r[k] for k in r.keys()-self.seen[t])[:20])

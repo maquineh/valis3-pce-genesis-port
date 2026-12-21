@@ -114,6 +114,86 @@ static const StoryCue story12[] = {
   {0, 0, 0}
 };
 
+static const StoryCue story13[] = {
+  {45, 61, "Are you Rogles, the one"},
+  {61, 81, "Yuko defeated with Valis?"},
+  {86, 98, "I am."},
+  {107, 139, "What do you say? Join me,"},
+  {139, 178, "and you can fight Yuko again."},
+  {187, 208, "I have one question."},
+  {217, 232, "What is it?"},
+  {241, 273, "Lord Glames, what is it\nyou truly seek?"},
+  {277, 299, "Surely you aren't doing this"},
+  {299, 322, "for the people of Dark World."},
+  {350, 370, "So you've seen through me."},
+  {373, 390, "You're right."},
+  {390, 425, "I want the sword of Valis."},
+  {426, 455, "I already wield Leethus."},
+  {455, 483, "With both swords in my hands,\nI can fight God."},
+  {485, 515, "How dare he put us to the test"},
+  {515, 551, "with that other dimension?\nI'll never forgive him!"},
+  {0, 0, 0}
+};
+
+static const StoryCue story14[] = {
+  {10, 46, "As it stands, your Valis sword"},
+  {46, 76, "is no match for Glames."},
+  {85, 136, "But if I unleash the true\npower of Valis,"},
+  {140, 169, "you and the sword"},
+  {169, 195, "must return to God."},
+  {200, 225, "Are you prepared for that?"},
+  {229, 239, "Yes!"},
+  {243, 263, "Even if it costs me my life,"},
+  {264, 289, "if it means defeating Glames!"},
+  {0, 0, 0}
+};
+
+static const StoryCue story15[] = {
+  {107, 136, "So she's unleashed\nits true power."},
+  {144, 187, "Is Leethus calling out\nto the sword of Valis?"},
+  {201, 235, "Yuko, go to Glames."},
+  {244, 287, "And overcome God's trial!"},
+  {0, 0, 0}
+};
+
+static const StoryCue story16[] = {
+  {27, 60, "Lord Glames!\nYou summoned me?"},
+  {66, 105, "Yuko has entered Dark World\nwith the sword of Valis."},
+  {112, 130, "Be on your guard."},
+  {134, 176, "Lord Glames, I swear I'll\nbring you Yuko's head."},
+  {180, 207, "I expect great things of you."},
+  {231, 254, "What if she kills you first?"},
+  {260, 286, "I know how Yuko fights."},
+  {291, 309, "I'm serious."},
+  {314, 330, "Of course!"},
+  {332, 352, "Warriors of Dark World"},
+  {352, 372, "never taste defeat!"},
+  {377, 401, "I look forward to it."},
+  {0, 0, 0}
+};
+
+static const StoryCue story17[] = {
+  {72, 107, "Is this really the city\nthat was once so peaceful?"},
+  {114, 140, "That's Glames' tower!"},
+  {149, 168, "He must be there."},
+  {185, 207, "Sister..."},
+  {210, 238, "The final battle is here\nat last."},
+  {252, 265, "Glames!"},
+  {268, 292, "I'll never forgive you!"},
+  {298, 339, "I can hear the grief and rage\nof all those who died!"},
+  {346, 364, "Yuko has arrived."},
+  {368, 384, "I know."},
+  {390, 430, "Read my fortune. Who will win,\nYuko or me?"},
+  {440, 450, "Yes, my lord."},
+  {458, 488, "No. Forget it."},
+  {497, 533, "I'll decide my own fate."},
+  {0, 0, 0}
+};
+
+static const StoryCue *const middle_chapters[] = {
+  story13, story14, story15, story16, story17
+};
+
 static const StoryCue story18[] = {
   {27, 74, "Someone stronger than me?\nHow interesting."},
   {80, 128, "Yuko...\nWhy do you fight?"},

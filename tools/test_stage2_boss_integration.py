@@ -79,7 +79,7 @@ def main():
     parser.add_argument('--artifacts', type=Path, help='matching game build with symbols')
     args = parser.parse_args()
     from test_story_frames import ActPlayback
-    movie=ActPlayback(13)
+    movie=ActPlayback(args.artifacts or args.cue.parent / "game",13)
     global PLAYER, BOSS_X, BOSS_BOB, BOSS_HP, INTRO, PLAYER_HP, BOSS_CLEAR, FIRE
     artifacts = args.artifacts or args.cue.parent / 'game'
     sym = artifacts / 'build/stg2boss.mmd.elf.sym'
@@ -179,7 +179,7 @@ def main():
 
     def capture_art(frame, video):
         if previous_scene is not None:
-            movie.check(previous_scene,frame,video)
+            movie.check(previous_scene,frame,video,core.retro_get_memory_data(2))
         for name, sample in samples.items():
             if frame == sample[0]:
                 harness.write_png(args.output / (name + '.png'), video)

@@ -23,7 +23,7 @@ def main():
     parser.add_argument('--pal',action='store_true')
     args = parser.parse_args()
     from test_story_frames import ActPlayback
-    movie=ActPlayback(14,15,16)
+    movie=ActPlayback(args.artifacts,14,15,16)
     events=['600:start:4','2250:start:4']+[f'{2060+15*i}:right:4' for i in range(5)]
     start=2450
     widths=[]
@@ -69,7 +69,7 @@ def main():
         assert fmt==2
         colors=np.count_nonzero(np.bincount(np.ndarray((h,w),'<u2',raw,strides=(pitch,2)).ravel()))
         scene=ctypes.c_uint8.from_address(ram+0xf501).value
-        movie.check(scene,n,video)
+        movie.check(scene,n,video,ram)
         symbols=addresses['stage3b' if scene in (22,36) else 'stage3a']
         player=symbols['stage_player']
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value

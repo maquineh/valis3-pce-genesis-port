@@ -265,9 +265,16 @@ $(DISC_PATH)/party.bin: $(RES_PATH)/gfx/party.bin $(RES_PATH)/audio/boss1.pcm
 
 $(BUILD_PATH)/player.mmd: story_layout.s std_init.s story.c $(DISC_PATH)/ipx.mmd
 
-$(STORY_MODULES): $(DISC_PATH)/story%.mmd: $(BUILD_PATH)/player.mmd $(RES_PATH)/gfx/story%.bin
-	@dd if=$< of=$@ bs=8192 conv=sync status=none
-	@cat $(word 2,$^) >> $@
+$(BUILD_PATH)/midplayer.mmd: story_layout.s std_init.s story_mid.c $(DISC_PATH)/ipx.mmd
+
+MID_MOVIES := $(foreach n,13 14 15 16 17,$(DISC_PATH)/story$(n).mmd)
+$(MID_MOVIES): $(BUILD_PATH)/midplayer.mmd
+$(filter-out $(MID_MOVIES),$(STORY_MODULES)): $(BUILD_PATH)/player.mmd
+
+$(STORY_MODULES): $(DISC_PATH)/story%.mmd: $(RES_PATH)/gfx/story%.bin
+	@test "$$(wc -c < $(filter %.mmd,$^))" -le 8192
+	@dd if=$(filter %.mmd,$^) of=$@ bs=8192 conv=sync status=none
+	@cat $(filter %.bin,$^) >> $@
 
 $(DISC_PATH)/story%.ext: $(RES_PATH)/gfx/story%.ext
 	@cp $< $@
