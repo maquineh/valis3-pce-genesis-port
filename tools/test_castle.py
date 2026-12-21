@@ -112,6 +112,9 @@ def main():
     trial_hp=[]
     rotation={}
     volley=[]
+    flying={}
+    impacts=[]
+    flight_ticks=0
     opened={}
     collected={}
     castle_items={}
@@ -129,6 +132,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,video):
+        nonlocal flight_ticks
         nonlocal arrow_start
         if n<2450:
             return
@@ -283,9 +287,34 @@ def main():
                     if 1<=age<=39 and age not in rotation:
                         rotation[age]=byte(symbols['pose'])
                         gx.write_png(args.output/f'mirror-{age}.png',video)
-                    if age==39:
-                        origins.append(word(symbols['enemies']))
-                        volley.append([word(symbols['bolts']+8*i+4) for i in range(3)])
+                    # Regression for the port's three-way spread. Measure game
+                    # updates, since a CD wait can repeat a displayed frame.
+                    def signed(a):
+                        return (word(a)^32768)-32768
+                    if age==39 and len(volley)<2 and not flying:
+                        enemy=symbols['enemies']
+                        origins.append(word(enemy))
+                        direction=-2 if word(player)<word(enemy) else 2
+                        volley.append(n)
+                        for i in range(3):
+                            flying[i]=(word(enemy)+8,word(enemy+2)-8,direction,i-1)
+                    for i,(x,y,vx,vy) in list(flying.items()):
+                        base=symbols['bolts']+8*i
+                        actual=tuple(signed(base+j) for j in range(0,8,2))
+                        if actual==(x,y,vx,vy):
+                            continue
+                        x+=vx
+                        y+=vy
+                        flight_ticks+=1
+                        outside=not (0<=x<256 and 288<=y<480)
+                        hit=-3<=x-word(player)<=19 and -30<=y-word(player+2)<=16
+                        expected=(x,y,0 if outside or hit else vx,vy)
+                        assert actual==expected,(n,i,actual,expected)
+                        if outside or hit:
+                            impacts.append((len(volley),i,'edge' if outside else 'hit'))
+                            del flying[i]
+                        else:
+                            flying[i]=expected
                     # Retreat to the left edge and wait through a full relocation.
                     gap=word(symbols['enemies'])-word(player)
                     if gap>160 and len(volley)<=2:
@@ -367,7 +396,9 @@ def main():
     assert list(rotation.values())==cycle+[0,0,1,1]*3+[0],rotation
     print("Mirror positions",origins[:2],"volleys",volley[:2])
     assert origins[:2]==[176,208],origins
-    assert len(volley)>=2 and all(map(all,volley[:2])),volley
+    print('Mirror projectile updates',flight_ticks,impacts)
+    assert len(volley)==2 and len(impacts)==6 and not flying,volley
+    assert {r[2] for r in impacts}=={'edge','hit'},impacts
     assert any(age==39 and gap>160 for age,gap in distant),distant[-5:]
     assert 12 in trial_hp and trial_hp[-1]==0,trial_hp[-8:]
     assert departure[3][2]>=3822 and departure[3][3]==448
