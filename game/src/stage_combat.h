@@ -125,7 +125,7 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
 #if defined(COAST_WORLD)
       unsigned char damage=i?3:4;
 #elif defined(WATERFALL_ROOM)
-      unsigned char damage=i?4:2;
+      unsigned char damage=i==1?4:2;
 #else
       unsigned char damage=style.contact_damage;
 #endif

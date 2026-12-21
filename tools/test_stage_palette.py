@@ -88,7 +88,7 @@ class StagePaletteTests(unittest.TestCase):
         self.assertLessEqual(len(set(pal[1:16]+pal[17:32]+pal[33:48]+pal[49:])|{0}),61)
         maps = struct.unpack('>4256H',(GFX/'stage2a2_state_maps.bin').read_bytes())
         self.assertLess(max(w&2047 for w in maps), 64)
-        self.assertEqual(len((GFX/'stage2a2_state_actors.bin').read_bytes()),960*32)
+        self.assertEqual(len((GFX/'stage2a2_state_actors.bin').read_bytes()),1000*32)
 
     def test_phase2_actors_use_their_captured_palettes(self):
         import struct

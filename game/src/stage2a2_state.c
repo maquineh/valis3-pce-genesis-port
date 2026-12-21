@@ -1,4 +1,6 @@
 #include "shared.h"
+#define STAGE_WIDE_SLIDE
+#define STAGE_ENEMY_MAX 12
 #include "stage_physics.h"
 #define WATERFALL_ROOM
 #include "stage_combat.h"
@@ -27,12 +29,14 @@ static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 #define PLAYER 64
 #define SCORPION (PLAYER+432)
 #define WINDOW 0xf000
-static u16 camera_y, water, clock_tick;
-static u8 flying,section,crest;
+static u16 camera_y, water;
+static u8 section,crest;
 static u16 cleared;
 #include "coast_scorpion.h"
 static u8 walk_tick, shown_hp, defeated, pose;
-static s16 dart_x, dart_y, dart_v;
+static void hurt(u8 damage);
+static u16 floor_height(u16 x,u16 low,u16 high);
+#include "falls_plants.h"
 extern const u16 falls[];
 static u16 first_row;
 
@@ -75,12 +79,11 @@ static void restart(void)
   camera_y = 2308;
   first_row=999;
   stage_combat_init(&stage_combat, stage_enemies,64,296,48,74,194,184,170,202);
-  flying = 0;
+  plants_reset(1);
   section=255;
   cleared=0;
   scorpion_reset(0);
   defeated = walk_tick = pose = jump_extend = 0;
-  dart_v = 0;
   shown_hp = 255;
 }
 
@@ -92,7 +95,7 @@ static void summit(u16 x)
   stage_player=(StagePhysics){x,144,0,1};
   scorpion_reset(0);
   walk_tick=jump_extend=pose=0;
-  dart_v=0;
+  plants_reset(0);
   stage_enemies[0].alive=stage_enemies[1].alive=0;
 }
 
@@ -151,7 +154,8 @@ static void hurt(u8 damage)
 static void enemies(void)
 {
   if (crest) return;
-  StageEnemy *plant=stage_enemies, *bug=plant+1;
+  StageEnemy *bug=stage_enemies+1;
+  plants_step();
   s16 px=stage_player.x, py=stage_player.y+camera_y;
   static const u16 land[][6]={
     /* Records 39,34,30. Waterfall local Y starts at world row 512. */
@@ -164,33 +168,9 @@ static void enemies(void)
   if (section!=band) {
     section=band;
     defeated=cleared>>(band*3);
-    flying=255;
     pose=0;
     scorpion_reset(loc[2]-8);
     *bug=(StageEnemy){loc[2]-8,0,0,240,12,loc[2] && !(defeated&2),0,0};
-  }
-  u8 upper = !band && camera_y<180;
-  if (upper!=flying) {
-    flying=upper;
-    *plant=(StageEnemy){upper?24:loc[0]-8,0,0,240,2,1,1,0};
-    dart_v=0;
-  }
-  plant->alive=!(defeated & (upper?4:1));
-  if (upper) {
-    if (!plant->hit_flash && plant->alive) {
-      if ((clock_tick&63)==0) plant->direction=px>plant->x;
-      plant->x+=plant->direction?2:-2;
-      if (plant->x<8) { plant->x=8; plant->direction=1; }
-      if (plant->x>232) { plant->x=232; plant->direction=0; }
-    }
-    u8 t=clock_tick&63;
-    plant->y=130+(t<32?t:63-t)*2-camera_y;
-  } else {
-    plant->y=loc[1]-16-camera_y;
-    if (plant->alive && !plant->hit_flash && !dart_v &&
-        (clock_tick%96)==72 && plant->y>48 && plant->y<220) {
-      dart_x=plant->x+8; dart_y=loc[1]-20; dart_v=px<plant->x?-3:3;
-    }
   }
   s16 by=loc[3]-16;
   bug->y=by-camera_y;
@@ -200,18 +180,11 @@ static void enemies(void)
     s16 ahead=bug->direction?dx:-dx;
     if (pose==6 && py>by-36 && py<by+12 && ahead>=0 && ahead<=47) hurt(4);
   }
-  if (dart_v) {
-    dart_x+=dart_v;
-    if (dart_x<0 || dart_x>255) dart_v=0;
-    else if (dart_x>=px && dart_x<=px+16 && dart_y>=py-24 && dart_y<=py+16) {
-      hurt(8); dart_v=0;
-    }
-  }
 }
 
 static void display(void)
 {
-  StageEnemy *bug=stage_enemies+1, *plant=stage_enemies;
+  StageEnemy *bug=stage_enemies+1;
   static const u16 offsets[]={0,48,96,144,192,240,304};
   u8 frame=phase2_pose(&stage_player,stage_combat.attack_flash,walk_tick);
   u8 flip=!stage_combat.facing;
@@ -224,16 +197,7 @@ static void display(void)
   draw_actor(4,bug->hit_flash?896:SCORPION+offsets[action],x,bug->y-48,w,64,2,
              !bug->direction,bug->alive && bug->y>=24 && bug->y<272,8);
   for (u8 i=4;i<8;++i) bios_sprlist[i].priority=0;
-  volatile u16 *sat=(volatile u16 *)&bios_sprlist[8];
-  sat[0]=plant->alive && plant->y>24 && plant->y<232 ? 128+plant->y-8 : 0;
-  sat[1]=0x0f00;
-  sat[2]=0x4000 | (plant->hit_flash ? 944 :
-      1024+(flying?32:0)+((clock_tick>>(flying?2:4))&1)*16);
-  if (flying && plant->direction) sat[2]|=0x0800;
-  sat[3]=120+plant->x;
-  u8 last=8;
-  if (dart_v && dart_y>=camera_y+44)
-    last=stage_items_sprite(last,dart_x-4,dart_y-camera_y-4,ITEM_SPARK,256);
+  u8 last=plants_draw(7);
   stage_items_draw(last,0,0,-camera_y,256);
   bios_copy_sprlist();
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
@@ -265,10 +229,11 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(0),room_tiles,61*16);
   bios_dma_xfer_word_ram(to_vdp_addr(PLAYER*32),room_actors,896*16);
   bios_dma_xfer_word_ram(to_vdp_addr(1024*32),room_actors+896*32,64*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(1280*32),room_actors+960*32,40*16);
   bios_dma_xfer_word_ram(to_vdp_addr(1088*32),(u8 *)(falls+15360),192*16);
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)(room_map+2208),2048);
   restart();
-  clock_tick=water=0;
+  water=0;
   u16 sx=80,sy=172;
   if (engine_resume_position(SCENE_ID,&sx,&sy)) {
     /* New checkpoints use 160px vertical bands. Reserve band zero for old saves. */
@@ -292,7 +257,7 @@ void main(void)
   phase2_reveal((Palette *)room_palette);
   for (;;) {
     bios_vblank_wait_default();
-    ++clock_tick;
+
     water+=2;
     if (stage_combat.game_over) {
       if (stage_combat.death_timer) --stage_combat.death_timer;
@@ -315,7 +280,6 @@ void main(void)
       stage_player.x,stage_player.y,80,172,0,stage_player.slide_timer!=0);
     if (stage_player.slide_timer && stage_combat_slide_power(&stage_combat,stage_enemies,
         stage_player.x,stage_player.y,&stage_player.slide_hit,campaign_items.power)) hit=1;
-    if (!stage_enemies[0].alive) defeated|=flying?4:1;
     if (!stage_enemies[1].alive) defeated|=2;
     cleared|=(u16)(defeated&7)<<(section*3);
     if (attack) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);

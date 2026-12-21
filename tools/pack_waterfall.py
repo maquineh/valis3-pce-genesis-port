@@ -54,26 +54,15 @@ def generate(out=OUT):
     # Keep the beginning of the actor catalogue identical to STG2A.
     actors = bytearray((OUT/'stage2_state_actors.bin').read_bytes())
     assert len(actors)==896*32
-    for pattern in (264,268):
-        plant = np.array(component_pixels(coast['VRAM'],[(0,0,pattern*2,0x1100)],32,32))
-        actors.extend(pack_sprite(np.array([0,6,5,2,4,2,3,4,1,7,8,9,12,13,14,15])[plant].tolist()))
-    # Original two-frame winged attacker, facing left, using the same sprite line.
-    for phase in range(2):
-        fly = np.zeros((32,32),dtype=int)
-        for y in range(32):
-            for x in range(32):
-                wing = (x-21)**2+((y-(8 if phase else 18))*2)**2
-                if wing<=81:
-                    fly[y,x] = 15 if wing<55 and (x+y)%4 else 8
-                body = (x-13)**2+2*(y-17)**2
-                if body<85:
-                    fly[y,x] = 14 if body>60 else 10 if y<16 else 11 if y<19 else 12
-        fly[12:18,4:11] = 3
-        fly[12:15,5:10] = 2
-        fly[13:15,6:8] = 15
-        fly[18:20,3:7] = 14
-        actors.extend(pack_sprite(fly.tolist()))
-    assert len(actors)==960*32
+    # STG2A frames 58..60 and 62..64, followed by seeds 65 and 66.
+    remap=np.array([0,10,11,12,6,7,6,4,2,1,7,8,9,13,14,15])
+    for pattern in (528,560,592,536,568,600):
+        plant=component_pixels(coast['VRAM'],[(0,0,pattern,0x1100)],32,32)
+        actors.extend(pack_sprite(remap[plant].tolist()))
+    for pattern in (552,554):
+        seed=component_pixels(coast['VRAM'],[(0,0,pattern,0)],16,16)
+        actors.extend(pack_sprite(seed))
+    assert len(actors)==1000*32
     (out/'stage2a2_state_tiles.bin').write_bytes(b''.join(tiles))
     (out/'stage2a2_state_actors.bin').write_bytes(actors)
     pal.astype('>u2').tofile(out/'stage2a2_state_pal.bin')

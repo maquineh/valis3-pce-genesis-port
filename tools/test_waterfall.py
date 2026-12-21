@@ -31,6 +31,40 @@ def scorpion_reference():
     return poses[:36]
 
 
+def check_seeds(samples):
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    e=capture((344,1,0,11))
+    e.mem[0x103c3c]=0x60
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=28
+    call(e,0x56d2)
+    write_u16(e,0x2536,0x254f,2848*16)
+    count=0
+    for age in range(1,391):
+        target=samples.get(age,(88,))[0]
+        write_u16(e,0x2568,0x2581,target*16)
+        write_work(e,0x22d0,(age-1)&255)
+        call(e,0x584d)
+        if age not in samples:
+            assert age<10,age
+            continue
+        _,x,pose,parts=samples[age]
+        a=snapshot(e,9)
+        assert (x,(58,59,60,62,63,64)[pose])==(a['x_pixels'],a['current_frame']),(age,x,pose,a['x_pixels'],a['current_frame'])
+        if age>=249:
+            assert len(parts)==4,(age,parts)
+            for i,shot in enumerate(parts):
+                b=snapshot(e,10+i)
+                expected=(b['x_pixels'],b['y_pixels'],b['current_frame'])
+                assert shot==expected,(age,i,shot,expected)
+                count+=1
+    print('Seed samples',count)
+    assert count==568
+
+
 def check_patrols(observed):
     from probe_phase2 import capture
     from probe_castle_actors import call,write_work,write_u16,snapshot
@@ -72,7 +106,11 @@ def main():
     parser.add_argument('--pickup',action='store_true')
     parser.add_argument('--source',action='store_true')
     parser.add_argument('--storm',action='store_true')
+    parser.add_argument('--plants',action='store_true')
     args=parser.parse_args()
+    plant_samples={}
+    plant_seen=set()
+    rest=0
     pause=0
     storm_samples=[{} for _ in range(6)]
     reference=scorpion_reference() if args.source else []
@@ -88,6 +126,7 @@ def main():
     actor={7:(address('sting_tick'),address('pose'))}
     bugs={7:(address('section'),address('scorpion_home'),address('scorpion_x4'),address('stage_enemies')+12)}
     patrols={}
+    plant_age,plant_pose,seeds=map(address,('plant_age','plant_pose','seeds'))
     drops=address('drop_ticks')
     fx=address('pickup_fx')
     observations=[]
@@ -120,7 +159,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,image):
-        nonlocal pause
+        nonlocal pause,rest
         nonlocal target,hold,saved,restored,detour,coast_save,coast_restored,recovery
         if n<2450:
             return
@@ -200,6 +239,24 @@ def main():
         if n<3100 or scene!=fall or colors<10:
             return
         _,_,x,feet,ground,_,_,_=rows[-1]
+        if args.plants:
+            read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
+            for i in range(11):
+                if 0<word(plant_age+2*i)<=287:
+                    plant_seen.add(i)
+            age=word(plant_age)
+            if 286 in plant_samples and age<104:
+                age+=287
+            if 1<=age<=390 and age not in plant_samples:
+                base=bugs[7][-1]-12
+                parts=[(word(b)/4,word(b+2)/2+512,65+int(read(b+9)>=6))
+                       for b in range(seeds,seeds+40,10) if read(b+8)]
+                plant_samples[age]=(x+8,word(base+4)/4,read(plant_pose),parts)
+                if age in (249,264,279,365,390):
+                    gx.write_png(args.output/f'seeds-{age}.png',image)
+            if ground and feet==2256 and rest<355:
+                rest+=1
+                return
         if args.resume and not saved and ground and feet==2080:
             saved=rows[-1]
             for delay,key in [(1,'start'),(341,'down'),(361,'start')]:
@@ -261,6 +318,10 @@ def main():
         print('box',observations[:4],observations[22:27])
         assert any(x<98 and remaining and not spark for _,x,remaining,spark,_ in observations)
         assert any(x>=99 and spark for _,x,remaining,spark,_ in observations)
+    if args.plants:
+        print('Plant records',sorted(plant_seen),len(plant_samples))
+        assert plant_seen==set(range(11))
+        check_seeds(plant_samples)
     if args.storm:
         from pack_coast_storm import SITES,patrol
         from itertools import islice

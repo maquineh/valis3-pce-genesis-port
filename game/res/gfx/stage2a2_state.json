@@ -6,7 +6,7 @@
   "maps_bytes": 8512,
   "tiles_bytes": 1952,
   "pal_bytes": 128,
-  "actor_bytes": 30720,
+  "actor_bytes": 32000,
   "platforms": [
     [
       0,
