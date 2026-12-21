@@ -356,6 +356,18 @@ void main(void)
     stream_camera();
 
     if (stage_player.x >= STAGE_EXIT_X && stage_player.grounded && !stage_combat.game_over) {
+      /* Fade all four banks together before handing Word RAM back. */
+      const u16 *cram=(const u16 *)(res_stage2_state_pal+2);
+      for (s16 level=6;level>=0;--level) {
+        bios_vblank_wait_default();
+        vdp_ctrl_16=VDP_REG_AUTOINC|2;
+        vdp_ctrl_32=CRAM_W;
+        for (u8 i=0;i<64;++i) {
+          u16 c=cram[i];
+          u16 r=(c>>1)&7, g=(c>>5)&7, b=(c>>9)&7;
+          vdp_data_16=((r>level?level:r)<<1)|((g>level?level:g)<<5)|((b>level?level:b)<<9);
+        }
+      }
       bios_vdp_disp_disable();
       engine_transition_scene(FILE_STAGE2A2_MMD, FILE_STAGE2A2_MMD, 80, 172,
                               &next_module);

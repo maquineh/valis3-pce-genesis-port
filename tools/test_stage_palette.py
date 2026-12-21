@@ -41,13 +41,30 @@ class StagePaletteTests(unittest.TestCase):
                 used = {index for line, index, _ in palette_pixels(tiles, maps) if line == 3}
                 self.assertFalse(used & RESERVED, (stage, used))
 
+    def test_waterfall_packing(self):
+        import tempfile
+        import pack_waterfall
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            pack_waterfall.generate(Path(tmp))
+            for kind in ('pal','maps','tiles','actors'):
+                name = 'stage2a2_state_' + kind + '.bin'
+                self.assertEqual((Path(tmp)/name).read_bytes(), (GFX/name).read_bytes())
+        pal = struct.unpack('>64H', (GFX/'stage2a2_state_pal.bin').read_bytes())
+        self.assertEqual((GFX/'stage2a2_state_pal.bin').read_bytes()[32:],
+                         (GFX/'stage2_state_pal.bin').read_bytes()[32:])
+        self.assertLessEqual(len(set(pal[1:16]+pal[17:32]+pal[33:48]+pal[49:])|{0}),61)
+        maps = struct.unpack('>4256H',(GFX/'stage2a2_state_maps.bin').read_bytes())
+        self.assertLess(max(w&2047 for w in maps), 64)
+        self.assertEqual(len((GFX/'stage2a2_state_actors.bin').read_bytes()),960*32)
+
     def test_phase2_actors_use_their_captured_palettes(self):
         import struct
         from extract_state import load, find_var
         from pce2md import pce_color_to_md
         for stage, source, enemy_line, enemy_frames in (
-                ('stage2a2_state', ROOT / 'states' / (STEM + '.mc1'), 0, 4),
-                ('stage2b_state', ROOT / (STEM + '.mc2'), 2, 3)):
+
+                ('stage2b_state', ROOT / (STEM + '.mc2'), 2, 3),):
             with self.subTest(stage=stage):
                 raw = find_var(load(source), b'color_table')
                 colors = [pce_color_to_md(v) for v in struct.unpack('<512H', raw)]
@@ -56,7 +73,7 @@ class StagePaletteTests(unittest.TestCase):
                 self.assertEqual(list(pal[32:]), colors[off:off + 16] + colors[336:352])
                 actors = (GFX / (stage + '_actors.bin')).read_bytes()
                 poses = [actors[i:i + 1536] for i in range(0, len(actors), 1536)]
-                self.assertEqual(len(set(poses)), 4 + enemy_frames)
+                self.assertEqual(len(set(poses)), 9 + enemy_frames)
                 self.assertTrue(all(len(frame) == 1536 and any(frame) for frame in poses))
                 maps = (GFX / (stage + '_maps.bin')).read_bytes()
                 self.assertEqual(len(maps), 64 * 28 * 2)

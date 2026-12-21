@@ -10,7 +10,12 @@
 
 typedef struct {
   u16 x;
-  u8 y, kind, room, boxed;
+#ifdef WATERFALL_ROOM
+  u16 y;
+#else
+  u8 y;
+#endif
+  u8 kind, room, boxed;
 } StagePickup;
 
 /* World-space placements for the playable layouts in this build. */
@@ -18,7 +23,9 @@ typedef struct {
 #define ITEM_CRATE(x,y,kind) {x,y,kind,0,1}
 static const StagePickup stage_pickup_layout[][3] = {
   [FILE_STAGE2_MMD] = {ITEM_CRATE(280,104,ITEM_SMALL_MP), ITEM_CRATE(408,104,ITEM_POWER), ITEM_CRATE(568,88,ITEM_HEAL)},
-  [FILE_STAGE2A2_MMD] = {ITEM_CRATE(120,164,ITEM_SPEED), PICKUP(176,164,ITEM_RECOVER), PICKUP(340,164,ITEM_LARGE_MP)},
+#ifdef WATERFALL_ROOM
+  [FILE_STAGE2A2_MMD] = {ITEM_CRATE(72,344,ITEM_SPEED), ITEM_CRATE(88,280,ITEM_RECOVER), ITEM_CRATE(80,136,ITEM_LARGE_MP)},
+#endif
   [FILE_STAGE2B_MMD] = {PICKUP(96,120,ITEM_FIRE), PICKUP(168,120,ITEM_SMALL_MP), PICKUP(296,120,ITEM_1UP)},
   [FILE_STAGE2C_MMD] = {PICKUP(148,48,ITEM_ICE), PICKUP(216,48,ITEM_HEAL), PICKUP(360,48,ITEM_LARGE_MP)},
   [FILE_STAGE2C_GREEN_MMD] = {PICKUP(96,112,ITEM_SMALL_MP), PICKUP(150,112,ITEM_FIRE), PICKUP(190,112,ITEM_HEAL)},
@@ -114,6 +121,9 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
 
 static inline u8 stage_items_sprite(u8 last, s16 x, s16 y, u8 kind, u16 width)
 {
+#ifdef WATERFALL_ROOM
+  if (y<40) return last;
+#endif
   if (last >= 63 || x < -7 || x >= (s16)width || y < 0 || y >= 224) return last;
   u8 slot = last + 1;
   u16 tile = pickup_scene == FILE_STAGE1A_MMD ? STG1A_ITEM_TILE : STAGE_ITEM_TILE;

@@ -1,12 +1,62 @@
 {
-  "screens": 2,
-  "screen_rows": 28,
+  "tiles": 61,
   "screen_cols": 32,
-  "tiles": 174,
-  "tiles_bytes": 5568,
-  "maps_bytes": 3584,
+  "screen_rows": 64,
+  "hud_rows": 5,
+  "maps_bytes": 8512,
+  "tiles_bytes": 1952,
   "pal_bytes": 128,
-  "source": "states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc1",
-  "actor_bytes": 19968,
-  "enemy_pce_palette": 0
+  "actor_bytes": 30720,
+  "platforms": [
+    [
+      0,
+      224,
+      472
+    ],
+    [
+      160,
+      224,
+      408
+    ],
+    [
+      64,
+      128,
+      376
+    ],
+    [
+      32,
+      96,
+      312
+    ],
+    [
+      32,
+      96,
+      248
+    ],
+    [
+      144,
+      208,
+      248
+    ],
+    [
+      160,
+      224,
+      200
+    ],
+    [
+      64,
+      128,
+      168
+    ],
+    [
+      192,
+      224,
+      136
+    ],
+    [
+      128,
+      240,
+      88
+    ]
+  ]
 }

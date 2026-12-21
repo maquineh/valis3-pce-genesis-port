@@ -3903,3 +3903,9 @@ O estado local mc0 fornece os sete quadros do escorpião em CDRAM $ae87 a $af0a 
 T54 travou na saída da conversa por um acesso desalinhado na lista de sprites. T55 corrigiu a gravação em palavras de 16 bits. T56 corrigiu a posição da câmera e a estocada. A VRAM usa 0–152 para o cenário, 153–584 para a protagonista, 585–632 e 1024–1439 para inimigos, 633–855 para o encontro e itens a partir de 960.
 
 Em build/stg1a-rooftops-20261212, stg2a_layers56-3 e stg2a_layers56pal-3 passaram nos quatro pousos, sete poses, mergulho, retorno e testes de dano. Pico de 54 cores em 1.789 quadros NTSC e 1.569 PAL, nos quadros 3984 e 3764. O teste stage_floor_alignment56-2 passou desde os telhados até o retorno após queda em NTSC. Próxima revisão — conferir a passagem para STG2A2 e a cadência com outra captura. Sem teste em console físico.
+
+## T58 — cachoeira vertical
+
+Base checkpoint/2026-12-01-frames, 4a8258e. A [referência](https://www.youtube.com/watch?v=ig4Rs-nOp78&t=911s) mostra uma transição escura e plataformas em zigue-zague. A rota do port foi condensada. O estado mc1 fornece a água e as pedras, o mc0 fornece os quadros da planta e do escorpião. O voador verde foi redesenhado. O mapa e as temporizações são estimativas. O plano A acompanha a altura e o B usa metade do deslocamento com corrente contínua. A saída no alto leva à floresta.
+
+Genesis Plus GX em build/stg1a-rooftops-20261212/waterfall58-3 e waterfall58pal-3. Na primeira rota faltou vida ao enfrentar o escorpião. O teste final coleta recuperação e registra oito alturas de pouso, da costa até a saída. Pico de 54 cores na cachoeira e 55 disponíveis. Seis testes de paleta passaram. Continuar a revisão das cenas seguintes e do vídeo da história. Sem teste físico.

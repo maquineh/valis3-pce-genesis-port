@@ -116,5 +116,6 @@ def generate(name, source, forest):
 
 
 if __name__ == '__main__':
-    generate('stage2a2_state', ROOT / 'states' / (STEM + '.mc1'), False)
+    import pack_waterfall
+    pack_waterfall.generate()
     generate('stage2b_state', ROOT / (STEM + '.mc2'), True)
