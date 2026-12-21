@@ -5,6 +5,8 @@ typedef struct { u16 age; u8 kind,id,phase,anger,frame; } KeepActor;
 typedef struct { s16 x,y,dy,vy; u8 age; } Seed;
 static KeepActor guards[STAGE_ENEMY_MAX];
 static Seed seeds[6];
+typedef struct { s16 x,y; s8 dx; u8 pose; } KeepBolt;
+static KeepBolt bolts[4];
 static s8 seed_dx[6];
 static u8 spent[28];
 
@@ -33,11 +35,22 @@ static u8 tower_overlap(s16 x,s16 y,const KeepBox *b,s16 px,s16 py,s16 w,s16 h)
   return dx>=-w && dx<=w && dy>=-h && dy<=h;
 }
 
+static u8 keep_slide(u8 i,s16 px,s16 py)
+{
+  return tower_overlap(enemies[i].x+8,enemies[i].y+16,&tower_body(guards[i].kind)->contact,
+                       px+8,py+8,3,8);
+}
+
+static u8 low_pose(void)
+{
+  return stage_player.grounded && (bios_joy1_hold&PAD_DOWN);
+}
+
 static u8 keep_contact(u8 i,s16 px,s16 py)
 {
   const KeepBody *b=tower_body(guards[i].kind);
   if (enemies[i].hit_flash || !tower_overlap(enemies[i].x+8,enemies[i].y+16,&b->contact,
-                                            px+8,py,3,14)) return 0;
+                                            px+8,py-(low_pose()?0:8),3,low_pose()?14:22)) return 0;
   return tower_damage(guards[i].kind);
 }
 
@@ -53,6 +66,7 @@ static void clear_guards(void)
   for (u8 i=0;i<28;++i) spent[i]=0;
   for (u8 i=0;i<STAGE_ENEMY_MAX;++i) guards[i].kind=enemies[i].alive=0;
   for (u8 i=0;i<6;++i) seeds[i].age=0;
+  for (u8 i=0;i<4;++i) bolts[i].dx=0;
 }
 
 static void scatter(StageEnemy *e)
@@ -80,6 +94,36 @@ static void tower_hurt(u8 kind)
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
 
+/* $8C56 emits effect 5 at frame $3C with 30 updates remaining.
+ * $6140 starts 48px forward and 33px above the feet. */
+static void fire_bolt(const StageEnemy *e)
+{
+  for (u8 i=0;i<4;++i) if (!bolts[i].dx) {
+    KeepBolt *b=&bolts[i];
+    b->x=2*(e->x+8)+(e->direction?96:-96);
+    b->y=e->y-17;
+    b->dx=e->direction?3:-3;
+    b->pose=0;
+    return;
+  }
+}
+
+static void bolts_step(void)
+{
+  const KeepBox box={0,0,8,4};
+  for (u8 i=0;i<4;++i) {
+    KeepBolt *b=&bolts[i];
+    if (!b->dx) continue;
+    b->x+=b->dx;
+    if (++b->pose==3) b->pose=0;
+    s16 x=b->x>>1;
+    if (x<camera_x-16 || x>=camera_x+272 || b->y<camera_y-16 || b->y>=camera_y+240)
+      b->dx=0;
+    else if (tower_overlap(x,b->y,&box,stage_player.x+8,stage_player.y-(low_pose()?0:8),
+                           3,low_pose()?14:22)) tower_hurt(0);
+  }
+}
+
 static void seeds_step(void)
 {
   for (u8 i=0;i<6;++i) {
@@ -93,7 +137,7 @@ static void seeds_step(void)
     if (++s->age>144 || x<0 || x>=512 || y<0 || y>=2560 ||
         (s->vy>0 && support(x,y-2,y))) { s->age=0; continue; }
     if (!stage_combat.invulnerable && !stage_player.slide_timer &&
-        tower_overlap(x,y,&tower_body(0)->contact,stage_player.x+8,stage_player.y,3,14)) {
+        tower_overlap(x,y,&tower_body(0)->contact,stage_player.x+8,stage_player.y-(low_pose()?0:8),3,low_pose()?14:22)) {
       s->age=0;
       tower_hurt(0);
     }
@@ -105,6 +149,7 @@ static void tower_step(void)
   if (room==2) return;
   const KeepRecord *records=(const KeepRecord *)(keep_actors+844*32);
   seeds_step();
+  bolts_step();
   for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
     StageEnemy *e=&enemies[i];
     KeepActor *a=&guards[i];
@@ -179,10 +224,7 @@ static void tower_step(void)
       }
       if (t>=120) {
         a->frame=t<126?59:60;
-        if (t==126 && dy>=-32 && dy<=12) {
-          s16 reach=e->direction?dx:-dx;
-          if (reach>=0 && reach<=60) tower_hurt(a->kind);
-        }
+        if (t==128) fire_bolt(e);
         if (t>=158) { a->age=1; a->frame=56; }
         continue;
       }

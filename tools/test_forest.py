@@ -18,6 +18,8 @@ def tower_damage_reference(cham):
     assert emu.cpu.mpr[3]==0x81
     emu.mem[0x103c3c]=0x60
     data=(Path(__file__).resolve().parents[1]/'game/res/gfx/keep_actors.bin').read_bytes()
+    for j in range(51):
+        write_work(emu,0x2a16+j,0)
     amounts=set()
     for i,kind in enumerate((0,3,4,5)):
         for j in range(24):
@@ -30,23 +32,50 @@ def tower_damage_reference(cham):
         assert data[off+4:off+8]==bytes(emu.read(a+9) for a in (0x267c,0x2695,0x26ae,0x26c7))
         hit=data[off+8]+int(cham)
         amounts.add(hit)
-        for axis,radius in enumerate((w+3,h+14)):
-            for side in (-1,1):
-                for outside in (0,1):
-                    dx=x+(side*(radius+outside) if axis==0 else 0)
-                    dy=y+16+(side*(radius+outside) if axis==1 else 0)
-                    for a,v in ((0x238d,24),(0x24eb,0),(0x2398,0),(0x23a0,0),(0x2026,0),
-                                (0x2378,int(cham)),(0x23d9+9,128),(0x246f+9,42)):
-                        write_work(emu,a,v)
-                    write_u16(emu,0x2536,0x254f,4096+16*dy)
-                    write_u16(emu,0x2568,0x2581,4096+16*dx)
-                    write_u16(emu,0x2870+9,0x2889+9,4096)
-                    write_u16(emu,0x283e+9,0x2857+9,4096)
-                    call(emu,0xc262)
-                    expected=(24,0) if outside else (24-hit,90)
-                    actual=emu.read(0x238d),emu.read(0x24eb)
-                    assert actual==expected,(kind,dx,dy,actual,expected)
+        for center,extent in ((24,22),(16,14),(8,8)):
+            for axis,radius in enumerate((w+3,h+extent)):
+                for side in (-1,1):
+                    for outside in (0,1):
+                        dx=x+(side*(radius+outside) if axis==0 else 0)
+                        dy=y+center+(side*(radius+outside) if axis==1 else 0)
+                        for a,v in ((0x238d,24),(0x24eb,0),(0x2021,0),(0x2398,int(center==8)),(0x26f9+9,12),(0x24ec+9,0),(0x23a0,0),(0x2026,16 if center==16 else 0),
+                                    (0x2378,int(cham)),(0x23d9+9,128),(0x246f+9,42)):
+                            write_work(emu,a,v)
+                        write_u16(emu,0x2536,0x254f,4096+16*dy)
+                        write_u16(emu,0x2568,0x2581,4096+16*dx)
+                        write_u16(emu,0x2870+9,0x2889+9,4096)
+                        write_u16(emu,0x283e+9,0x2857+9,4096)
+                        call(emu,0xc23c)
+                        expected=(24,0) if outside else (24-hit,90)
+                        actual=emu.read(0x238d),emu.read(0x24eb)
+                        if center==8:
+                            expected=(12,0) if outside else (9,10)
+                            actual=emu.read(0x26f9+9),emu.read(0x24ec+9)
+                        assert actual==expected,(kind,dx,dy,actual,expected)
     return amounts
+
+
+def tower_bolt_reference(left):
+    from probe_castle_actors import call,write_work,write_u16
+    from probe_phase2 import capture
+    emu=capture((424,0,0,8))
+    emu.mem[0x103c3c]=0x60
+    for i in range(51):
+        write_work(emu,0x2a16+i,0)
+    write_work(emu,0x23f2+9,128 if left else 0)
+    for lo,hi in ((0x2870+9,0x2889+9),(0x283e+9,0x2857+9)):
+        write_u16(emu,lo,hi,4096)
+    write_u16(emu,0x29e6,0x29e7,2048)
+    write_u16(emu,0x29e8,0x29e9,2048)
+    emu.cpu.x=9
+    emu.cpu.a=5
+    call(emu,0x6140)
+    for t in range(48):
+        def offset(a):
+            return (emu.read(a+26)+256*emu.read(a+77)-4096)//8
+        assert emu.read(0x2a16+26)
+        yield offset(0x2dac),offset(0x2e12)//2
+        call(emu,0x62ad)
 
 
 def tower_reference():
@@ -196,6 +225,10 @@ def main():
     motion=[]
     if args.keep:
         damage_seen=set()
+        bolts={}
+        flight_steps=set()
+        slide_frames=set()
+        slide_hits=set()
         tower_ids=set()
         tower_frames=set()
         seed_samples=set()
@@ -203,6 +236,7 @@ def main():
         cycles_seen={3:set(),4:set(),5:set()}
         if args.source:
             damage_expected=tower_damage_reference(args.cham)
+            bolt_ref=[list(tower_bolt_reference(left)) for left in (False,True)]
             tower_cycles,volley=tower_reference()
         from test_story_frames import ActPlayback
         movie=ActPlayback(args.artifacts,13)
@@ -275,6 +309,30 @@ def main():
                         assert tower_cycles[kind][j]==frame,(n,index,kind,age,frame)
                         cycles_seen[kind].add(j)
                 if args.source:
+                    for i in range(4):
+                        ptr=keep['bolts']+6*i
+                        speed=byte(ptr+4)
+                        if not speed:
+                            bolts.pop(i,None)
+                            continue
+                        bx,by=word(ptr),word(ptr+2)
+                        if i not in bolts:
+                            for j in range(8):
+                                g=keep['guards']+8*j
+                                if byte(g+2)==5 and word(g)==129:
+                                    enemy=keep['enemies']+12*j
+                                    ex,ey=2*(word(enemy)+8),word(enemy+2)+16
+                                    if ((bx-ex)&65535)==(bolt_ref[speed>127][0][0]&65535) and by==ey-33:
+                                        bolts[i]=(ex,ey,0,bx)
+                                        break
+                        if i in bolts:
+                            ex,ey,t,last=bolts[i]
+                            t+=int(bx!=last)
+                            if t<48:
+                                dx,dy=bolt_ref[speed>127][t]
+                                assert (bx,by)==((ex+dx)&65535,ey+dy)
+                                flight_steps.add(t)
+                            bolts[i]=(ex,ey,t,bx)
                     for i in range(6):
                         s=keep['seeds']+10*i
                         j=byte(s+8)-1
@@ -308,8 +366,15 @@ def main():
                 if hold>0:
                     keys.add((n+1,gx.BUTTONS['b']))
             if scene in (8,40):
+                if x==194 and word(player+6):
+                    keys.update((n+1,gx.BUTTONS[k]) for k in ('down','b'))
+                if byte(player+8):
+                    slide_frames.add(byte(player+8))
+                    assert byte(keep['enemies']+8)==(9 if byte(player+10) else 12)
+                    if byte(player+10):
+                        slide_hits.add(byte(player+10))
                 keys.add((n+1,gx.BUTTONS['right']))
-            if n%18==0:
+            if n%18==0 and scene not in (8,40):
                 keys.add((n+1,gx.BUTTONS['a']))
             return
         if args.keep and scene==20:
@@ -431,7 +496,9 @@ def main():
         if args.source:
             assert all(cycles_seen[k]==set(range(len(v))) for k,v in tower_cycles.items())
             assert len(seed_samples)==88
-            print('Tower damage',sorted(damage_seen))
+            print('Tower damage',sorted(damage_seen),'bolt',len(flight_steps),'slide',len(slide_frames),'hit masks',sorted(slide_hits))
+            assert flight_steps==set(range(48))
+            assert slide_frames==set(range(1,18)) and slide_hits=={1}
             assert damage_seen==damage_expected
     elif args.resume:
         assert [c for _,c in changes]==[4,37,1,38 if args.cham else 37,39 if args.cham else 6]

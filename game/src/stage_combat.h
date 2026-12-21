@@ -47,6 +47,7 @@ static void stage_combat_init(volatile StageCombat *c, StageEnemy *e,
 }
 
 #ifdef KEEP_WORLD
+static unsigned char keep_slide(unsigned char i,short px,short py);
 static unsigned char keep_contact(unsigned char i,short px,short py);
 static unsigned char keep_target(unsigned char i,short left,short right,short y,short h);
 #endif
@@ -143,13 +144,18 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
   for (i=0; i<STAGE_ENEMY_MAX; ++i) {
     if (!e[i].alive || (*hit_mask & (1u << i))) continue;
 #ifdef KEEP_WORLD
-    if (keep_target(i,(short)px-4,(short)px+20,py+12,4)) {
+    if (!e[i].hit_flash && keep_slide(i,px,py)) {
 #else
     if (py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
         (short)px - 4 < e[i].x + 16 && (short)px + 20 > e[i].x) {
 #endif
+#ifdef KEEP_WORLD
+      e[i].hp=e[i].hp>3?e[i].hp-3:0;
+      e[i].hit_flash=10;
+#else
       e[i].hp = e[i].hp > power ? e[i].hp - power : 0;
       e[i].hit_flash=6;
+#endif
       if (!e[i].hp) e[i].alive=0;
       *hit_mask |= (unsigned char)(1u << i);
       hit=1;

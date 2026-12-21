@@ -149,6 +149,8 @@ def actor_tiles(sector,block,forest=False):
         pose(60,80,48,16,48)
         pose(0x41,32,64,16,64)
         pose(0x40,64,64,24,64)
+        pose(62,32,32,20,16)
+        pose(63,16,32,8,16)
     elif sector==464:
         for f in range(0x36,0x39):
             pose(f,32,48,16,48)

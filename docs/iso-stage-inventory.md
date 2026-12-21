@@ -383,11 +383,20 @@ impacts, patrol turns, every attack branch or weapon reach.
 These remain adaptations, as do the room activation margins.
 
 Sector 424 supplies separate contact and target rectangles from
-template offsets 4 through 11. The standing player uses half-extents
-3 and 14, centered 16 pixels above the feet. The source test probes
-each contact edge and one pixel beyond it via $C262, with the sound
+template offsets 4 through 11. Player contact has a horizontal half-width of 3. Standing uses a
+center 24 pixels above the feet with a half-height of 22. Low posture
+uses 16 and 14, sliding uses 8 and 8. The source test probes each
+contact edge and one pixel beyond it via $C23C, with the sound
 driver stubbed in the isolated emulator. It also compares the packed
 target fields to the loaded actor. Projectiles and enemies deal 2 to
 4 HP to Yuko and 3 to 5 HP to Cham. The regional pad tests observed
 all three amounts per character and a 90-update recovery counter.
-The melee extension and slide geometry remain adaptations.
+The slide inflicts 3 damage via the contact rectangle and uses a
+10-update enemy hit timer. The port still limits each enemy to one
+hit per slide. The close guard strike is an approximation.
+
+At $8C56 the long-range guard emits effect 5 two updates into frame
+$3C. The shot starts 48 pixels forward and 33 above the feet. It
+moves 1.5 pixels per update using frames $3E and $3F. The route
+checks the first 48 positions against $6140 and $62AD. The isolated
+reference advances in open space. It does not test terrain clipping.

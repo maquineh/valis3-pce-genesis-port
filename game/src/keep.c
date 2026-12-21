@@ -94,7 +94,7 @@ static void move(void)
   if ((pad&PAD_DOWN) && (bios_joy1_hit&PAD_B)) stage_slide_start(p,stage_combat.facing);
   if (p->slide_timer) {
     x+=p->slide_dir?3:-3;
-    --p->slide_timer;
+
   } else {
     if (pad&PAD_LEFT) x-=2;
     if (pad&PAD_RIGHT) x+=2;
@@ -192,6 +192,8 @@ static void load(void)
   u8 *actor=cham?(u8 *)(keep_cham+16):room==2?(u8 *)(keep_valna+16):keep_actors;
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),actor,(cham?240:288)*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(1000*32),keep_actors+844*32+28*6+36,24*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   /* Split actor art around UI tiles and the end of the shaft map. */
   bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT*32),keep_actors+288*32,316*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -287,6 +289,7 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
+  if (stage_player.slide_timer) --stage_player.slide_timer;
   if (attack && stage_combat.attack_flash==7)
     engine_audio_command(CMD_PLAY_SFX,cham?CITY_SFX_WHIP:CITY_SFX_SWORD);
   if (hit || stage_combat.hp<old)
@@ -364,6 +367,13 @@ static void draw(void)
         piece(slot++,tile+8*h,ex+(flip?-64:48),y,2,h,flip);
       }
     }
+  }
+  for (u8 i=0;i<4;++i) {
+    KeepBolt *b=&bolts[i];
+    if (!b->dx) continue;
+    u8 flip=b->dx<0,small=b->pose==2;
+    piece(6+i,small?1016:1000,(b->x>>1)-camera_x-(small?8:flip?12:20),
+          b->y-camera_y-16,small?2:4,4,flip);
   }
   for (u8 i=0;i<6 && slot<56;++i) {
     Seed *s=&seeds[i];
