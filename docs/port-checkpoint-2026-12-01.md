@@ -3909,3 +3909,26 @@ Em build/stg1a-rooftops-20261212, stg2a_layers56-3 e stg2a_layers56pal-3 passara
 Base checkpoint/2026-12-01-frames, 4a8258e. A [referência](https://www.youtube.com/watch?v=ig4Rs-nOp78&t=911s) mostra uma transição escura e plataformas em zigue-zague. A rota do port foi condensada. O estado mc1 fornece a água e as pedras, o mc0 fornece os quadros da planta e do escorpião. O voador verde foi redesenhado. O mapa e as temporizações são estimativas. O plano A acompanha a altura e o B usa metade do deslocamento com corrente contínua. A saída no alto leva à floresta.
 
 Genesis Plus GX em build/stg1a-rooftops-20261212/waterfall58-3 e waterfall58pal-3. Na primeira rota faltou vida ao enfrentar o escorpião. O teste final coleta recuperação e registra oito alturas de pouso, da costa até a saída. Pico de 54 cores na cachoeira e 55 disponíveis. Seis testes de paleta passaram. Continuar a revisão das cenas seguintes e do vídeo da história. Sem teste físico.
+
+## T69 movie presentation
+
+The old streams reused live tiles on 120 updates. Genesis Plus GX NTSC
+showed 330 distinct changes in the opening which matched no decoded
+image on the corresponding track. The packer now protects the visible
+slots, and the player stages the map and palette in main RAM for VBlank.
+PAL V28 can report line $E0 twice, so the player also waits for active
+video before allowing another presentation.
+
+Run `tools/verify_story_stream.py game/res/gfx` with NumPy and python-lz4.
+Its optional `--output` mode transcodes a separate copy and compares the
+decoded ticks, palettes, lines and tile contents. All 1050 update records
+survived transcoding. The track 09 stream was already safe and unchanged.
+
+T69 PAL and NTSC passed `tools/test_story_frames.py` and
+`tools/test_story_subtitles.py` both normally and with `--rescue`.
+The image test compares the top 192 lines against the decoded RGB565
+images for each track and counts colors across all 224 lines. All 386
+distinct opening images and 96 rescue images appeared with no unmatched
+changes during playback. Peak counts were 24 and 22 respectively.
+The subtitle test samples the central portion of all 81 cues. These are
+image and cue coverage checks, not a frame-accurate audio sync measurement.

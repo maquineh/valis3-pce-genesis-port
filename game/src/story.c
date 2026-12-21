@@ -9,6 +9,9 @@ extern u8 next_module;
 
 /* The packer uses a rolling LZ4 dictionary shared by successive updates. */
 static u16 history_words[48128 / 2];
+/* Tile patterns stream into unreferenced slots. Keep the next visible
+ * name table and CRAM image in main RAM until a single vertical blank. */
+static u16 next_map[32*28], next_cram[64];
 static u16 used;
 static u16 last_timer;
 static u32 elapsed;
@@ -130,11 +133,11 @@ static void upload(const u16 *data, u16 words)
   while (data < end) {
     u16 address = *data++, count = *data++;
     if (address == 0xffff) {
-      vdp_ctrl_32 = CRAM_W;
-      /* Captions use white at line 3, index 15. The encoder leaves this
-       * entry black or white during speech. Keep other colours intact. */
-      for (u16 i = 0; i < count; ++i)
-        vdp_data_16 = i == 63 && !data[i] ? 0xeee : data[i];
+      for (u16 i=0;i<count;++i)
+        next_cram[i]=i==63 && !data[i] ? 0xeee : data[i];
+    } else if (address>=0xc000) {
+      u16 *dest=next_map+((address-0xc000)>>1);
+      for (u16 i=0;i<count;++i) dest[i]=data[i];
     } else if (count < 16) {
       vdp_ctrl_32 = to_vdp_addr(address) | VRAM_W;
       for (u16 i = 0; i < count; ++i) vdp_data_16 = data[i];
@@ -145,6 +148,20 @@ static void upload(const u16 *data, u16 words)
     data += count;
   }
   enable_interrupts();
+}
+
+static void present(void)
+{
+  /* In H32 the 1792-byte table and 128-byte palette fit in VBlank.
+   * Poll the counter because a BIOS wait can return during active video. */
+  while ((vdp_hvcounter_v & 0xfc) != 0xe0) {}
+  disable_interrupts();
+  bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),(const u8 *)next_map,896);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  vdp_ctrl_32=CRAM_W;
+  for (u16 i=0;i<64;++i) vdp_data_16=next_cram[i];
+  enable_interrupts();
+
 }
 
 void main(void)
@@ -163,6 +180,7 @@ void main(void)
   bios_vdp_disp_disable();
   bios_clear_vram();
   elapsed = used = 0;
+  for (u16 i=0;i<896;++i) next_map[i]=0;
   caption_init();
   /* Movie tile zero changes during playback. Use the space glyph in
    * the window gutters, including the rows between and below lines. */
@@ -177,13 +195,7 @@ void main(void)
     u16 tick = *record++, blocks = *record++;
     /* The PCE frame lasts about 544 stopwatch ticks (59.83 Hz). */
     u32 deadline = (u32)tick * 544;
-    while (elapsed < deadline) {
-      bios_vblank_wait_default();
-      update_time();
-      caption_step(&cue, &visible);
-      if (bios_joy1_hit & PAD_START) { skip = 1; break; }
-    }
-    if (skip || !blocks) break;
+    u16 has_frame=blocks;
     if (blocks == 0xffff) {
       grant_2m();
       engine_audio_command(CMD_STORY_REFILL, 0);
@@ -192,7 +204,8 @@ void main(void)
       update_time();
       continue;
     }
-    while (blocks--) {
+    while (blocks) {
+      --blocks;
       u16 compressed = *record++, size = *record++;
       const u16 *data = unpack((const u8 *)record, size);
       update_time();
@@ -203,12 +216,23 @@ void main(void)
       caption_step(&cue, &visible);
       record += (compressed + 1) / 2;
     }
-    if (!revealed) {
+    /* Decode ahead of the deadline while the previous frame stays intact. */
+    while (elapsed < deadline) {
       bios_vblank_wait_default();
-      bios_vdp_disp_enable();
-      revealed = 1;
       update_time();
+      caption_step(&cue,&visible);
+      if (bios_joy1_hit & PAD_START) { skip=1; break; }
     }
+    if (skip || !has_frame) break;
+    present();
+    if (!revealed) {
+      bios_vdp_disp_enable();
+      revealed=1;
+    }
+    /* PAL V28 reports $E0 twice in one blank. Wait for active video before
+     * allowing another presentation, even when the next change is CRAM-only. */
+    while ((u8)(vdp_hvcounter_v-8) >= 0xc0) {}
+    update_time();
   }
   engine_stop_cdda();
   bios_vdp_disp_disable();

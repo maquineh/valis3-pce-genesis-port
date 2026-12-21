@@ -1,4 +1,4 @@
-"""Check every English subtitle against the actual NTSC Genesis Plus GX image."""
+"""Check every English subtitle against the actual Genesis Plus GX image."""
 import argparse
 import ast
 import ctypes as ct
@@ -49,12 +49,14 @@ def main():
     for name in ('core', 'system', 'cue', 'artifacts', 'output'):
         parser.add_argument('--'+name, required=True, type=Path)
     parser.add_argument('--rescue', action='store_true')
+    parser.add_argument('--pal', action='store_true')
     args = parser.parse_args()
     sym = (args.artifacts/'build/player.mmd.elf.sym').read_text()
     timer = int(re.search(r'^(\w+) b elapsed$', sym, re.M)[1], 16) & 65535
     events = ['600:start:4', '2325:start:4']
     if args.rescue:
-        events += ['2230:left:4', '2255:left:4', '2280:left:4', *ROOF_EVENTS]
+        from stg1a_roof_route import pal_roof
+        events += ['2230:left:4', '2255:left:4', '2280:left:4', *(pal_roof() if args.pal else ROOF_EVENTS)]
     cues = {n: [] for n in ([12] if args.rescue else range(6, 12))}
     for n, start, end, mask, rows in subtitles():
         if n in cues:
@@ -105,7 +107,7 @@ def main():
 
     sys.argv = ['test', '--core', str(args.core), '--system', str(args.system),
                 '--cue', str(args.cue), '--output', str(args.output),
-                '--script-only', '--expect-video', 'ntsc', '--frames',
+                '--script-only', '--expect-video', 'pal' if args.pal else 'ntsc', '--frames',
                 '12500' if args.rescue else '17300', '--no-audio-file']
     for event in events:
         sys.argv.extend(['--event', event])

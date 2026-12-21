@@ -115,35 +115,47 @@ def blocks(commands, history):
 
 
 def pack(directory, start, stop, step, disc_track, output):
+    def frames():
+        prev_cells = None
+        for tick in range(start, stop, step):
+            cells = source_cells(directory / f'{tick:05}.z')
+            if np.array_equal(cells, prev_cells):
+                continue
+            prev_cells = cells
+            palette = palettes(cells)
+            lines, tiles, error = convert(cells, palette)
+            cram = (palette & 7) * 2 + (palette >> 3 & 7) * 32 + (palette >> 6) * 512
+            yield tick-start, cram.astype('>u2').tobytes(), lines, [t.tobytes() for t in tiles], error
+    encode(frames(), stop-start, disc_track, output)
+
+
+def encode(frames, duration, disc_track, output):
     slot_data = [None] * SLOTS
     slot_data[0] = BLACK
     slots = {BLACK: 0}
     cursor = 1
     prev_map = np.zeros(896, dtype=np.uint16)
-    prev_palette = prev_cells = None
+    prev_palette = None
     events = []
     history = bytearray()
     worst_error = 0
-    for tick in range(start, stop, step):
-        cells = source_cells(directory / f'{tick:05}.z')
-        if np.array_equal(cells, prev_cells):
-            continue
-        prev_cells = cells
-        palette = palettes(cells)
-        lines, tiles, error = convert(cells, palette)
+    for tick, palette, lines, patterns, error in frames:
         worst_error = max(worst_error, error)
         commands = []
-        if not np.array_equal(palette, prev_palette):
-            cram = (palette & 7) * 2 + (palette >> 3 & 7) * 32 + (palette >> 6) * 512
-            commands.append((0xffff, cram.astype('>u2').tobytes()))
+        if palette != prev_palette:
+            commands.append((0xffff, palette))
             prev_palette = palette
-        patterns = [tile.tobytes() for tile in tiles]
+        # The decoder can upload patterns while the last frame is scanned.
+        # Keep every slot referenced by that frame intact until the VBlank flip.
+        live = {0, *map(int, prev_map & 2047)}
         needed = dict.fromkeys(patterns)
+        if len(live) + sum(tile not in slots or slots[tile] not in live for tile in needed) > SLOTS:
+            raise ValueError(f'frame {tick} exceeds the two-frame VRAM budget')
         dirty = []
         for pattern in needed:
             if pattern in slots:
                 continue
-            while slot_data[cursor] in needed:
+            while cursor in live or slot_data[cursor] in needed:
                 cursor = 1 + cursor % (SLOTS - 1)
             old = slot_data[cursor]
             if old is not None:
@@ -160,8 +172,8 @@ def pack(directory, start, stop, step, disc_track, output):
         prev_map = tilemap
         if commands:
             chunks = blocks(commands, history)
-            events.append(struct.pack('>HH', tick - start, len(chunks)) + b''.join(chunks))
-    events.append(struct.pack('>HH', stop - start, 0))
+            events.append(struct.pack('>HH', tick, len(chunks)) + b''.join(chunks))
+    events.append(struct.pack('>HH', duration, 0))
     # The first page follows the player in Word RAM. Prefetch all further pages
     # in the Sub CPU's three free program RAM banks before starting the CD-DA.
     # Between pages only RAM changes hands. The drive keeps playing the voices.
@@ -171,7 +183,7 @@ def pack(directory, start, stop, step, disc_track, output):
             pages[-1].extend(struct.pack('>HH', 0, 0xffff))
             pages.append(bytearray())
         pages[-1].extend(record)
-    primary = struct.pack('>HHH', disc_track, stop - start, len(pages)-1) + pages[0]
+    primary = struct.pack('>HHH', disc_track, duration, len(pages)-1) + pages[0]
     extra = b''.join(struct.pack('>H', len(page)//2) + page for page in pages[1:])
     if len(primary) > 0x3e000 or len(extra) > 0x60000:
         raise ValueError('clip exceeds the reserved Mega CD RAM')

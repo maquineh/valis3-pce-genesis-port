@@ -18,3 +18,15 @@ ROOF_EVENTS = approach()
 ROOF_EVENTS += ['5472:down:1180','6652:left:12','6664:down:563',
                 '7227:left:10','7237:down:190']
 ROOF_EVENTS += [f'{f}:a:1' for f in range(5475, 7430, 48)]
+
+
+def pal_roof():
+    events=['2540:right:1260','2790:up:400','2580:a:1','2600:b:10']
+    def at(n):
+        return 3891+round((n-4161)*5/6)
+    events.append(f'3851:right:{at(5463)-3851}')
+    for event in ROOF_EVENTS[4:]:
+        n,key,length=event.split(':')
+        n=int(n)
+        events.append(f'{at(n)}:{key}:{max(1,at(n+int(length))-at(n))}')
+    return events
