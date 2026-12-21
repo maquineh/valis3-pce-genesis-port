@@ -4,7 +4,7 @@
 GLABEL path_actors
 .incbin "../res/gfx/stage2b_state_actors.bin"
 GLABEL lake_actors
-.incbin "../res/gfx/lake_actors.bin"
+.incbin "../res/gfx/forest_actors.bin"
 GLABEL lake_cham
 .incbin "../res/gfx/lake_cham.bin"
 GLABEL path_room

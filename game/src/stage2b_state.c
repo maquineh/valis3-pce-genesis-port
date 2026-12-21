@@ -1,6 +1,7 @@
 /* STG2B: the forest approach and the crossing to the tower. */
 #include "shared.h"
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 8
 #include "stage_combat.h"
 #define FOREST_WORLD
 #include "stage_pickups.h"
@@ -21,15 +22,15 @@ extern u8 next_module;
 extern const u16 path_room[],lake_cham[];
 extern u8 path_actors[],lake_actors[];
 enum { HERO=256, FOE=688, FERRYMAN=688, HULL=796, LEAP=852, FONT=1000, LEAP_TAIL=1072 };
-static u16 width,room,camera_x,last_a,last_b,boat,cleared;
+static u16 width,room,camera_x,last_a,last_b,boat;
 static const u16 *front,*rear;
 static const u8 *heights;
 static u8 jump_hold,walk_tick,age,section,choice,cham,boarding,pose;
-static s16 shot_x,shot_y,shot_dx;
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
+static StageEnemy enemies[STAGE_ENEMY_MAX];
 #include "streamed_corridor.h"
+#include "forest_actors.h"
 
 static void panel(void)
 {
@@ -73,14 +74,7 @@ static void encounter(u8 index)
     while (index<7 && 16*sites[index]+16<boat) ++index;
     section=index;
     enemies[0].alive=0;
-  } else {
-    u16 x=512*index+214;
-    u16 h=support(x+8);
-    while (!h && x<width-24) { x+=8; h=support(x+8); }
-    enemies[0]=(StageEnemy){x,h-16,x-64,x+64,3,!(cleared&(1u<<index)),0,0};
-  }
-  enemies[1].alive=0;
-  shot_dx=0;
+  } else forest_reset();
 }
 
 static void reset(void)
@@ -104,8 +98,8 @@ static void load(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),path_actors,432*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(FOE*32),room?lake_actors:path_actors+432*32,
-                         room?260*16:144*16);
+  bios_dma_xfer_word_ram(to_vdp_addr(FOE*32),lake_actors,
+                         room?260*16:176*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   if (room) {
@@ -124,7 +118,6 @@ static void load(void)
       }
     }
   }
-  cleared=0;
   reset();
   choice=cham=next_module==FILE_LAKE_CHAM_MMD;
   boarding=room;
@@ -147,14 +140,6 @@ static void load(void)
     corridor_pickups[i]=(StagePickup){x,support(x)-12,i==1?ITEM_POWER:ITEM_RECOVER,0,0};
   }
   stage_items_upload();
-}
-
-static void hurt(void)
-{
-  if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
-  stage_combat.hp=stage_combat.hp>3?stage_combat.hp-3:0;
-  stage_combat.invulnerable=60;
-  if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
 
 static void enemy_step(void)
@@ -184,31 +169,7 @@ static void enemy_step(void)
     e->y=heights_q0[t];
     return;
   }
-  s16 dx=stage_player.x-e->x;
-  if (e->alive && !e->hit_flash && dx>=-192 && dx<=192) {
-    e->direction=dx>0;
-    u8 t=age++;
-    /* $22: 3A,3B,3C,3B for 12,10,12,10 updates. */
-    pose=t<12?1:t<22?2:t<34?0:2;
-    if (t>=43) age=0;
-    if (t==12 && !shot_dx) {
-      shot_x=e->x+8; shot_y=e->y;
-      shot_dx=dx<0?-3:3;
-    }
-    if ((t&1) && (dx<-36 || dx>36)) {
-      u16 x=e->x+(dx>0?1:-1);
-      u16 y=support(x+8);
-      if (x>=e->left && x<=e->right && y && y>=e->y+8 && y<=e->y+24) {
-        e->x=x; e->y=y-16;
-      }
-    }
-  }
-  if (shot_dx) {
-    shot_x+=shot_dx;
-    s16 x=shot_x-stage_player.x, y=shot_y-stage_player.y;
-    if (x < -180 || x>180) shot_dx=0;
-    else if (x>=-3 && x<=19 && y>=-20 && y<=16) { hurt(); shot_dx=0; }
-  }
+  forest_step();
 }
 
 static void input(void)
@@ -244,7 +205,6 @@ static void input(void)
     if (stage_player.x<boat-20) stage_player.x=boat-20;
   }
   if (stage_combat.game_over) return;
-  if (!room && stage_player.x>>9!=section) encounter(stage_player.x>>9);
   if (stage_player.x==previous+(room?2:0)) walk_tick=0;
   else if (++walk_tick>48) walk_tick=1;
   enemy_step();
@@ -264,7 +224,6 @@ static void input(void)
   if (stage_player.slide_timer)
     stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                              &stage_player.slide_hit,campaign_items.power);
-  if (!room && !enemies[0].alive) cleared|=1u<<section;
   if (attack && stage_combat.attack_flash==7)
     engine_audio_command(CMD_PLAY_SFX,cham?CITY_SFX_WHIP:CITY_SFX_SWORD);
   if (hit || stage_combat.hp<old)
@@ -320,11 +279,21 @@ static void draw(void)
       draw_actor(14,pose<2?LEAP+48*pose:LEAP_TAIL+48*(pose-2),
                  ex-32,e->y-48,48,64,2,1,1,21);
   } else {
-    draw_actor(6,FOE+48*pose,ex-24,e->y-48,48,64,2,!e->direction,
-               e->alive && ex>=-24 && ex<280 && !(e->hit_flash&1),21);
+    for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
+      ForestActor *a=&woodland[i];
+      StageEnemy *actor=&enemies[i];
+      if (!actor->alive || (actor->hit_flash&1)) continue;
+      s16 left=actor->x-camera_x-8,feet=actor->y+16;
+      u8 slot=6+2*i;
+      if (a->kind==3) piece(slot,FOE+168+4*a->frame,left+8,feet-16,2,2,0);
+      else if (a->kind==6) {
+        u16 tile=FOE+48+24*a->frame;
+        piece(slot,tile,left,feet-48,4,4,!actor->direction);
+        piece(slot+1,tile+16,left,feet-16,4,2,!actor->direction);
+      } else piece(slot,FOE+16*a->frame,left,feet-32,4,4,!actor->direction);
+    }
   }
   u8 last=21;
-  if (shot_dx) last=stage_items_sprite(last,shot_x-camera_x-4,shot_y-4,ITEM_SPARK,256);
   if (!boarding) {
     for (u8 i=0;i<3;++i)
       if (stage_combat.hp>8*i) last=stage_items_sprite(last,224+i*8,8,ITEM_HEAL,256);

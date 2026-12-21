@@ -8,6 +8,38 @@ import test_megacd_libretro as gx
 from corridor_route import plan
 
 
+def forest_reference():
+    """Run one source object per class, with the player 60 pixels to its left."""
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    from probe_phase2 import capture
+    cycles={}
+    for kind,page,record,count in [(3,5,22,14),(4,2,14,10),(5,2,15,10),(6,1,12,44)]:
+        emu=capture((384,0,page,0))
+        for i in range(24):
+            write_work(emu,0x23d9+i,0)
+        emu.cpu.x=9
+        emu.cpu.y=record
+        call(emu,0x56d2)
+        x=snapshot(emu,9)['x_12_4_raw']
+        write_u16(emu,0x2568,0x2581,x-960)
+        write_u16(emu,0x2536,0x254f,176*16)
+        cycles[kind]=[]
+        for t in range(count):
+            write_work(emu,0x22d0,t)
+            call(emu,0x584d)
+            cycles[kind].append(snapshot(emu,9)['current_frame'])
+    write_work(emu,0x2906+9,1)
+    arc=[]
+    for t in range(32):
+        write_work(emu,0x22d0,t+44)
+        call(emu,0x584d)
+        a=snapshot(emu,9)
+        if not t:
+            origin=a['y_12_4_raw']
+        arc.append((a['current_frame'],(a['y_12_4_raw']-origin)//16))
+    return cycles,arc
+
+
 def lake_motion():
     from probe_castle_actors import call,write_work,snapshot
     from probe_phase2 import capture
@@ -35,6 +67,12 @@ def main():
     parser.add_argument('--source',action='store_true')
     args=parser.parse_args()
     motion_ref=list(lake_motion()) if args.source else []
+    if args.source:
+        cycles,arc=forest_reference()
+    records=set()
+    frames=set()
+    jumps_seen=set()
+    origins={}
     leaps=set()
     sites=set()
     path=[]
@@ -123,6 +161,28 @@ def main():
         page=byte(addr['boarding'])
         boat=word(addr['boat'])
         cham=byte(addr['cham'])
+        if scene==4 and colors>1:
+            for i in range(8):
+                ptr=addr['woodland']+16*i
+                index,kind,pose,tick,delay,turn,jump=[byte(ptr+j) for j in range(8,15)]
+                if kind not in (3,4,5,6):
+                    continue
+                records.add(index)
+                frame={3:63,4:54,5:54,6:58}[kind]+pose
+                if frame not in frames:
+                    gx.write_png(args.output/f'forest-{frame}.png',video)
+                frames.add(frame)
+                if not args.source:
+                    continue
+                if not jump:
+                    assert cycles[kind][tick-1]==frame,(n,index,tick,frame)
+                elif 2<=jump<=33:
+                    y=word(addr['enemies']+12*i+2)
+                    if jump==2:
+                        origins[index]=y
+                    j=jump-2
+                    assert (frame,y-origins[index])==arc[j],(n,index,j,frame,y,origins)
+                    jumps_seen.add(j)
         if scene in (37,38) and not page and colors>1 and 32<=boat<=2512:
             age=byte(addr['age'])
             slot=byte(addr['section'])
@@ -177,6 +237,11 @@ def main():
         assert abs(restored[6]-before[6])<=2 and before[4]==restored[4] and restored[7]==args.cham
     else:
         assert [c for _,c in changes]==[4,37,39 if args.cham else 6]
+    print('Forest',len(records),sorted(frames),len(jumps_seen))
+    assert records==set(range(22)),records
+    assert frames==set(range(54,57))|set(range(58,65)),frames
+    if args.source:
+        assert jumps_seen==set(range(32))
     print('Lake',sorted(sites),len(leaps))
     if not args.resume:
         assert sites=={640,864,1120,1376,1632,1888,2080}

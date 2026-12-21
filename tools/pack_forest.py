@@ -77,6 +77,15 @@ def build():
         data+=bytes(heights)
         (OUT/f'{name}.bin').write_bytes(data)
         print(name,len(data),len(tiles))
+    forest=actor_tiles(384,block,forest=True)
+    assert len(forest)==176*32
+    for i in range(12,34):
+        x=block[0x980+i]*16
+        y=block[0x924+i]*16-32
+        kind=block[0x9dc+i]&15
+        assert kind in (3,4,5,6) and y<224
+        forest+=struct.pack('>HBBBB',x,y,kind,block[156+19*kind+16],0)
+    (OUT/'forest_actors.bin').write_bytes(forest)
     sprites=actor_tiles(384,block)
     assert len(sprites)==452*32
     ids=[i for i in range(12,56) if block[0x924+i]//16==2 and block[0x9dc+i]&15]
