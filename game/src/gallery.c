@@ -22,7 +22,7 @@ static const u16 *art,*map;
 static const u8 *floor_y;
 static u16 width,camera_x,last_col,tick;
 static u8 walk,final_room,boss_palette;
-static s16 shot_x,shot_y,shot_v;
+static u16 shot_v;
 StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy enemies[STAGE_ENEMY_MAX];
@@ -177,6 +177,8 @@ static void encounter(void)
   if (!final_room) { pits(); knights(); return; }
   if (!duel && stage_player.x>=1300 && stage_player.grounded) {
     enemies[0]=(StageEnemy){1440,160,0,0,BOSS_HP,1,0,0};
+    /* Nizetti restores life at $9D99 before the duel. */
+    campaign_items.hp=stage_combat.hp=ITEM_HP_MAX;
     duel=1;
     camera_x=1280;
     vdp_ctrl_16=VDP_REG_AUTOINC|2;
@@ -333,12 +335,13 @@ void main(void)
     encounter();
     if (warning) { draw(); continue; }
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
+    u8 boss_before=enemies[0].hp;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,112,0,stage_player.slide_timer!=0);
     if (stage_player.slide_timer)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
-    if (duel && enemies[0].hit_flash==6) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
+    if (duel && enemies[0].hp && enemies[0].hp<boss_before) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     if (duel && !enemies[0].alive && !stage_combat.game_over) {
       clearing=60;
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);

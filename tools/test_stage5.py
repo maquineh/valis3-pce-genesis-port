@@ -9,6 +9,37 @@ from test_tower import tower_route
 from test_gallery import gallery_route
 
 
+def check_glames_cast(kind,trace):
+    """Replay each cast through $6140 and $62AD with the observed origin."""
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_u16,write_work
+    e=capture((664,3,5,2))
+    e.mem[0x103c3c]=0x60
+    for i in range(51):
+        write_work(e,0x2a16+i,0)
+    x,y,_,shots=trace[0]
+    write_u16(e,0x2870+9,0x2889+9,(x+8-1280)*16)
+    write_u16(e,0x283e+9,0x2857+9,(y+48)*16)
+    write_u16(e,0x29e6,0x29e7,0)
+    write_u16(e,0x29e8,0x29e9,0)
+    write_work(e,0x23f2+9,128 if shots[0][2]&32768 else 0)
+    e.cpu.x=9
+    e.cpu.a=22+kind
+    call(e,0x6140)
+    for t,(_,_,mask,shots) in enumerate(trace):
+        for i in range(8):
+            slot=26-i
+            assert bool(mask&(1<<i))==bool(e.read(0x2a16+slot)),(kind,t,i,mask)
+            if not mask&(1<<i):
+                continue
+            def coord(a):
+                return e.read(a+slot)+256*e.read(a+slot+51)
+            ref=(coord(0x2dac),coord(0x2e12)-512)
+            assert shots[i][:2]==ref,(kind,t,i,shots[i],ref)
+        call(e,0x62ad)
+    print('Glames pattern',kind,len(trace))
+
+
 def check_bars(rows):
     """Replay tower and gallery damage contacts in the resident $C2A7 routine."""
     from probe_phase2 import capture
@@ -122,6 +153,7 @@ def main():
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     fight=[]
     spells=set()
+    volleys={}
     pages=set()
     ram=None
     rows=[]
@@ -169,7 +201,7 @@ def main():
             # A 4px pan must shift the wall by 2px, including between tiles.
             y=80 if scene==25 else 64
             wall=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))[y:y+32,8:88]
-            if previous_wall is None or previous_wall[0]!=scene:
+            if previous_wall is None or previous_wall[0]!=scene or n>previous_wall[1]+2:
                 previous_wall=scene,n,word(player),wall.copy()
             elif n==previous_wall[1]+2:
                 _,_,x,old=previous_wall
@@ -235,7 +267,13 @@ def main():
                 if word(e)-word(player)>26:
                     keys.add((n+1,gx.BUTTONS['right']))
                 if word(symbols['shot_v']):
-                    spells.add(byte(symbols['spell']))
+                    kind=byte(symbols['cast'])
+                    spells.add(kind)
+                    if args.source and (age==169 or kind in volleys):
+                        path=volleys.setdefault(kind,[])
+                        if not path or age!=169:
+                            parts=[tuple(word(symbols['bolts']+8*i+j) for j in (0,2,4)) for i in range(8)]
+                            path.append((word(e),word(e+2),word(symbols['shot_v']),parts))
                 if args.spells and age==153 and byte(symbols['spell'])==0:
                     keys.update((n+i,gx.BUTTONS['b']) for i in range(1,17))
                 if n%19==0 and (not args.spells or len(spells)==3):
@@ -256,6 +294,10 @@ def main():
     print('pages',pages,'magic',spells)
     print('ceiling drops',list(map(len,drips)))
     if args.source:
+        if args.spells:
+            assert set(volleys)=={0,1,2}
+            for k,trace in volleys.items():
+                check_glames_cast(k,trace)
         check_bars(rows)
         packed=np.fromfile(Path(__file__).resolve().parents[1]/'game/res/gfx/gallery3.bin','>u2')[-448:]
     for index,route in zip((56,58,59),drips):
@@ -278,10 +320,12 @@ def main():
     print('half-speed brick courses',wall_samples)
     assert min(wall_samples.values())>=30
     assert pages=={1,2,3,4}
-    assert any(r[5]==20 and r[6]==1 for r in fight)
+    assert any(r[2]==24 and r[5]==20 and r[6]==1 for r in fight)
     assert any(r[5]==0 and r[6]==4 and r[2]>0 for r in fight)
     if args.spells:
         assert spells=={0,1,2}
+        hits={(b[10],a[2]-b[2]) for a,b in zip(fight,fight[1:]) if b[11] and a[2]>b[2]}
+        assert {(0,4),(1,3),(2,2)}<=hits,hits
         assert set(range(14))<={r[8] for r in fight}
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     print(changes,'peak',max(r[-1] for r in rows))

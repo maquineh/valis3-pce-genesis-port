@@ -3,7 +3,9 @@
 extern const u16 glames[];
 static u8 boss_pose,spell,warning,duel,clearing;
 static u16 attack_age,notice;
-static s16 aim;
+typedef struct { s16 x,y,vx,vy; } GlamesShot;
+static GlamesShot bolts[8];
+static u8 cast;
 enum { BOSS_FONT=1344, BOSS_HP=20 };
 
 static void glames_load(void)
@@ -73,19 +75,63 @@ static u8 glames_parts(u8 last,u8 pose,s16 x,s16 y,u8 mirror)
   return last;
 }
 
-static void glames_hurt(void)
+static void glames_hurt(u8 damage)
 {
   if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
-  stage_combat.invulnerable=72;
-  stage_combat.hp=stage_combat.hp>3?stage_combat.hp-3:0;
+  stage_combat.invulnerable=90;
+  stage_combat.hp=stage_combat.hp>damage?stage_combat.hp-damage:0;
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
   engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HURT);
+}
+
+/* $6140 patterns $16..$18, Q4 positions relative to the arena.
+ * The upper 32 PCE scanlines are cropped in the planet room. */
+static void glames_cast(StageEnemy *e)
+{
+  static const s8 vx[]={32,22,0,-22,-32,22,0,-22};
+  static const s8 vy[]={0,-22,-32,-22,0,22,32,22};
+  s16 dir=e->direction?1:-1;
+  cast=spell;
+  shot_v=cast==2?255:1;
+  for (u8 i=0;i<(cast==2?8:1);++i) {
+    GlamesShot *b=bolts+i;
+    b->x=(e->x+8-1280+(cast==2?0:24*dir))*16;
+    b->y=(e->y+16-(cast==2?70:56))*16;
+    b->vx=dir*(cast==2?vx[i]:40);
+    b->vy=cast==2?vy[i]:0;
+  }
+  engine_audio_command(CMD_PLAY_SFX,CITY_SFX_MAGIC);
+}
+
+static void glames_projectiles(u8 advance)
+{
+  static const u8 radius[]={32,16,6};
+  s16 px=(stage_player.x+8-1280)*16;
+  u8 low=stage_player.grounded && (bios_joy1_hold&PAD_DOWN);
+  s16 py=(stage_player.y-(low?0:8))*16;
+  for (u8 i=0;i<8;++i) {
+    if (!(shot_v&(1u<<i))) continue;
+    GlamesShot *b=bolts+i;
+    if (advance) {
+      b->x+=b->vx;
+      b->y+=b->vy;
+    }
+    if (b->x< -256 || b->x>=272*16 || b->y<0 || b->y>=224*16) {
+      shot_v&=~(1u<<i);
+      continue;
+    }
+    s16 dx=b->x-px,dy=b->y-py;
+    if (((dx<0?-dx:dx)>>4)<=radius[cast]+3 &&
+        ((dy<0?-dy:dy)>>4)<=radius[cast]+(low?14:22))
+      glames_hurt(4-cast);
+  }
 }
 
 static void glames_step(void)
 {
   StageEnemy *e=enemies;
   if (!duel || !e->alive || warning) return;
+  if (shot_v) glames_projectiles(1);
   if (e->hit_flash>6) return;
   s16 dx=stage_player.x-e->x;
   s16 distance=dx<0?-dx:dx;
@@ -102,37 +148,22 @@ static void glames_step(void)
     s16 ahead=e->direction?dx:-dx;
     if (t==80) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
     if (boss_pose>=6 && boss_pose<=9 && ahead>=0 && ahead<=80 &&
-        stage_player.y>(boss_pose<=7?132:80)) glames_hurt();
+        stage_player.y>(boss_pose<=7?132:80)) glames_hurt(3);
   } else if (t<168) {
     u8 rise=t<146?t-123:168-t;
     e->y=160-rise*2;
     boss_pose=t>=163?11:frames[t+45];
     if (e->x<1390) ++e->x;
     else if (e->x>1410) --e->x;
-    if (t==145) aim=stage_player.x+8;
+    if (t==145) e->direction=dx>0;
   } else {
     e->y=160;
     boss_pose=t<213?frames[t-45]:0;
     if (t==168) {
-      shot_x=e->x+8;
-      shot_y=116;
-      shot_v=aim<shot_x?-3:3;
-      if (spell==1) { shot_x=aim; shot_y=24; }
-      if (spell==2) shot_x=aim;
-      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_MAGIC);
+      glames_cast(e);
+      glames_projectiles(0);
     }
-    if (shot_v) {
-      if (!spell) {
-        shot_x+=shot_v;
-        if (shot_y<164) shot_y+=2;
-      } else if (spell==1) shot_y+=4;
-      else shot_y=32+(t-168)*6;
-      s16 delta=shot_x-stage_player.x-8;
-      if (delta>=-14 && delta<=14 && shot_y>=stage_player.y-36 &&
-          shot_y<=stage_player.y+20) glames_hurt();
-      if (shot_y>192 || shot_x<1272 || shot_x>1544) shot_v=0;
-    }
-    if (t>=236) { shot_v=0; attack_age=0; spell=spell==2?0:spell+1; }
+    if (t>=236) { attack_age=0; spell=spell==2?0:spell+1; }
   }
 }
 
@@ -142,17 +173,10 @@ static u8 glames_draw(void)
   u8 last=3;
   if (duel && e->alive)
     last=glames_parts(last,boss_pose,e->x+8-camera_x,e->y+16,!e->direction);
-  if (shot_v && e->alive) {
-    s16 x=shot_x-camera_x;
-    if (!spell) {
-      last=glames_parts(last,14,x,shot_y,shot_v<0);
-      last=glames_parts(last,15,x+(shot_v<0?6:-6),shot_y,shot_v<0);
-    } else if (spell==1) {
-      for (s16 i=-1;i<=1;++i) last=glames_parts(last,16,x+10*i,shot_y+(i?0:8),0);
-    } else {
-      for (s16 y=16;y<=shot_y;y+=16)
-        last=glames_parts(last,17+((attack_age%6)<4),x,y,(y>>4)&1);
-    }
+  if (shot_v && e->alive) for (u8 i=0;i<8;++i) {
+    if (!(shot_v&(1u<<i))) continue;
+    GlamesShot *b=bolts+i;
+    last=glames_parts(last,14+cast,b->x>>4,b->y>>4,b->vx<0);
   }
   if (!warning) for (u8 i=0;i<e->hp;i+=2)
     last=stage_items_sprite(last,8+i*4,8,ITEM_SPARK,256);

@@ -61,7 +61,12 @@ static u8 gallery_target(u8 i,s16 l,s16 r,s16 top,s16 bottom)
   if (i>=6) return l<e->x+20 && r>e->x-4 && top<e->y+14 && bottom>e->y-30;
   if (i>=KNIGHT_COUNT) return l<e->x+16 && r>e->x && top<e->y+16 && bottom>e->y;
 #else
-  if (final_room) return l<=e->x+16 && r>=e->x && top<=e->y+16 && bottom>=e->y;
+  if (final_room) {
+    /* Both STG5A boss records center the 32x64 target 64px above
+     * the feet. The standing blade crosses 32px above Yuko's feet. */
+    if (bottom-top==16) { top-=16; bottom-=16; }
+    return l<=e->x+24 && r>=e->x-8 && top<=e->y-16 && bottom>=e->y-80;
+  }
   if (i>=2) return l<e->x+12 && r>e->x+4 && top<e->y+28 && bottom>e->y-12;
 #endif
   return !knight_block[i] && l<e->x+20 && r>e->x-4 && top<e->y+14 && bottom>e->y-30;
@@ -74,7 +79,12 @@ static u8 gallery_contact(u8 i,s16 x,s16 y,u8 normal)
   if (i>=8) return !fly_wait[i-8] && x>=e->x-15 && x<=e->x+15 && y>=e->y-26 && y<=e->y+42?3:0;
   if (i>=KNIGHT_COUNT) return gallery_target(i,x,x+16,y,y+16)?(i>=6?4:3):0;
 #else
-  if (final_room) return x<e->x+16 && x+16>e->x && y<e->y+16 && y+16>e->y?normal:0;
+  if (final_room) {
+    u8 low=stage_player.grounded && (bios_joy1_hold&PAD_DOWN);
+    s16 dx=x-e->x,dy=y-(low?0:8)-(e->y-48);
+    s16 height=low?46:54;
+    return dx>=-19 && dx<=19 && dy>=-height && dy<=height?2:0;
+  }
   if (i>=2) return gallery_target(i,x,x+16,y,y+16)?3:0;
 #endif
   if (knight_block[i]) return 0;
