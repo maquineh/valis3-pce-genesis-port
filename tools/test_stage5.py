@@ -9,6 +9,26 @@ from test_tower import tower_route
 from test_gallery import gallery_route
 
 
+def check_pit_source(index,route):
+    """Drive the resident STG5A handler with the same player coordinates."""
+    from probe_castle_actors import call,write_u16,write_work
+    from probe_phase2 import capture
+    e=capture((664,1,5,0))
+    for i in range(24):
+        write_work(e,0x23d9+i,0)
+    e.cpu.x=9
+    e.cpu.y=index
+    call(e,0x56d2)
+    e.mem[0x103c3c]=0x60  # silence BIOS audio in the isolated probe
+    for tick,(x,y,speed,feet) in enumerate(route):
+        write_u16(e,0x2568,0x2581,(x+1024)*16)
+        write_u16(e,0x2536,0x254f,feet*16)
+        call(e,0x584d)
+        ref_y=e.read(0x2857+9)*16+e.read(0x283e+9)//16
+        ref_speed=e.read(0x24a1+9)
+        assert (y,speed&255)==(ref_y,ref_speed),(index,tick,y,speed,ref_y,ref_speed)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -16,6 +36,7 @@ def main():
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--spells',action='store_true')
     parser.add_argument('--ending',action='store_true')
+    parser.add_argument('--source',action='store_true')
     args=parser.parse_args()
     if args.ending:
         from test_story_frames import reference,digest
@@ -54,6 +75,7 @@ def main():
     pages=set()
     ram=None
     rows=[]
+    pits=[[] for _ in range(3)]
     wall_samples={25:0,28:0}
     previous_wall=None
     def before(core,n):
@@ -73,6 +95,16 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if scene==25 and 900<=word(player)<=3038:
+            for i,center in enumerate((1048,1272,2824)):
+                e=symbols['enemies']+12*(2+i)
+                if word(e)+8!=center:
+                    continue
+                vel=ctypes.c_int8.from_address(ram+((symbols['lift_speed']+i)^1)).value
+                if vel or pits[i] and pits[i][-1][2]:
+                    pits[i].append((word(player)+8,word(e+2)+32,vel,word(player+2)+16))
+                    if len(pits[i])==44:
+                        gx.write_png(args.output/f'pit-{i}.png',video)
         if scene in wall_samples and 240<=word(player)<900:
             # Compare both halves of each brick course over two ticks.
             # A 4px pan must shift the wall by 2px, including between tiles.
@@ -163,6 +195,14 @@ def main():
     np.savetxt(args.output/'fight.csv',fight,fmt='%d',delimiter=',',
                header='frame,x,hp,boss_x,boss_y,boss_hp,page,active,pose,age,spell,shot')
     print('pages',pages,'magic',spells)
+    for index,center,pit in zip((35,36,42),(1048,1272,2824),pits):
+        assert pit and pit[0][:3]==(center-32,304,-64)
+        assert any(v[2]==24 for v in pit)
+        if index!=42:
+            assert pit[-1][1:3]==(304,0)
+        if args.source:
+            check_pit_source(index,pit)
+        print('pit',len(pit),pit[:1],min(pit,key=lambda v:v[1],default=None),pit[-1:])
     print('half-speed brick courses',wall_samples)
     assert min(wall_samples.values())>=30
     assert pages=={1,2,3,4}

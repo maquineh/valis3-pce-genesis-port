@@ -100,6 +100,15 @@ def build(room,bat):
     data=bytes([0,63])+b''.join(struct.pack('>16H',*(line+[0]*(16-len(line)))) for line in lines)+actors
     data+=b''.join(tiles).ljust(352*32,bytes(1))
     data+=struct.pack(f'>{len(rear)+len(front)}H',*rear,*front)+bytes(height)
+    if room==1:
+        from pack_phase4 import actor_tiles
+        spikes=[i for i in range(34,43) if block[0x9dc+i]&15==7]
+        assert spikes==[35,36,42]
+        for i in spikes:
+            x=16*(block[0x980+i]-64)+8
+            assert block[0x924+i]==15 and not height[x]
+            data+=struct.pack('>H',x)
+        data+=actor_tiles(664,block)
     (OUT/f'gallery{room}.bin').write_bytes(data)
     print(room,len(tiles),len(data),'gaps',[(i,j) for i,j in enumerate(height[::16]) if not j])
 

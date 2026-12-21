@@ -119,7 +119,10 @@ def actor_tiles(sector,block,forest=False):
                         tile=piece[ty:ty+8,tx:tx+8]
                         result.extend((tile[:,::2]*16+tile[:,1::2]).tobytes())
 
-    if sector==384 and forest:
+    if sector==664:
+        for f in (79,80,81):
+            pose(f,32,48,16,48)
+    elif sector==384 and forest:
         for f in (0x36,0x37,0x38):
             pose(f,32,32,16,32)
         for f in (0x3a,0x3b,0x3c,0x3d,0x3e):

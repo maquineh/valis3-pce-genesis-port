@@ -2,6 +2,8 @@
  * replace one off-screen column per eight pixels of camera travel. */
 #include "shared.h"
 #include "stage_physics.h"
+#define STAGE_ENEMY_MAX 5
+#define GALLERY_ROOM 1
 #include "stage_combat.h"
 #include "stage_pickups.h"
 #include "scene_save.h"
@@ -23,7 +25,10 @@ static u8 walk,zone,final_room,boss_palette;
 static s16 shot_x,shot_y,shot_v;
 StagePhysics stage_player;
 static StageCombat stage_combat;
-static StageEnemy enemies[2];
+static StageEnemy enemies[STAGE_ENEMY_MAX];
+static s16 lift_q4[3];
+static s8 lift_speed[3];
+static u8 lift_pose[3];
 #include "glames.h"
 
 static void column(u16 x)
@@ -59,6 +64,17 @@ static void reset(void)
   stage_combat_init(&stage_combat,enemies,0,0,0,0,0,0,0,0);
   stage_combat.hp=campaign_items.hp;
   zone=255;
+  for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+2+i;
+    e->alive=!final_room;
+    if (final_room) continue;
+    e->x=((const u16 *)(floor_y+3072))[i]-8;
+    e->y=272;
+    e->hp=2;
+    e->hit_flash=0;
+    lift_speed[i]=lift_pose[i]=0;
+    lift_q4[i]=0;
+  }
   warning=duel=clearing=boss_pose=spell=attack_age=0;
   last_col=999;
   shot_v=0;
@@ -110,8 +126,29 @@ static void move(void)
 
 static u8 guard(void) { return final_room && zone==3; }
 
+/* STG5A $9A88. Start within two character cells. Compare the high
+ * position bytes before moving, then retract at 1.5 pixels per tick. */
+static void pits(void)
+{
+  for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+2+i;
+    if (!e->alive || e->hit_flash) continue;
+    if (++lift_pose[i]>=15) lift_pose[i]=0;
+    s16 dx=stage_player.x-e->x;
+    if (!lift_speed[i]) {
+      if (dx>=-32 && dx<32) lift_speed[i]=-64;
+    } else if (lift_speed[i]<0 && ((stage_player.y+16)>>4)>=((e->y+32)>>4)+2) {
+      lift_speed[i]=24;
+    } else if (lift_speed[i]>0 && lift_q4[i]>=0) {
+      lift_speed[i]=0;
+    } else lift_q4[i]+=lift_speed[i];
+    e->y=272+(lift_q4[i]>>4);
+  }
+}
+
 static void encounter(void)
 {
+  if (!final_room) pits();
   u8 area=stage_player.x/384;
   if (area!=zone) {
     zone=area;
@@ -121,6 +158,8 @@ static void encounter(void)
       enemies[i]=(StageEnemy){start,96,start-58,start+54,1,
           !(killed&(1u<<(zone*2+i))),0,0};
     }
+    if (!final_room && (area==2 || area==3 || area==7))
+      enemies[0].alive=enemies[1].alive=0;
     if (guard()) {
       enemies[0].x=1440; enemies[0].y=160; enemies[0].hp=BOSS_HP;
       enemies[1].alive=0;
@@ -168,6 +207,19 @@ static void draw(void)
     sat[2]=0x4000|(784+((tick>>2)&1)*16)|(e->direction?0x800:0);
     sat[3]=120+x;
   }
+  if (!final_room) for (u8 i=0;i<3;++i) {
+    StageEnemy *e=enemies+2+i;
+    s16 x=e->x-camera_x-8;
+    if (!e->alive || x<=-32 || x>=256 || e->y>=240 || (e->hit_flash&1)) continue;
+    bios_sprlist[last].next=last+1;
+    for (u8 j=0;j<2;++j) {
+      volatile u16 *sat=(volatile u16 *)&bios_sprlist[++last];
+      sat[0]=128+e->y-16+32*j;
+      sat[1]=(j?0x0d00:0x0f00)|(j?0:last+1);
+      sat[2]=0xc000|(816+24*(lift_pose[i]/5)+16*j);
+      sat[3]=128+x;
+    }
+  }
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,camera_x,0,256);
@@ -193,6 +245,10 @@ void main(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(u8 *)(art+65+352*16),64*28);
   if (final_room) glames_load();
+  else {
+    bios_dma_xfer_word_ram(to_vdp_addr(816*32),(u8 *)(floor_y+3078),72*16);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  }
   reset();
   tick=killed=0;
   if (engine_resume_position(next_module,&stage_player.x,&stage_player.y)) {
