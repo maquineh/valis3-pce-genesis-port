@@ -179,6 +179,7 @@ static void encounter(void)
     enemies[0]=(StageEnemy){1432,160,0,0,BOSS_HP,1,0,0};
     /* Nizetti restores life at $9D99 before the duel. */
     campaign_items.hp=stage_combat.hp=ITEM_HP_MAX;
+    orbit_mask=0;
     opening=1;
     spell=1;
     duel=1;

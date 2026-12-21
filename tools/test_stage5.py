@@ -20,27 +20,42 @@ def opening_reference(kind,n):
         write_work(e,0x2000+addr,z)
     e.cpu.x=9
     call(e,0x55a4)
-    write_u16(e,0x2568,0x2581,0x9200)
+    # Move the temporary spawn to the dedicated boss slot before summoning.
+    for base in range(0x23d9,0x2a16,25):
+        write_work(e,base+9,e.read(base+10))
+    write_work(e,0x23d9+10,0)
+    write_u16(e,0x2568,0x2581,(2304+92)*16)
     write_u16(e,0x2536,0x254f,0x2d00)
     for t in range(n):
+        write_work(e,0x2709,80)
         write_work(e,0x22d0,t&255)
         call(e,0x584d)
-        i=10
-        a=snapshot(e,i)
-        yield (a['x_pixels']-2304, a['y_pixels']-544, a['current_frame']-100,
-               bool(e.read(0x2a16+26)))
+        a=snapshot(e,9)
+        orbs=[]
+        for i in range(10,16):
+            if e.read(0x23d9+i):
+                b=snapshot(e,i)
+                orbs.append(((b['x_pixels']-2304)*16,(b['y_pixels']-544)*16,b['current_frame']))
+        yield (int(a['x_pixels']-2304), a['y_pixels']-544, a['current_frame']-100,
+               bool(e.read(0x2a16+26)),orbs)
 
 
-def check_opening(fight):
+def check_opening(fight,orbit):
     samples={r[9]:r for r in reversed(fight) if r[7] and not r[6] and r[9]}
-    samples[320]=next(b for a,b in zip(fight,fight[1:]) if a[9]==319 and not b[9])
-    for age,ref in enumerate(opening_reference(11,320),1):
+    samples[442]=next(b for a,b in zip(fight,fight[1:]) if a[9]==441 and not b[9])
+    for age,ref in enumerate(opening_reference(11,460),1):
+        if age>=344:
+            actual=orbit[age-344]
+            visible=[p for p in ref[4] if -256<=p[1]<240*16 and -256<=p[0]<272*16]
+            assert actual==visible,(age,actual,visible)
+        if age>442:
+            continue
         r=samples[age]
         actual=(r[3]+8-1280,r[4]+16,r[8],bool(r[11]))
         assert actual[:3]==ref[:3],(age,actual,ref)
         if age<=89:
             assert actual[3]==ref[3],(age,actual,ref)
-    print('Glames grounded opening',320)
+    print('Glames grounded opening',442)
 
 
 def check_glames_cast(kind,trace):
@@ -188,6 +203,7 @@ def main():
     fight=[]
     spells=set()
     last_sample={}
+    orbit=[]
     volleys={}
     pages=set()
     ram=None
@@ -297,6 +313,11 @@ def main():
                 gx.write_png(args.output/f'page-{page}.png',video)
                 pages.add(page)
             if active and not page:
+                if args.source and args.spells and byte(symbols['orbit_mask']):
+                    orbit.append([(ctypes.c_int16(word(symbols['orbs']+8*i)).value,
+                                   word(symbols['orbs']+8*i+2),
+                                   117+int(byte(symbols['orb_frame']+i)>=2))
+                                  for i in range(6) if byte(symbols['orbit_mask'])&(1<<i)])
                 if n%12==0:
                     gx.write_png(args.output/f'duel-{n}.png',video)
                 if word(e)-word(player)>26 and (not args.spells or word(player)<1364 or len(spells)==3):
@@ -330,7 +351,7 @@ def main():
     print('ceiling drops',list(map(len,drips)))
     if args.source:
         if args.spells:
-            check_opening(fight)
+            check_opening(fight,orbit)
             assert set(volleys)=={0,1,2}
             for k,trace in volleys.items():
                 check_glames_cast(k,trace)

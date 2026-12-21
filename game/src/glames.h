@@ -127,11 +127,54 @@ static void glames_projectiles(u8 advance)
   }
 }
 
+#include "aim_angle.h"
+static GlamesShot orbs[6];
+static u8 orbit_mask,orb_frame[6];
+static u16 orbit_tick;
+
+/* $9C1B fills slots 10..15. Each locks its own bearing once at $9D68. */
+static void glames_orbs(StageEnemy *e)
+{
+  static const s8 offset[]={-32,-32,-16,16,32,32};
+  static const s8 height[]={32,64,80,80,64,32};
+  static const s8 wave[]={0,12,22,29,32,29,22,12,0,-12,-22,-29,-32,-29,-22,-12};
+  u16 t=orbit_tick++;
+  for (u8 i=0;i<6;++i) {
+    GlamesShot *b=orbs+i;
+    u8 mask=1u<<i;
+    if (t==i) {
+      orbit_mask|=mask;
+      b->x=(e->x+8-1280+(e->direction?-offset[i]:offset[i]))*16;
+      b->y=(e->y+16-height[i])*16;
+      orb_frame[i]=0;
+    }
+    if (!(orbit_mask&mask)) continue;
+    if (t!=i && ++orb_frame[i]==6) orb_frame[i]=0;
+    s16 x=(stage_player.x+8-1280)*16,y=(stage_player.y+16)*16;
+    u16 launch=30+17*i;
+    if (t==launch) {
+      u8 a=((tower_angle(x-b->x,y-b->y)+1)>>1)&15;
+      b->vx=wave[a];
+      b->vy=wave[(a+12)&15];
+    } else if (t>launch) {
+      b->x+=b->vx;
+      b->y+=b->vy;
+      if (b->x< -256 || b->x>=272*16 || b->y< -256 || b->y>=240*16) {
+        orbit_mask&=~mask;
+        continue;
+      }
+    }
+    s16 dx=b->x-x,dy=b->y-y+24*16;
+    if (dx>=-112 && dx<=112 && dy>=-416 && dy<=416) glames_hurt(3);
+  }
+}
+
 static void glames_step(void)
 {
   StageEnemy *e=enemies;
   if (!duel || !e->alive || warning) return;
   if (shot_v) glames_projectiles(1);
+  if (orbit_mask) glames_orbs(e);
   if (e->hit_flash>6) return;
   s16 dx=stage_player.x-e->x;
   s16 distance=dx<0?-dx:dx;
@@ -144,14 +187,25 @@ static void glames_step(void)
     else if (t<120) boss_pose=frames[48+t-45];
     else if (t<178) boss_pose=10;
     else if (t<223) boss_pose=frames[123+t-178];
-    else boss_pose=0;
+    else if (t<320) boss_pose=0;
+    else if (t<365) boss_pose=frames[123+t-320];
+    else if (t<378) boss_pose=0;
+    else {
+      if (t==378) e->direction=dx>0;
+      boss_pose=frames[t<426?t-378:t-426];
+      if (t&1) e->x+=e->direction?1:-1;
+    }
+    if (t==343) {
+      orbit_tick=0;
+      glames_orbs(e);
+    }
     if (t==77) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_SWORD);
     if (t==88) {
       glames_cast(e);
       glames_projectiles(0);
     }
     if (t==200) glames_hurt(3);
-    if (t==319) {
+    if (t==441) {
       opening=0;
       spell=0;
       attack_age=0;
@@ -191,6 +245,10 @@ static u8 glames_draw(void)
   u8 last=3;
   if (duel && e->alive)
     last=glames_parts(last,boss_pose,e->x+8-camera_x,e->y+16,!e->direction);
+  if (orbit_mask && e->alive) for (u8 i=0;i<6;++i) {
+    if (orbit_mask&(1u<<i))
+      last=glames_parts(last,orb_frame[i]<2?17:18,orbs[i].x>>4,orbs[i].y>>4,0);
+  }
   if (shot_v && e->alive) for (u8 i=0;i<8;++i) {
     if (!(shot_v&(1u<<i))) continue;
     GlamesShot *b=bolts+i;
