@@ -237,19 +237,6 @@ static void load(void)
     clear_guards();
   }
   stage_items_begin(base_scene[room],&stage_combat.hp);
-  corridor_shift=0;
-  for (u8 i=0;i<3;++i) {
-    static const u16 recover[][2]={{412,1984},{418,1344},{220,640}};
-    u16 px=room==2?112:room?96+i*128:recover[i][0];
-    u16 py=room==2?560-i*180:room?garden(px):recover[i][1];
-    /* Separate byte stores avoid an odd word access on the 68000. */
-    volatile StagePickup *item=&corridor_pickups[i];
-    item->x=px;
-    item->y=py-12;
-    item->kind=room==1 && i==1?ITEM_POWER:ITEM_RECOVER;
-    item->room=0;
-    item->boxed=0;
-  }
   stage_items_upload();
   if (room==1) {
     bios_dma_xfer_word_ram(to_vdp_addr(CELL*32),(u8 *)(keep_valna+16),48*16);
@@ -395,7 +382,7 @@ static void draw(void)
   if (!script) {
     for (u8 i=0;i<3;++i)
       if (stage_combat.hp>8*i) last=stage_items_sprite(last,224+i*8,8,ITEM_HEAL,256);
-    stage_items_draw(last,0,camera_x,-camera_y,256);
+    stage_items_draw(last,room,camera_x,-camera_y,256);
   }
   bios_copy_sprlist();
 }
@@ -433,7 +420,7 @@ void main(void)
     input();
     if (stage_items_game_over()) { leave(); return; }
     if (!busy)
-      stage_items_tick(0,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
+      stage_items_tick(room,stage_player.x+8,stage_player.y+16,&stage_combat.hp,
                        !stage_combat.game_over,stage_combat.facing,stage_combat.attack_flash);
     scroll();
     draw();

@@ -54,11 +54,81 @@ enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT =
   17
 #elif defined(WATERFALL_ROOM)
   14
+#elif defined(FOREST_WORLD)
+  29
+#elif defined(KEEP_WORLD)
+  31
 #else
   3
 #endif
 };
-#ifdef ROAD_WORLD
+#if defined(FOREST_WORLD)
+static const StagePickup zone_stars[]={
+  {536,120,8,0,1}, /* 60 */
+  {392,120,7,0,1}, /* 61 */
+  {488,72,9,0,1}, /* 62 */
+  {584,120,11,0,1}, /* 63 */
+  {632,120,7,0,1}, /* 64 */
+  {728,72,8,0,1}, /* 65 */
+  {872,104,3,0,1}, /* 66 */
+  {936,104,11,0,1}, /* 67 */
+  {1224,72,9,0,1}, /* 68 */
+  {1256,72,5,0,1}, /* 69 */
+  {1704,136,7,0,1}, /* 70 */
+  {1896,88,9,0,1}, /* 71 */
+  {2152,40,9,0,1}, /* 72 */
+  {2440,24,10,0,1}, /* 73 */
+  {2456,24,6,0,1}, /* 74 */
+  {584,120,7,1,1}, /* 75 */
+  {584,120,8,1,1}, /* 76 */
+  {872,120,5,1,1}, /* 77 */
+  {1208,88,1,1,1}, /* 78 */
+  {1432,136,11,1,1}, /* 79 */
+  {1640,136,11,1,1}, /* 80 */
+  {1768,88,8,1,1}, /* 81 */
+  {1896,88,15,1,1}, /* 82 */
+  {2184,88,5,1,1}, /* 83 */
+  {40,120,12,0,1}, /* 84 */
+  {1640,40,13,0,1}, /* 85 */
+  {1656,40,14,0,1}, /* 86 */
+  {712,136,9,1,1}, /* 87 */
+  {760,136,7,1,1}, /* 88 */
+};
+#elif defined(KEEP_WORLD)
+static const StagePickup zone_stars[]={
+  {376,2424,7,0,1}, /* 60 */
+  {456,2216,9,0,1}, /* 61 */
+  {248,2184,8,0,1}, /* 62 */
+  {40,2296,11,0,1}, /* 63 */
+  {40,2216,11,0,1}, /* 64 */
+  {104,2040,1,0,1}, /* 65 */
+  {264,2040,8,0,1}, /* 66 */
+  {456,1944,9,0,1}, /* 67 */
+  {456,1832,11,0,1}, /* 68 */
+  {104,1880,3,0,1}, /* 69 */
+  {248,1608,5,0,1}, /* 71 */
+  {440,1496,9,0,1}, /* 72 */
+  {152,1512,10,0,1}, /* 73 */
+  {40,1352,11,0,1}, /* 74 */
+  {40,1192,6,0,1}, /* 75 */
+  {296,1272,9,0,1}, /* 76 */
+  {456,1144,11,0,1}, /* 77 */
+  {392,1144,1,0,1}, /* 78 */
+  {56,952,7,0,1}, /* 79 */
+  {344,680,8,0,1}, /* 80 */
+  {232,680,4,0,1}, /* 81 */
+  {152,664,15,0,1}, /* 82 */
+  {264,392,5,0,1}, /* 83 */
+  {360,296,7,0,1}, /* 84 */
+  {136,152,8,1,1}, /* 85 */
+  {184,152,8,1,1}, /* 86 */
+  {344,136,15,1,1}, /* 87 */
+  {40,1752,13,0,1}, /* 88 */
+  {472,1336,14,0,1}, /* 89 */
+  {472,1272,14,0,1}, /* 90 */
+  {424,696,13,0,1}, /* 91 */
+};
+#elif defined(ROAD_WORLD)
 /* STG3B $A9BC / $A960 / $AA18. No stars in the mirror chamber. */
 #define ROAD_STAR(x,y,id) {16*(x)+8,16*(y)+8,id,0,1}
 static const StagePickup road_stars[]={
@@ -114,13 +184,30 @@ static const StagePickup ascent_stars[]={
 _Static_assert(sizeof(ascent_stars)/sizeof(*ascent_stars)==STAGE_PICKUP_COUNT,"ascent stars");
 #define PICKUP_AT(i) (&ascent_stars[i])
 #endif
-#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD) || defined(KEEP_WORLD)
+#define SOURCE_STARS
+#endif
+#if defined(FOREST_WORLD) || defined(KEEP_WORLD)
+_Static_assert(sizeof(zone_stars)/sizeof(*zone_stars)==STAGE_PICKUP_COUNT,"zone stars");
+#define PICKUP_AT(i) (&zone_stars[i])
+#endif
+#ifdef SOURCE_STARS
+#ifdef FOREST_WORLD
+/* Boot bits 0 and 1 belong to the road and coast. */
+#define PICKUP_WORD(i) campaign_items.collected[(i)<16?FILE_STAGE2B_MMD:0]
+#define TAKEN_BIT(i) (1u << ((i)<16?(i):(i)-14))
+#elif defined(KEEP_WORLD)
+/* Share a 32-bit collection mask between the shaft and garden. */
+#define PICKUP_WORD(i) campaign_items.collected[(i)<16?FILE_STAGE2C_MMD:FILE_STAGE2C_GREEN_MMD]
+#define TAKEN_BIT(i) (1u << ((i)&15))
+#else
 /* The boot word holds the extra road and coast bits independently. */
 #define PICKUP_WORD(i) campaign_items.collected[(i)<16?pickup_scene:0]
 #ifdef COAST_WORLD
 #define TAKEN_BIT(i) (1u << ((i)<16?(i):1))
 #else
 #define TAKEN_BIT(i) (1u << ((i)&15))
+#endif
 #endif
 static u8 star_drop(u8 id)
 {
@@ -140,6 +227,7 @@ static u8 star_drop(u8 id)
   switch (id) {
     case 1: return ITEM_FIRE;
     case 3: return ITEM_THUNDER;
+    case 4: return campaign_items.lives<6?ITEM_1UP:ITEM_LARGE_MP;
     case 5: return ITEM_HEAL;
     case 6: return ITEM_RECOVER;
     case 8: return ITEM_LARGE_MP;
@@ -150,7 +238,7 @@ static u8 star_drop(u8 id)
 }
 #else
 #define PICKUP_WORD(i) campaign_items.collected[pickup_scene]
-#if defined(PHASE4_WORLD) || defined(CASTLE_WORLD) || defined(ROAD_WORLD) || defined(FOREST_WORLD) || defined(KEEP_WORLD)
+#if defined(PHASE4_WORLD) || defined(CASTLE_WORLD)
 static StagePickup corridor_pickups[3];
 static u8 corridor_shift;
 #define PICKUP_AT(i) (&corridor_pickups[i])
@@ -219,7 +307,7 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
       if (!drop_ticks[i]) {
         s16 ahead = right ? dx : -dx;
         if (swing && ahead >= -6 && ahead <= 34 && dy > -45 && dy < 12) {
-#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+#ifdef SOURCE_STARS
           drop_ticks[i] = 240;
           drop_kind[i] = star_drop(kind);
 #else
@@ -269,7 +357,7 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
   for (u8 i = 0; i < STAGE_PICKUP_COUNT; ++i) {
     const StagePickup *item = PICKUP_AT(i);
     if (item->room != room || (PICKUP_WORD(i) & TAKEN_BIT(i))) continue;
-#if defined(ROAD_WORLD) || defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+#ifdef SOURCE_STARS
     /* $69E2 hides bonus records until the first hit. */
     if (!drop_ticks[i] && item->kind>=12 && item->kind<=14) continue;
     if (drop_ticks[i] && drop_ticks[i]<=60 && !(drop_ticks[i]&2)) continue;

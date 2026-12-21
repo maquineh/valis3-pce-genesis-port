@@ -29,13 +29,12 @@ def step(x,y,dx,hold):
     return None,0
 
 
-def route():
-    start=(248,2496)
+def segment(start,goal):
     todo=deque([start])
     prev={start:None}
     while todo:
         here=todo.popleft()
-        if here[1]<=144 and here[0]<88:
+        if goal(*here):
             path=[]
             while prev[here]:
                 src,dx,hold,n=prev[here]
@@ -49,6 +48,19 @@ def route():
                     todo.append(dest)
                     prev[dest]=(here,dx,hold,n)
     raise ValueError(sorted(prev,key=lambda p:p[1])[:8])
+
+
+def route():
+    path=[]
+    start=(248,2496)
+    for tx,ty in ((32,1312),(416,800)):
+        path.extend(segment(start,lambda x,y: abs(x-tx)<=4 and y==ty))
+        pos,dx,hold,_=path[-1]
+        start,_=step(*pos,dx,hold)
+        dest,ticks=step(*start,0,19)
+        assert dest==start
+        path.append((start,0,19,ticks))
+    return path+segment(start,lambda x,y: y<=144 and x<88)
 
 
 if __name__=='__main__':

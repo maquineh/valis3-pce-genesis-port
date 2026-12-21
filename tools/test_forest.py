@@ -230,6 +230,29 @@ def lake_motion():
         yield actor['current_frame']-74,int(actor['y_pixels'])-544
 
 
+def check_zone_stars(artifacts):
+    import struct
+    from pack_phase4 import ROOT,read_mode1_user_sectors
+    track=(ROOT/'build/extracted/data/track_02.bin').read_bytes()
+    for module,sector,count in [('stage2b',384,29),('stage2c',424,31)]:
+        block=read_mode1_user_sectors(track,sector,40)
+        stars=[]
+        for i in range(60,92):
+            x,y=block[0x980+i]*16+8,block[0x924+i]*16+8
+            kind=block[0x9dc+i]
+            if not kind:
+                continue
+            if sector==384:
+                room,y=divmod(y,512)
+                y-=32
+            else:
+                room,x=divmod(x,512)
+            stars.append(struct.pack('>HBBBB' if sector==384 else '>HHBBBx',x,y,kind,room,1))
+        assert len(stars)==count
+        assert b''.join(stars) in (artifacts/f'build/{module}.mmd.elf').read_bytes()
+        print(module,'stars',count)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -245,6 +268,7 @@ def main():
     loaded={}
     prior=set()
     last_camera=0
+    star_flags={}
     motion_ref=list(lake_motion()) if args.source else []
     if args.source:
         cycles,arc=forest_reference()
@@ -282,9 +306,10 @@ def main():
         movie=ActPlayback(args.artifacts,13)
         from keep_route import route
         path=route()
+        full_path=path.copy()
         symbols=(args.artifacts/'build/stage2c.mmd.elf.sym').read_text()
         keep={v[2]:int(v[0],16)&65535 for line in symbols.splitlines()
-              if len(v:=line.split())==3 and v[1] in ('b','B')}
+              if len(v:=line.split())==3 and v[1] in ('b','B','A')}
     events=['600:start:4','2250:start:4']+[f'{2060+15*i}:right:4' for i in range(3)]
     data=(Path(__file__).resolve().parents[1]/'game/res/gfx/forest.bin').read_bytes()
     width=int.from_bytes(data[:2],'big')
@@ -292,7 +317,7 @@ def main():
     buttons={32+2*i:hold for i,hold in jumps}
     sym=(args.artifacts/'build/stage2b.mmd.elf.sym').read_text()
     addr={v[2]:int(v[0],16)&65535 for line in sym.splitlines()
-          if len(v:=line.split())==3 and v[1] in ('b','B')}
+          if len(v:=line.split())==3 and v[1] in ('b','B','A')}
     ram=None
     rows=[]
     seen=set()
@@ -315,6 +340,11 @@ def main():
         byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
         word=lambda a:ctypes.c_uint16.from_address(ram+a).value
         scene=byte(0xf500)
+        if colors>10 and scene in (4,37,38,6,39,8,40,9,20):
+            collected=addr['campaign_items']+6
+            masks=tuple(word(collected+2*i) for i in (0,4,6,8))
+            if masks!=star_flags.get(scene):
+                star_flags[scene]=masks
         if args.keep:
             movie.check(scene,n,video,ram)
         if args.keep and scene in (6,39,8,40,9):
@@ -395,6 +425,9 @@ def main():
             if page:
                 pages.add(page)
                 return
+            if scene in (6,39) and hp==24 and rows[-2][4]==0 and (x,feet)==(248,2496):
+                motion.clear()
+                path[:]=full_path
             if scene in (6,39) and path and path[0][0]==(x,feet) and word(player+6):
                 _,dx,hold,duration=path.pop(0)
                 motion[:]=[dx,hold,duration]
@@ -418,7 +451,8 @@ def main():
                     if byte(player+10):
                         slide_hits.add(byte(player+10))
                 keys.add((n+1,gx.BUTTONS['right']))
-            if n%18==0 and scene not in (8,40):
+            healing=(x==32 and 1200<=feet<=1312) or (x==412 and 700<=feet<=800)
+            if scene not in (8,40) and (feet in (1244,732) if healing else n%18==0):
                 keys.add((n+1,gx.BUTTONS['a']))
             return
         if args.keep and scene==20:
@@ -501,19 +535,23 @@ def main():
             keys.add((n+1,gx.BUTTONS['left' if leg==1 else 'right']))
             if word(player+6):
                 hold=buttons.pop(x,0)
+                if x==1210: hold=6
+                if x==2392: hold=18
                 if args.backtrack and ((leg==0 and x==884) or (leg==1 and x in (852,466)) or
                                        (leg==2 and x in (350,884,1140,1404))):
                     hold=12
                 keys.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
-            if n%18==0:
+            if (x in (1226,2426) if 1180<=x<=1250 or 2380<=x<=2450 else n%18==0):
                 keys.add((n+1,gx.BUTTONS['a']))
+        if scene in (37,38) and not page and boat in (590,814,1070,1326,1582,1838,2030,2150):
+            keys.update((n+j,gx.BUTTONS['b']) for j in range(1,13))
         if scene in (37,38) and 1<=page<=4 and colors>1:
             if n%35==0:
                 gx.write_png(args.output/f'page-{page}-{byte(addr["choice"])}.png',video)
                 seen.add(page)
                 key='right' if page==4 and args.cham and not byte(addr['choice']) else 'a'
                 keys.add((n+1,gx.BUTTONS[key]))
-        elif scene in (37,38) and colors>1 and boat>=32 and n%18==0:
+        elif scene in (37,38) and colors>1 and boat>=32 and (boat==2166 if 2124<=boat<=2180 else n%18==0):
             keys.add((n+1,gx.BUTTONS['a']))
     sys.argv=['forest','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
@@ -521,6 +559,17 @@ def main():
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
+    if args.source:
+        check_zone_stars(args.artifacts)
+    print('Star masks',star_flags)
+    if args.keep:
+        forest,lake=star_flags[4],star_flags[37]
+        shaft=star_flags[39 if args.cham else 6]
+        assert forest[1] & (1<<14) and lake[1] & forest[1]==forest[1]
+        assert lake[0] and lake[:2]==shaft[:2]
+        assert shaft[2] & (1<<14) and shaft[3] & (1<<14)
+        assert star_flags[20]==star_flags[9]==star_flags[40 if args.cham else 8]
+
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',
                header='frame,scene,x,feet,hp,page,boat,cham,colors')
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
