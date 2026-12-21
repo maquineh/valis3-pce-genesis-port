@@ -153,11 +153,13 @@ static void enemies(void)
   if (crest) return;
   StageEnemy *plant=stage_enemies, *bug=plant+1;
   s16 px=stage_player.x, py=stage_player.y+camera_y;
-  static const u16 land[][4]={
-    {48,336,176,176},{176,736,64,864},{128,1360,192,1216},
-    {72,1632,176,1824},{176,2256,64,2336}
+  static const u16 land[][6]={
+    /* Records 39,34,30. Waterfall local Y starts at world row 512. */
+    {48,336,0,0,0,0},{176,736,216,736,287,432},
+    {128,1360,136,1520,223,288},{72,1632,0,0,0,0},
+    {176,2256,200,2208,351,416}
   };
-  u8 band=camera_y>>9;
+  u8 band=(camera_y+112)>>9;
   const u16 *loc=land[band];
   if (section!=band) {
     section=band;
@@ -165,7 +167,7 @@ static void enemies(void)
     flying=255;
     pose=0;
     scorpion_reset(loc[2]-8);
-    *bug=(StageEnemy){loc[2]-8,0,0,240,3,!(defeated&2),0,0};
+    *bug=(StageEnemy){loc[2]-8,0,0,240,12,loc[2] && !(defeated&2),0,0};
   }
   u8 upper = !band && camera_y<180;
   if (upper!=flying) {
@@ -194,7 +196,7 @@ static void enemies(void)
   bug->y=by-camera_y;
   if (bug->alive && !bug->hit_flash && bug->y>=24 && bug->y<232) {
     s16 dx=px-bug->x;
-    pose=scorpion_step(bug,px,stage_player.y,loc[2]-28,loc[2]+12);
+    pose=scorpion_step(bug,px,stage_player.y,loc[4]-16,loc[5]-16);
     s16 ahead=bug->direction?dx:-dx;
     if (pose==6 && py>by-36 && py<by+12 && ahead>=0 && ahead<=47) hurt(4);
   }

@@ -1,4 +1,4 @@
-/* Local PCE poses $ae87..$af0a. Scorpion patrol bounds remain estimates. */
+/* Local PCE poses $ae87..$af0a. Patrol records 12,16,20,24. */
 #define ASCENT_TILE 1024
 #include "coast_scorpion.h"
 #include "coast_storm.h"
@@ -10,16 +10,17 @@ static u16 coast_cleared;
 
 static void coast_spawn(u8 band)
 {
-  static const u16 spawns[][2]={
-    {448,336},{672,320},{1400,160},
-    {1856,224},{2376,160},{2840,160}
+  static const u16 spawns[][4]={
+    /* Center, support height, left and right center limits in half pixels. */
+    {744,320,1247,1536},{1864,224,3103,3808},
+    {2312,252,4255,5152},{2776,192,5279,5600}
   };
   coast_band=band;
   const u16 *loc=spawns[band];
   u16 flags=coast_cleared>>band;
-  s16 x=loc[0];
+  s16 x=loc[0]-8;
 
-  stage_enemies[0]=(StageEnemy){x,loc[1]-16,x-40,x+36,2,!(flags&1),0,0};
+  stage_enemies[0]=(StageEnemy){x,loc[1]-16,loc[2]-16,loc[3]-16,12,!(flags&1),0,0};
 
   scorpion_reset(x);
   scorpion_pose=0;
@@ -31,7 +32,8 @@ static void ascent_reset(void)
   storm_reset();
   flash_age=0;
   coast_cleared=0;
-  coast_spawn(stage_player.x>>9);
+  coast_band=255;
+  stage_enemies[0].alive=0;
 }
 
 static void ascent_step(void)
@@ -40,10 +42,16 @@ static void ascent_step(void)
   StageEnemy *s = stage_enemies;
 
   s16 px = stage_player.x;
-  if ((px>>9)!=coast_band) coast_spawn(px>>9);
+  u8 band=px<1296?0:px<2080?1:px<2536?2:3;
+  if (band!=coast_band) coast_spawn(band);
   if (flash_age) --flash_age;
-  if (s->alive && !s->hit_flash && px >= s->left-108 && px < s->right+108) {
+  if (s->alive && !s->hit_flash && px>=s->x-192 && px<s->x+192) {
     scorpion_pose=scorpion_step(s,px,stage_player.y,s->left,s->right);
+    if (band==1 || band==2) {
+      s16 h=(s->x+8)/2-(band==1?680:904);
+      s16 low=band==1?144:192,high=band==1?224:320;
+      s->y=(h<low?low:h>high?high:h)-16;
+    }
   }
 
 }

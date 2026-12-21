@@ -31,6 +31,34 @@ def scorpion_reference():
     return poses[:36]
 
 
+def check_patrols(observed):
+    from probe_phase2 import capture
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    sites={12:(2,1),16:(7,0),20:(8,1),24:(10,0),30:(0,10),34:(0,7),39:(0,4)}
+    assert observed.keys()==sites.keys(),observed.keys()
+    for record,(x,y) in sites.items():
+        e=capture((344,int(record>=28),x,y))
+        for i in range(24):
+            write_work(e,0x23d9+i,0)
+        e.mem[0x103c3c]=0x60
+        e.cpu.x=9
+        e.cpu.y=record
+        call(e,0x56d2)
+        actor=snapshot(e,9)
+        start=int(actor['x_pixels'])
+        # The vertical camera may expose a scorpion already on its ledge.
+        samples=observed[record]
+        assert samples[0][0]==start and samples[0][1]==12,(record,samples[0])
+        assert len(samples)>=12,(record,len(samples))
+        for t,(_,_,qx,target) in enumerate(samples[:12]):
+            write_u16(e,0x2568,0x2581,target*16)
+            write_work(e,0x22d0,t)
+            call(e,0x584d)
+            ref=int(snapshot(e,9)['x_pixels']*4)
+            assert qx==ref,(record,t,qx,ref,target)
+    print('Scorpion records',sorted(observed))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
@@ -58,12 +86,15 @@ def main():
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
     player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
     actor={7:(address('sting_tick'),address('pose'))}
+    bugs={7:(address('section'),address('scorpion_home'),address('scorpion_x4'),address('stage_enemies')+12)}
+    patrols={}
     drops=address('drop_ticks')
     fx=address('pickup_fx')
     observations=[]
     symbols=(args.artifacts/'build/stage2.mmd.elf.sym').read_text()
     phase,frame,enemy=map(address,('storm_pos','storm_frame','stage_enemies'))
     coast,health=map(address,('stage_player','stage_combat'))
+    bugs[3]=(address('coast_band'),address('scorpion_home'),address('scorpion_x4'),enemy)
     actor[3]=(address('sting_tick'),address('scorpion_pose'))
     plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
           (1456,16),(1740,22),(1948,29),(2110,15),(2230,14),(2310,0),(2400,17),(2560,16),(2720,29)]
@@ -104,6 +135,11 @@ def main():
         rows[-1]+= (scene,)
         if reference and scene in actor and colors>10 and (scene==3 or (word(player)<=240 and word(cam)<=2336 and word(player+6)<=1)):
             tick,pose=(ctypes.c_uint8.from_address(ram+(a^1)).value for a in actor[scene])
+            band,home,qx,bug=bugs[scene]
+            read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
+            record=({0:12,1:16,2:20,3:24} if scene==3 else {1:39,2:34,4:30}).get(read(band))
+            if record and read(bug+9)==1 and (scene==3 and -192<=word(coast)-word(home)//4<192 or scene==7 and 24<=word(bug+2)<232):
+                patrols.setdefault(record,[]).append((word(home)//4+8,read(bug+8),word(qx)+32,word(coast if scene==3 else player)+8))
             if tick:
                 assert 1<=tick<=35 and pose==reference[tick-1],(scene,n,tick,pose)
                 strikes[scene].add(tick)
@@ -236,6 +272,7 @@ def main():
                     assert samples[t]==(int(x),int(y),pose),(site,t,samples[t],x,y,pose)
         assert set(range(1,241))<=storm_samples[0].keys()
     if reference:
+        check_patrols(patrols)
         print('Scorpion ticks',list(map(len,strikes.values())))
         assert all(seen==set(range(1,36)) for seen in strikes.values()),strikes
     print('coast',max(r[2] for r in coast_rows),jumps[:1])
