@@ -31,6 +31,7 @@ StagePhysics stage_player;
 static StageCombat stage_combat;
 static StageEnemy enemies[STAGE_ENEMY_MAX];
 static u8 guard_tick[STAGE_ENEMY_MAX],guard_pose[STAGE_ENEMY_MAX];
+static s16 guard_y2[STAGE_ENEMY_MAX];
 static u16 camera_x,camera_y,last_a,last_b,width;
 static u8 trial,hold,tick,pose,events,talking,dialog,pan;
 static u16 delay;
@@ -140,9 +141,11 @@ static void encounters(void)
   /* STG3B records 13..21, template 3. The sloping surface supplies
    * the exact foot height between adjacent 16-pixel map cells. */
   static const u8 cells[]={52,76,88,115,119,172,188,196,216};
+  static const u8 rows[]={103,91,84,74,73,43,35,31,23};
   for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
     s16 x=cells[i]*16;
     enemies[i]=(StageEnemy){x,floor_at(x+8)-16,x-88,x+56,6,!trial,0,0};
+    guard_y2[i]=(rows[i]+1)*32;
     guard_tick[i]=guard_pose[i]=0;
   }
   if (trial) enemies[0]=(StageEnemy){176,floor_at(184)-16,88,232,12,1,0,0};
@@ -248,9 +251,10 @@ static void challenge(u8 index)
   /* Only road guards sleep offscreen. The entire trial stays visible,
    * including when the mirror relocates to the opposite ledge. */
   if (!e->alive || e->hit_flash) return;
-  if (!trial && (dx>160 || dx < -160)) return;
-  e->direction=dx>=0;
+  /* Finish an airborne attack even if the player passes the guard. */
+  if (!trial && guard_pose[index]<2 && (dx>160 || dx < -160)) return;
   if (trial) {
+    e->direction=dx>=0;
     /* $A774 rotates the mirror, $A778 flashes its face before the volley. */
     const u8 *sequence=road_sprites+681*32;
     if (tick<26) pose=sequence[tick];
@@ -267,20 +271,42 @@ static void challenge(u8 index)
     }
     if (++tick>=128) tick=0;
   } else {
-    u8 age=guard_tick[index];
-    /* The STG3B guard folds down ($1C), then strikes ($1E/$1F). */
-    if (age<30) {
-      guard_pose[index]=age<16?0:age<19?1:age<22?2:age<25?3:age<27?2:1;
-    } else if (age<43) guard_pose[index]=age<34?2:3;
-    else if (age<59) {
-      guard_pose[index]=4;
-      if (dx<0?e->x>=e->left+2:e->x<=e->right-2)
-        e->x+=dx<0?-2:2;
-      e->y=floor_at(e->x+8)-16;
+    /* STG3B $9188. Fall from the record, then launch at two pixels
+     * per update. $280C counts 90 ticks from takeoff, not landing. */
+    static const u8 fall[]={34,34,41,15,9,34,34,34,28};
+    u8 t=guard_tick[index];
+    u8 delay_ticks=fall[index];
+    s16 y=guard_y2[index];
+    if (t<delay_ticks) {
+      y+=t<4?t+1:5;
+      guard_pose[index]=1;
+    } else {
+      u8 age=t-delay_ticks;
+      if (!age) {
+        e->direction=dx>=0;
+        y=2*floor_at(e->x+8);
+        /* First descent across the two steeper sections and the crest. */
+        e->right=e->direction?(e->x>=3440?42:28):
+                 e->x>=3440?55:(e->x==1840 || e->x==1904)?63:60;
+      }
+      if (age<e->right) {
+        if (age) y+=age<16?(s16)age-16:age<20?age-15:5;
+        e->x+=e->direction?2:-2;
+        if (e->x<0) e->x=0;
+        if (e->x>3824) e->x=3824;
+        guard_pose[index]=age<4?2:age<13?3:4;
+      } else {
+        y=2*floor_at(e->x+8);
+        guard_pose[index]=1;
+      }
+    }
+    guard_y2[index]=y;
+    e->y=(y>>1)-16;
+    guard_tick[index]=t==delay_ticks+89?delay_ticks:t+1;
+    if (guard_pose[index]==4) {
       s16 dy=e->y-stage_player.y;
       if (dx>=-32 && dx<=32 && dy>=-20 && dy<=24) damage(3);
-    } else guard_pose[index]=age<62?3:age<66?2:1;
-    guard_tick[index]=age==89?0:age+1;
+    }
   }
 }
 

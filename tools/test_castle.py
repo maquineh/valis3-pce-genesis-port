@@ -10,6 +10,40 @@ import test_megacd_libretro as gx
 from castle_route import plan
 
 
+def check_road_arcs(block,arcs):
+    """Replay the first jump of each sentry with the observed player X."""
+    from probe_phase3b import sample_at
+    from probe_castle_actors import call,write_work,write_u16,snapshot
+    for record,path in enumerate(arcs,13):
+        x=block[0x980+record]*16+8
+        y=block[0x924+record]+1
+        e=sample_at(x//256,y)
+        for j in range(24):
+            write_work(e,0x23d9+j,0)
+        e.mem[0x103c3c]=0x60
+        e.cpu.x=9
+        e.cpu.y=record
+        call(e,0x56d2)
+        offset=None
+        for t,(px,sx,sy,frame) in enumerate(path):
+            write_u16(e,0x2568,0x2581,px*16)
+            write_u16(e,0x2536,0x254f,y*256)
+            write_work(e,0x22d0,t&255)
+            call(e,0x584d)
+            a=snapshot(e,9)
+            if a['current_frame']==55 and offset is None:
+                offset=int(a['y_pixels']*2)-sy
+                assert offset in (-1,0),(record,t,offset)
+            expected=(a['x_pixels'],a['current_frame'])
+            assert (sx,frame)==expected,(record,t,sx,frame,expected)
+            if offset is not None and frame==54:
+                break
+            assert sy+(offset or 0)==int(a['y_pixels']*2),(record,t,sy,offset,a['y_pixels'])
+        else:
+            raise AssertionError((record,len(path),'missing landing'))
+        print('Guard',record,'landed at tick',t,'floor adjustment',offset/2)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('core','system','cue','artifacts','output'):
@@ -61,6 +95,7 @@ def main():
     rotation={}
     volley=[]
     guards={}
+    arcs=[[] for _ in range(9)]
     strikes=set()
     pairs=set()
     distant=[]
@@ -176,6 +211,9 @@ def main():
                 base=symbols['enemies']+12*i
                 if byte(base+9)!=1 or not byte(symbols['guard_tick']+i):
                     continue
+                if args.source and byte(symbols['guard_tick']+i)==len(arcs[i])+1:
+                    arcs[i].append((word(player)+8,word(base)+8,word(symbols['guard_y2']+2*i),
+                                    byte(symbols['guard_pose']+i)+53))
                 guards.setdefault(i,(word(base+4)+88,byte(base+8)))
                 if abs(word(base)-word(player))<=128:
                     active.append(i)
@@ -252,6 +290,7 @@ def main():
         block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),504,40)
         assert cells==[block[0x980+i] for i in range(12,60) if block[0x9dc+i]==3]
         assert block[156+19*3+16]==6
+        check_road_arcs(block,arcs)
     assert guards=={i:(x*16,6) for i,x in enumerate(cells)}
     assert (3,4) in pairs and strikes==set(range(9))
     assert pages==set(range(9)),pages
