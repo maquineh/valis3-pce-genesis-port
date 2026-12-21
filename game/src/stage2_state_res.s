@@ -26,3 +26,12 @@ GLABEL res_stage2_actors
 GLABEL res_stage2_hud
 .incbin "../res/gfx/stage2_state_hud.bin"
 .align 2
+
+GLABEL res_stage2_sea
+.incbin "../res/gfx/stage2_state_sea.bin"
+.align 2
+
+GLABEL res_coast_meeting
+.incbin "../res/gfx/coast_meeting.bin"
+GLABEL res_coast_end
+.align 2

@@ -15,6 +15,9 @@ def foot_line(image, centre, coast=False):
     for y in range(image.height - 1, 48, -1):
         for x in range(centre - 18, centre + 18):
             r, g, b = image.getpixel((x, y))
+            # T35 rooftop boots have an olive sole below the highlight.
+            if image.width == 320 and coast and (r,g,b)==(139,137,0):
+                return y + 1
             if coast:
                 if r > 180 and g > 170 and b < 74:
                     return y + 1
@@ -53,11 +56,11 @@ def main():
     after_respawn = 9160
     captures = run_case(args, 'route', args.output / 'save',
                         ['600:start:4', '2230:left:4', '2255:left:4', '2280:left:4',
-                         '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680"],
-                        [*roof, 8625, *probes, after_respawn], 9305)
+                         '2325:start:4', *ROOF_EVENTS, "8500:start:12", "8530:start:12", "8560:start:12", "8580:right:680", "8700:start:3"],
+                        [*roof, 8640, *probes, *(f + 1 for f in probes), after_respawn], 9305)
     def lives(frame):
         return (captures / f'ram_{frame}.bin').read_bytes()[0xf506]
-    initial = lives(8625)
+    initial = lives(8640)
     respawn = next((f for f in probes if lives(f) == initial - 1), None)
     check(respawn is not None, 'coast contact costs one life')
     campaign = captures
@@ -79,13 +82,13 @@ def main():
         check(edge, f'STG1A frame {frame} roof edge at y=200')
 
     captures = run_case(args, 'coast', args.output / 'coast-save',
-                        ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600'],
+                        ['600:start:4', '2100:right:4', '2250:start:4', '2450:right:600', '2494:start:3'],
                         coast, 3050)
     heights = (Path(__file__).resolve().parents[1] /
                'game/res/gfx/stage2_state_floor.bin').read_bytes()
     offset = symbol(args.artifacts, 'stage2')
-    for frame in (*coast, 8625, respawn, after_respawn):
-        if frame >= 8625:
+    for frame in (*coast, 8640, respawn, respawn + 1, after_respawn):
+        if frame >= 8640:
             captures = campaign
         image = Image.open(captures / f'frame_{frame}.png').convert('RGB')
         x, y, vy, grounded = state(captures / f'ram_{frame}.bin', offset)
@@ -100,7 +103,8 @@ def main():
             if top is not None and abs(top + 3 - heights[camera + column]) <= 2:
                 matches += 1
         check(matches >= 9, f'STG2A frame {frame} visible cliff matches collision')
-        if frame in (2453, 2633, 2753, 8625, respawn):
+        # Work RAM updates before the next sprite list reaches the display.
+        if frame in (2453, 2633, 2753, 8640, respawn + 1):
             feet = foot_line(image, x + 8 - camera, coast=True)
             check(abs(feet - y - 16) <= 2, f'STG2A frame {frame} boot line y={feet}')
         if frame == respawn:

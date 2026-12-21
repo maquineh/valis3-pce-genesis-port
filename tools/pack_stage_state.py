@@ -138,17 +138,23 @@ def generate():
             strips.append(np.concatenate(patterns, axis=1))
         return np.concatenate(strips, axis=0)
 
-    sea = source_rows(39, 54)
+    # Plane B repeats horizontally. Keep its vertical phase continuous
+    # across the two plane-A wraps, even when reversing direction.
+    sea = source_rows(32, 54)
+    water = np.vstack((sea, sea[:8]))
+    background = [entry(tile.tolist(), 0) for tile in
+                  water.reshape(23,8,32,8).transpose(0,2,1,3).reshape(-1,64)]
     cliff = source_rows(54, 64)
     maps = []
     for screen in range(4):
-        # Keep the sea in the original camera phase of each captured window.
         yy, xx = np.indices((224, 256))
-        sky_row = (yy - 40 + (64 if screen >= 2 else 0)) % len(sea)
         depth = yy - np.frombuffer(heights, np.uint8, 256, screen * 256) + 3
         # Repeat just the vertical rock face below the grass cap.
         rock_row = np.where(depth < len(cliff), depth, 48 + (depth - 48) % 32)
-        field = np.where(depth >= 0, cliff[rock_row.clip(min=0), xx], sea[sky_row, xx])
+        rock = cliff[rock_row.clip(min=0), xx]
+        # Transparent sky along the grass. Keep cracks opaque over water.
+        field = np.where((depth<0) | ((depth<4) & ((rock==15)|(rock==4))),
+                         0, np.where(rock==0,10,rock))
         maps.extend([0] * (5 * 32))
         for tile in field[40:].reshape(23, 8, 32, 8).transpose(0, 2, 1, 3).reshape(-1, 64):
             maps.append(entry(tile.tolist(), 0))
@@ -175,12 +181,14 @@ def generate():
         return struct.pack('>'+str(len(data))+'H',*data)
     write('tiles',b''.join(tiles))
     write('maps',words_be(maps))
+    write('sea',words_be(background))
     write('floor',heights)
     write('hud',words_be(hud_map))
     write('pal',words_be(sum(palettes,[])))
     write('actors',actors)
     (OUT/'stage2_state.json').write_text(json.dumps(dict(screens=4, screen_rows=28,
         screen_cols=32, tiles=len(tiles), tiles_bytes=32*len(tiles),maps_bytes=2*len(maps),
+        sea_bytes=2*len(background),
         pal_bytes=128, hud_rows=5, floor_bytes=len(heights), source=STEM+'.mc0', enemy_source='states/'+STEM+'.mc1'),indent=2)+'\n')
     print(len(tiles),'tiles;',len(actors),'actor bytes; HUD palette error',score(bank))
 

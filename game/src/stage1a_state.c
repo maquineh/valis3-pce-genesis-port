@@ -704,6 +704,26 @@ static void stage1a_draw_type2(u16 camera, u8 *slot)
 /* Native capture descent27, death at 5511, fall from 5805 until
  * 6093, then Yuko approaches and crouches before the story cut. */
 extern const u8 res_roof_rescue[];
+/* Reveal each column below the HUD, even when only part of a tile
+ * is visible. The upper and lower pieces are packed column first. */
+static void rescue_fall_piece(u16 tile,s16 top,u8 height,u8 *slot)
+{
+  if (top+height<=48) return;
+  if (top<48) {
+    u8 cut=48-top;
+    const u32 *src=(const u32 *)res_roof_rescue+(tile-644)*8;
+    tile=1205; /* unused action tiles, only one piece crosses the HUD */
+    vdp_ctrl_32=to_vdp_addr(tile*32)|VRAM_W;
+    for (u8 col=0;col<2;col++) {
+      for (u8 row=0;row<height;row++)
+        vdp_data_32=row+cut<height ? src[row+cut] : 0;
+      src+=height;
+    }
+    top=48;
+  }
+  stage1a_draw_sprite(tile,272,top,16,height,1,0,slot);
+}
+
 static void roof_rescue(s16 x,s16 y)
 {
   hero=YUKO;
@@ -713,38 +733,65 @@ static void roof_rescue(s16 x,s16 y)
   stage1a_wave.ticks=previous_wave.ticks=0;
   /* Measured native explosion onsets relative to the fatal hit. */
   static const u16 blast[]={1,37,73,109,146,183,219,256,291};
-  u8 next_blast=0;
-  for (u16 t=1;t<=778;t++) {
+  u8 next_blast=0,walk_tick=0;
+  u16 t=0;
+#ifdef VALIS3_PAL
+  u16 phase=0;
+#endif
+  while (t<778) {
     bios_vblank_wait_default();
     if (bios_joy1_hit&PAD_START) break;
-    roof_lights();
-    if (next_blast<9 && t==blast[next_blast]) {
-      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_EXPLOSION);
-      ++next_blast;
+    u8 slot=0,left,walk;
+    u8 steps=1;
+#ifdef VALIS3_PAL
+    /* Keep six separate DMA frames. Then advance the 59.82 Hz source
+     * clock at 49.70 Hz, processing every cue but drawing only once. */
+    phase+=101;
+    if (t>=6 && phase>=497 && t<777) {
+      phase-=497;
+      steps=2;
     }
-    if (t==1) party_vblank();
-    if (t==2) stage1a_upload_word_ram_tiles(644,res_roof_rescue,40);
-    if (t==3) {
-      vdp_ctrl_32=to_vdp_addr(32)|CRAM_W;
-      const u16 *colors=(const u16 *)(res_roof_rescue+1280);
-      for (u8 i=0;i<16;i++) vdp_data_16=colors[i];
-    }
-    if (t>=4 && t<=6)
-      stage1a_upload_word_ram_tiles(1280+32*(t-4),res_roof_bursts+1024*(t-4),32);
-    u8 slot=0;
-    s16 goal=t<582?1888:1984;
-    u8 left=x>goal,walk=x!=goal;
-    if (walk && (t<294 || t>=582)) {
-      s16 speed=1+(t&1);
-      if (x-goal<=speed && goal-x<=speed) x=goal;
-      else x+=left?-speed:speed;
-    }
-    if (y<208) y=y<205?y+3:208;
-    if (t>=658)
+#endif
+    do {
+      ++t;
+      roof_lights();
+      if (next_blast<9 && t==blast[next_blast]) {
+        engine_audio_command(CMD_PLAY_SFX,CITY_SFX_EXPLOSION);
+        ++next_blast;
+      }
+      if (t==1) party_vblank();
+      if (t==2) stage1a_upload_word_ram_tiles(644,res_roof_rescue,40);
+      if (t==3) {
+        vdp_ctrl_32=to_vdp_addr(32)|CRAM_W;
+        const u16 *colors=(const u16 *)(res_roof_rescue+1280);
+        for (u8 i=0;i<16;i++) vdp_data_16=colors[i];
+      }
+      if (t>=4 && t<=6)
+        stage1a_upload_word_ram_tiles(1280+32*(t-4),res_roof_bursts+1024*(t-4),32);
+      /* descent27 SAT 6093..6161. Turn on landing, then accelerate
+       * through offsets 0,0,1,2,3,5,6,8 before kneeling beside Cham. */
+      left=0;
+      walk=0;
+      if (t>=583) {
+        u16 n=t-583;
+        x=1888+(n<2?0:n<5?n-1:n>=66?96:(3*n-5)/2);
+        walk=t<650;
+      } else if (x!=1888 && t<294) {
+        left=x>1888;
+        walk=1;
+        s16 speed=1+(t&1);
+        if (x-1888<=speed && 1888-x<=speed) x=1888;
+        else x+=left?-speed:speed;
+      }
+      if (!walk) walk_tick=0;
+      else if (++walk_tick>44) walk_tick=1;
+      if (y<208) y=y<205?y+3:208;
+    } while (--steps);
+    if (t>=650)
       stage1a_draw_sprite(668,x-1728-16,168,32,32,3,0,&slot);
     else
       stage1a_draw_player_pieces(STAGE1A_ROOM3_WALK_TILE_BASE,x-1728,y,
-        walk?stage1a_room1_walk_ticks[1+(t%44)]:0,left,&slot);
+        stage1a_room1_walk_ticks[walk_tick],left,&slot);
     if (t>=7 && t<294) {
       static const s8 dx[]={-12,8,16,-8,0,-16,12,0};
       for (u8 j=0;j<3;j++) {
@@ -754,8 +801,8 @@ static void roof_rescue(s16 x,s16 y)
       }
     } else if (t>=294 && t<582) {
       s16 top=8+((t-293)>>1);
-      if (top>=48) stage1a_draw_sprite(644,272,top,16,32,1,0,&slot);
-      if (top>=16) stage1a_draw_sprite(652,272,top+32,16,16,1,0,&slot);
+      rescue_fall_piece(644,top,32,&slot);
+      rescue_fall_piece(652,top+32,16,&slot);
     } else if (t>=582) {
       stage1a_draw_sprite(656,256,184,16,16,1,0,&slot);
       stage1a_draw_sprite(660,272,184,32,16,1,0,&slot);
@@ -1099,6 +1146,9 @@ static void stage1a_source_step(u8 room, u16 *x, u16 *y,
     if (*x > previous_x) {
       if (previous_x <= 1528 && *x > 1528) limit = 1528;
       if (previous_x <= 1656 && *x > 1656) limit = 1656;
+    } else if (*x < previous_x) {
+      if (previous_x >= 1592 && *x < 1592) *x = 1592;
+      if (previous_x >= 1720 && *x < 1720) *x = 1720;
     }
     if (*x > limit) *x = limit;
     if (*x != previous_x) {
@@ -1442,7 +1492,7 @@ void main(void)
   enum { ROOM3_DRAW_FIRST_SAT, ROOM3_WAIT_FOR_VBLANK, ROOM3_VISIBLE };
   u8 room3_reveal = ROOM3_DRAW_FIRST_SAT;
   u8 player_hp;
-  u8 action_charge = 0, run_down_window = 0, low_attack = 0;
+  u8 attack_air = 0, action_charge = 0, run_down_window = 0, low_attack = 0;
   s8 x_speed = 0, y_speed = 0;
   u16 camera_x = 0;
 
@@ -1599,13 +1649,14 @@ void main(void)
           dash_this_update = 1;
         } else if (action_tick) {
           /* The source pose sequence occupies updates 1-23 after PCE II. */
-          if (action_tick < STAGE1A_ACTION_PCE2_FRAME_COUNT + (hero==CHAM && (low_attack || !grounded) ? 2 : 0))
+          if (action_tick < STAGE1A_ACTION_PCE2_FRAME_COUNT + (hero==CHAM && (low_attack || attack_air) ? 2 : 0))
             ++action_tick;
           else
             action_tick = 0;
         } else if (update == 0 && !run_down_combo && weapon_edge) {
           if (pad & PAD_LEFT) flip = 1;
           else if (pad & PAD_RIGHT) flip = 0;
+          attack_air = !grounded;
           low_attack = grounded && (pad & PAD_DOWN);
           action_tick = 1;
           if (!hero && stage1a_wave.ticks) previous_wave=stage1a_wave;
@@ -1677,7 +1728,7 @@ void main(void)
                                          crouch,
                                          dash_this_update, flip, &player_hp);
         if (player_hp<old_hp) roof_invul=STG1A_PLAYER_HURT_TICKS+1;
-        if (hero==CHAM && action_tick) party_attack(action_tick,x,y,flip,low_attack,grounded);
+        if (hero==CHAM && action_tick) party_attack(action_tick,x,y,flip,low_attack,!attack_air);
         impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2);
         if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2);
         u8 contact = 0;

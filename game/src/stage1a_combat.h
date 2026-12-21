@@ -103,26 +103,31 @@ static void stage1a_flyer_step(Stage1AFlyer *enemy, u16 *player_x, u16 camera, u
   ++enemy->trace_index;
   beetle_step(*player_x,&x,&y,&enemy->motion);
   enemy->x_q4=x*16;
-  enemy->y_q4=y*16;
+  enemy->y_q4=y*16+enemy->motion.half*8;
   if (beetle_outside(x,y,camera)) enemy->active=0;
   enemy->frame_index=beetle_pose(enemy->motion.air,enemy->trace_index);
 }
 
 /* Type 2's source centre is 12 px above its anchor. Whole-pixel overlap
  * limits come from the original $C23C routine and its 12.4 truncation. */
+/* Native $C23C/$C396. The player's horizontal radius is 3.
+ * Compare absolute Q4 distances after dropping the fractional nibble. */
+static u8 stage1a_body_overlap(s16 dx16,s16 dy16,u8 rx,u8 ry,u8 slide,u8 crouch)
+{
+  s16 mx=(rx+4)*16;
+  s16 my=(ry+(slide?9:crouch?15:23))*16;
+  dy16+=(slide?8:crouch?16:24)*16;
+  return dx16>-mx && dx16<mx && dy16>-my && dy16<my;
+}
+
 static u8 stage1a_flyer_contact(Stage1AFlyer *enemy, u16 x, u16 feet,
                                u8 crouch, u8 dash, u8 flip, u8 *hp)
 {
   if (!enemy->active || !enemy->hp || enemy->hit_timer) return 0;
   /* PCE body contact damages Valis independently of Type 2's contact flag. */
   if (!dash && enemy->player_hit_timer) return 0;
-  s16 dx = (s16)x - (enemy->x_q4 >> 4);
-  s16 centre_offset = crouch ? 16 : dash ? 8 : 24;
-  s16 dy_q4 = ((s16)feet - centre_offset + 12) * 16 - enemy->y_q4;
-  s16 vertical_q4 = (crouch ? 25 : dash ? 19 : 33) * 16;
-  if (dx < -15 || dx > 15 ||
-      dy_q4 <= -vertical_q4 || dy_q4 >= vertical_q4)
-    return 0;
+  if (!stage1a_body_overlap(enemy->x_q4-x*16,enemy->y_q4-(feet+12)*16,
+                            12,10,dash,crouch)) return 0;
   if (dash) {
     stage1a_flyer_damage(enemy, STG1A_DASH_DAMAGE);
     return STG1A_FLYER_HIT;

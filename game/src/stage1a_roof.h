@@ -37,7 +37,7 @@ static s16 roof_boss_q4;
 static u8 roof_throw_ticks, roof_vanish, roof_react;
 static u16 roof_clear, roof_invul, roof_arena;
 static u8 ice_ticks[ROOF_COUNT+2]; /* actors, boss, flyer */
-static s16 roof_orb_x, roof_orb_y, roof_orb_dx;
+static s16 roof_orb_x, roof_orb_y, roof_orb_dx, roof_orb_q4;
 static u16 roof_orb_time;
 /* fire16d: breath starts at 2472, 2532, 2781, 2841. */
 enum { GUARD_CYCLE=309, GUARD_GAP=60 };
@@ -202,23 +202,30 @@ static void roof_piece(u16 tile, u16 width, u16 height, u8 line,
 
 #include "stage1a_party.h"
 
-static u8 roof_hit(RoofActor *e, s16 x, s16 feet, u8 slide, u8 guard, u8 *hp)
+static u8 roof_hit(RoofActor *e, s16 x, s16 feet, u8 slide, u8 crouch, u8 guard, u8 half, u8 *hp)
 {
-  s16 dx = e->x - x;
-  s16 dy = e->y - feet;
-  u8 touch = dx > -21 && dx < 21 && dy > -35 && dy < 35;
-  if (e->hit) --e->hit;
+  /* $2631/$2618 body offsets differ from $28D4/$28A2 attack
+   * targets for the boss. Use the subpixel position while he moves. */
   u8 boss=e==&roof_boss;
-  u8 damage=e->hit?0:party_contact(e->x,e->y-(boss?40:guard?24:12),
-                                   boss?10:12,boss?24:guard?22:10,1);
+  s16 ex=boss?roof_boss_q4:e->x*16;
+  s16 ey=(e->y-(guard?24:12))*16+half*8;
+  u8 touch=stage1a_body_overlap(ex-x*16,(boss?(e->y-36)*16:ey)-feet*16,
+                               boss?16:12,boss?28:guard?22:10,slide,crouch);
+  if (e->hit) --e->hit;
+  /* $C7DD sets a ten-update lockout. The 18-tick flash continues
+   * independently. $291F prevents a lingering whip hitting twice. */
+  u8 locked=e->hit>(boss?8:0);
+  u8 damage=locked?0:party_contact_q4(ex,boss?(e->y-40)*16:ey,
+                                    boss?10:12,boss?24:guard?22:10,1);
   if (!damage && slide && touch) damage=3;
-  if (!e->hit && damage) {
+  if (!locked && damage) {
+    if (boss && hero==CHAM && !slide) stage1a_wave.ticks=0;
     e->hp = e->hp > damage ? e->hp - damage : 0;
     e->hit = 18;
     return 1;
   }
-  if (!slide && touch && !roof_invul && !e->hit) {
-    u8 damage = guard ? 3 : 2;
+  if (!slide && touch && !roof_invul && !locked) {
+    u8 damage = (boss || guard) ? 3 : 2;
     *hp = *hp > damage ? *hp - damage : 0;
     roof_invul = e!=&roof_boss ? STG1A_PLAYER_HURT_TICKS : 75;
     return 1;
@@ -243,7 +250,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
     RoofActor *b = &roof_boss;
     if (ice_ticks[ROOF_COUNT]) {
       --ice_ticks[ROOF_COUNT];
-      hit=roof_hit(b,x,y,slide,0,hp);
+      hit=roof_hit(b,x,y,slide,crouch,0,0,hp);
       if (!b->hp) { roof_clear=1; roof_orb_time=0; }
     } else {
       ++b->age;
@@ -283,6 +290,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
             u8 k=roof_phase&63;
             roof_orb_x=b->x+(roof_face ? -roof_orbit[k][0] : roof_orbit[k][0]);
             roof_orb_y=b->y+roof_orbit[k][1];
+            roof_orb_q4=roof_orb_x*16+(roof_boss_q4&15);
             roof_orb_time=96;
             roof_cast=1+(roof_phase%30>=10)+(roof_phase%30>=20);
             ++roof_phase;
@@ -292,6 +300,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
               roof_orb_x=b->x+(roof_face?-8:8);
               roof_orb_y=b->y-78;
               roof_orb_dx=roof_face?1:-1;
+              roof_orb_q4=roof_orb_x*16+(roof_boss_q4&15);
               roof_orb_time=86;
             }
             roof_cast=roof_throw_ticks<22?4:5;
@@ -301,7 +310,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
             }
           }
         }
-        hit = roof_hit(b,x,y,slide,0,hp);
+        hit = roof_hit(b,x,y,slide,crouch,0,0,hp);
         if (b->hit==18) roof_react=1;
         if (!b->hp) { roof_clear = 1; roof_orb_time = 0; }
       }
@@ -320,7 +329,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
       if (!e->hp) continue;
       if (ice_ticks[i]) {
         --ice_ticks[i];
-        hit |= roof_hit(e,x,y,slide,s->guard,hp);
+        hit |= roof_hit(e,x,y,slide,crouch,s->guard,roof_motion[i].half,hp);
         continue;
       }
       if (e->age < 65535) ++e->age;
@@ -346,7 +355,7 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
           continue;
         }
       }
-      hit |= roof_hit(e,x,y,slide,s->guard,hp);
+      hit |= roof_hit(e,x,y,slide,crouch,s->guard,roof_motion[i].half,hp);
     }
   }
   if (!roof_arena) for (u8 j=0; j<4; ++j) {
@@ -355,7 +364,11 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
     if (!(f->age & 1)) f->x += f->dir * 3;
     s16 dx = f->x - (s16)x, dy = f->y - (s16)y;
     if (++f->age > 150) f->age = 0;
-    else if (!slide && !roof_invul && dx > -25 && dx < 25 && dy > (crouch ? -42 : -63) && dy < 6) {
+    /* Native flame centre starts 25.5 px ahead and 37 px above
+     * the feet. The sprite advances three pixels every other tick. */
+    else if (!slide && !roof_invul &&
+             stage1a_body_overlap(dx*16+f->dir*((f->age&1)?112:136),
+                                  (dy+16)*16,12,4,0,crouch)) {
       *hp = *hp > 2 ? *hp - 2 : 0;
       roof_invul = STG1A_PLAYER_HURT_TICKS;
       /* Native flame continues past Yuko after contact. */
@@ -365,14 +378,17 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
   if (roof_orb_time && roof_orb_time <= 86) {
     u8 flight = 86-roof_orb_time--;
     if (flight >= 9) {
-      roof_orb_x += roof_orb_dx * ((flight & 7) ? 2 : 1);
+      roof_orb_q4 += roof_orb_dx*30;
+      roof_orb_x = (u16)roof_orb_q4 >> 4;
       ++roof_orb_y;
     }
-    s16 dx = roof_orb_x - (s16)x, dy = roof_orb_y - (s16)y;
-    if (!slide && !roof_invul && dx > -15 && dx < 15 && dy > (crouch ? -38 : -54) && dy < 0) {
+  }
+  if (roof_orb_time) {
+    /* Slot 17 is anchored eight pixels below the SAT centre. */
+    s16 dx = roof_orb_q4 - x*16, dy = roof_orb_y+8 - (s16)y;
+    if (!slide && !roof_invul && stage1a_body_overlap(dx,dy*16,6,6,0,crouch)) {
       *hp = *hp > 2 ? *hp - 2 : 0;
       roof_invul = 75;
-      roof_orb_time = 0;
       hit = 2; /* PSG on contact, silent launch */
     }
   }
@@ -424,18 +440,18 @@ static void roof_draw(s16 camera, s16 player, u8 *slot)
         u8 step = beat%34;
         s16 left = e->x-camera-16, top = e->y-56;
         u8 face = roof_dir[i] > 0;
-        /* Draw the inhale before each plume, then settle through the
-         * intermediate pose instead of snapping straight back to idle. */
-        if (phase>=GUARD_CYCLE-8 || (phase>=GUARD_GAP-8 && phase<GUARD_GAP))
-          roof_piece_facing(ROOF_GUARD_BACK,left,top,face,slot);
-        else if (beat < 34) {
-          if (step < 10) roof_piece_facing(ROOF_BREATH,left,top,face,slot);
-          else if (step >= 17 && step < 27)
-            roof_piece_facing(ROOF_GUARD_STEP,left,top,face,slot);
+        /* Native SAT 2407..2545. Both 34-tick cycles use a 10/7/10/7
+         * cadence. Only the head changes between casting and idle. */
+        if (step>=17 && step<27) {
+          stage1a_draw_sprite(beat<34?668:764,left,top,32,16,3,face,slot);
+          stage1a_draw_sprite(676,left,top+16,32,32,3,face,slot);
+        } else if (beat<34) {
+          if (step<10) roof_piece_facing(ROOF_BREATH,left,top,face,slot);
           else roof_piece_facing(ROOF_GUARD_BACK,left,top,face,slot);
-        } else if (step < 10 || step>=28)
-          roof_piece_facing(ROOF_GUARD_IDLE,left,top,face,slot);
-        else roof_piece_facing(ROOF_GUARD,left,top,face,slot);
+        } else if (step<10) {
+          stage1a_draw_sprite(764,left,top,32,16,3,face,slot);
+          stage1a_draw_sprite(772,left,top+16,32,32,3,face,slot);
+        } else roof_piece_facing(ROOF_GUARD,left,top,face,slot);
       } else {
         /* SAT 2176..2224. Patrol 384/416/448/416, then 416/392/416/424. */
         u8 pose=beetle_pose(roof_motion[i].air,e->age-1);

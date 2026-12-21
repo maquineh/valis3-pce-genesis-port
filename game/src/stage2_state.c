@@ -25,7 +25,9 @@ extern u8 res_stage2_actors[];
 extern u16 res_stage2_hud[];
 
 #define STAGE_SCREENS 4
-#define STAGE_TILES 168
+#define STAGE_TILES 165
+#define COAST_WINDOW 0xF000
+extern u8 res_stage2_sea[];
 #define SCREEN_COLS 32
 #define SCREEN_ROWS 28
 #define PLAYER_TILE STAGE_TILES
@@ -97,17 +99,25 @@ static void draw_screen(u8 s)
 
 /* Alternate the two halves of plane A. Replacing the visible half at
  * x = 256/512 showed the next slope for one frame under stationary feet. */
+static u8 previous_screen;
 static void update_camera(u8 initial)
 {
-  u8 previous_screen = screen_no;
+  previous_screen = screen_no;
   camera_x = stage_player.x > 120 ? stage_player.x - 120 : 0;
   if (camera_x > (STAGE_SCREENS - 1) * 256)
     camera_x = (STAGE_SCREENS - 1) * 256;
   screen_no = camera_x >> 8;
-  if (initial || screen_no < previous_screen) draw_screen(screen_no);
+  if (initial) previous_screen = STAGE_SCREENS + 1;
+}
+
+/* Submit scroll and sprites before a long map transfer can overrun VBlank. */
+static void stream_camera(void)
+{
+  if (screen_no < previous_screen) draw_screen(screen_no);
   if (screen_no + 1 < STAGE_SCREENS &&
-      (initial || screen_no > previous_screen || previous_screen > screen_no + 1))
+      (screen_no > previous_screen || previous_screen > screen_no + 1))
     draw_screen(screen_no + 1);
+  previous_screen = screen_no;
 }
 
 static void stage_load(void)
@@ -146,11 +156,23 @@ static void stage_load(void)
   room_no = (u8)(stage_player.x >> 8);
   room_enemies(room_no);
 
-  /* plane B stays clear behind the stage */
+  /* Fill both halves once. Plane A streams only the solid cliffs. */
   bios_plane_fill(
     to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W,
     63, 31, 0);
+  vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
+  vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB + 5 * 128) | VRAM_W;
+  const u16 *sea = (const u16 *)res_stage2_sea;
+  for (u16 row = 0; row < 23; ++row)
+    for (u16 col = 0; col < 64; ++col)
+      vdp_data_16 = sea[row * 32 + (col & 31)];
+  vdp_ctrl_16=VDP_REG_WIN_ADDR|(COAST_WINDOW>>10);
+  vdp_ctrl_16=VDP_REG_WIN_HPOS;
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|5;
 }
+
+#include "phase2_actor.h"
+#include "coast_meeting.h"
 
 static void stage_input(void)
 {
@@ -186,6 +208,12 @@ static void stage_input(void)
                      SPAWN_X, SPAWN_Y);
   coast_land(follow_ground);
   if (jumped) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
+  if (guard_waiting) {
+    if (stage_player.x > 120) stage_player.x = 120;
+    if (stage_player.x == previous_x || !stage_player.grounded) walk_tick = 0;
+    else if (++walk_tick > 48) walk_tick = 1;
+    return;
+  }
   if (stage_player.x >= 64) encounter_started = 1;
   u8 room = (u8)(stage_player.x >> 8);
   if (room != room_no) {
@@ -210,8 +238,6 @@ static void stage_input(void)
   update_camera(0);
 }
 
-#include "phase2_actor.h"
-
 static void player_draw(void)
 {
   u8 frame = phase2_pose(&stage_player, stage_combat.attack_flash, walk_tick);
@@ -220,23 +246,68 @@ static void player_draw(void)
              (s16)stage_player.x - camera_x - (flip ? 40 : 8),
              (s16)stage_player.y - 32,
              64, 48, 3, flip, !stage_combat.game_over && !(stage_combat.invulnerable & 4), 11);
-  for (u8 i = 0; i < STAGE_ENEMY_MAX; ++i) {
-    StageEnemy *e = &stage_enemies[i];
-    s16 x = e->x - (s16)camera_x - 16;
-    draw_actor(4 + i * 4, ENEMY_TILE, x, e->y - 48, 48, 64, 2,
-               e->direction, encounter_started && e->alive && !(e->hit_flash & 1)
-                             && x > -48 && x < 256, 11);
+  if (guard_waiting) {
+    guard_draw(0);
+  } else {
+    for (u8 i = 0; i < STAGE_ENEMY_MAX; ++i) {
+      StageEnemy *e = &stage_enemies[i];
+      s16 x = e->x - (s16)camera_x - 16;
+      draw_actor(4 + i * 4, ENEMY_TILE, x, e->y - 48, 48, 64, 2,
+                 e->direction, encounter_started && e->alive && !(e->hit_flash & 1)
+                               && x > -48 && x < 256, 11);
+    }
+    stage_items_draw(11, 0, camera_x, 0, 256);
   }
-  stage_items_draw(11, 0, camera_x, 0, 256);
-  phase2_scroll(camera_x);
+  coast_scroll();
   bios_copy_sprlist();
   if (displayed_hp != stage_combat.hp) {
     static u16 hud[32 * 5];
     for (u16 i = 0; i < 32 * 5; ++i) hud[i] = res_stage2_hud[i];
     for (u8 i = (stage_combat.hp + 1) / 2; i < 12; ++i) hud[32 + 4 + i] = 0;
-    bios_load_map(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB) | VRAM_W, 31, 4, hud);
+    /* H32 window stride is 32 cells, unlike the 64-cell field. */
+    vdp_ctrl_32=to_vdp_addr(COAST_WINDOW)|VRAM_W;
+    for (u16 i=0;i<160;i++) vdp_data_16=hud[i]|0x8000;
     displayed_hp = stage_combat.hp;
   }
+}
+
+static void guard_dialogue(void)
+{
+#ifdef VALIS3_PAL
+  const u16 hz = 50;
+#else
+  const u16 hz = 60;
+#endif
+  static const u8 seconds[] = {6, 5, 6, 5};
+  walk_tick = stage_player.slide_timer = 0;
+  stage_combat.facing = 1;
+  player_draw();
+  /* Extend the rear cliff behind the ledge during the stationary close-up.
+   * Reuse solid rock rows, keeping the grass and both feet in front. */
+  const u16 *cliff = (const u16 *)screen_map(0);
+  for (u8 row=16; row<22; ++row) {
+    vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA + row*128 + 26) | VRAM_W;
+    for (u8 col=13; col<32; ++col)
+      vdp_data_16 = cliff[(25 + row%3)*32 + col];
+  }
+  for (u8 page=0; page<4; ++page) {
+    for (u16 tick=0; tick<hz*seconds[page]; ++tick) {
+      bios_vblank_wait_default();
+      if (bios_joy1_hit & PAD_START) goto finished;
+      if (tick == 0) guard_page(page);
+      guard_draw(page == 3);
+      bios_copy_sprlist();
+      if (tick > 8 && (bios_joy1_hit & (PAD_A|PAD_B|PAD_C))) break;
+    }
+  }
+finished:
+  guard_waiting = 0;
+  bios_vblank_wait_default();
+  draw_screen(0);
+  bios_load_pal_update((Palette *)res_stage2_state_pal);
+  /* Leave a clear landing area when the guard gives way to combat. */
+  stage_enemies[0].x = 194;
+  stage_enemies[1].x = 230;
 }
 
 void main(void)
@@ -245,23 +316,28 @@ void main(void)
   bios_load_vdp_regs(stage_vdp_regs);
   bios_vdp_disp_disable();
   stage_load();
+  guard_begin();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
   update_camera(1);
   player_draw();
+  stream_camera();
   engine_repeat_cdda(24); /* Coast, original PCE track 40. */
   /* Keep the old palette and any partially uploaded tiles off screen. */
-  phase2_reveal((Palette *)&res_stage2_state_pal[0]);
+  phase2_reveal(guard_waiting ? (Palette *)intro_palette : (Palette *)res_stage2_state_pal);
 
   for (;;)
   {
     bios_vblank_wait_default();
     stage_input();
     if (stage_items_game_over()) return;
-    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+    if (guard_waiting && stage_player.x == 120 && stage_player.grounded)
+      guard_dialogue();
+    if (!guard_waiting) stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                        !stage_combat.game_over, stage_combat.facing,
                        stage_combat.attack_flash && !stage_spell_input());
     player_draw();
+    stream_camera();
 
     if (stage_combat_exit_ready(stage_enemies, stage_player.x, STAGE_EXIT_X)) {
       bios_vdp_disp_disable();

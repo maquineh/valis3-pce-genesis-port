@@ -263,6 +263,10 @@ def main(stream, fire_path):
             line,canvas = match(canvas,pal[bank:bank+16],[0,2,3],True)
             base = 644+offset
         header.append(f'#define ROOF_{name} {base}, {w}, {h}, {line}')
+        # Match the PCE head/body split so the idle head can use the stride.
+        if name in ('GUARD_STEP', 'GUARD_IDLE'):
+            extra.extend(pack_sprite(canvas[:16].tolist()))
+            canvas = canvas[16:]
         extra.extend(pack_sprite(canvas.tolist()))
     assert len(extra) == (144+128)*32
     (GFX/'stage1a_roof_motion.bin').write_bytes(extra)

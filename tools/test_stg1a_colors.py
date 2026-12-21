@@ -118,7 +118,7 @@ def main():
                     phase='rescue'
                 magic=byte('fire_age') or byte('cast_frame')
         rows.append((n,phase,colors,actor,magic,hp))
-        if colors>64:
+        if colors>61:
             violations.append(n)
             if len(violations)<=3:
                 retro.write_png(out/f'excess-{n}.png',image)
@@ -148,6 +148,10 @@ def main():
     assert rows and not violations
     assert len(rows)==rows[-1][0]-rows[0][0]+1, 'gap in Stage 1 frame coverage'
     if route=='full':
+        # Exclude blank frames while loading the next story module.
+        visible=sum(phase=='rescue' and colors>1 for _,phase,colors,*_ in rows)
+        seconds=visible/(49.701 if pal else 59.923)
+        assert abs(seconds-13.0)<0.08, ('rescue duration',visible,seconds)
         assert rows[-1][1]=='rescue' and rows[-1][0]<end-1, 'incomplete rescue'
 
 

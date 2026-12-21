@@ -1,0 +1,4 @@
+interface:
+  display_name: "Genesis 61 Colors"
+  short_description: "Convert pixel art to Genesis 4bpp tiles and four palettes"
+  default_prompt: "Use $genesis-61-colors to adapt these sheets and check the scene budget."

@@ -95,7 +95,7 @@ static void roof_stars_step(s16 camera, s16 x, s16 feet, u8 *hp)
     s16 dx = s->x-x, dy = feet-s->y;
     s16 mx = (s16)((click>>8)*2)-screen, my = (s16)(click&255)-s->y;
     u8 clicked = click && mx >= -10 && mx <= 10 && my >= -10 && my <= 10;
-    u8 wave=party_contact(s->x,s->y,8,8,0);
+    u8 wave=party_contact_q4(s->x*16,s->y*16,8,8,0);
     if (!(roof_open & bit)) {
       if (clicked || wave) {
         roof_open |= bit;

@@ -130,26 +130,27 @@ static void party_attack(u8 tick,s16 x,s16 feet,u8 flip,u8 low,u8 grounded)
   }
 }
 
-static u8 party_contact(s16 x,s16 y,s16 rx,s16 ry,u8 consume)
+static u8 party_contact_q4(s16 x,s16 y,s16 rx,s16 ry,u8 consume)
 {
-  /* PCE $C446, radii measured relative to each actor's collision centre. */
+  /* $C446 accepts floor(abs(delta)/16) <= summed radii. Strict
+   * bounds below include one extra pixel: 2x22, 28x20 and 4x6. */
   if (hero==YUKO) for (u8 i=0;i<2;i++) {
     Stage1AWave *w=i?&previous_wave:&stage1a_wave;
-    s16 dx=w->x-x,dy=w->y-y;
-    if (w->ticks && dx>=-rx-2 && dx<=rx+2 && dy>=-ry-22 && dy<=ry+22) {
+    s16 dx=w->x*16-x,dy=w->y*16-y;
+    if (w->ticks && dx>-(rx+3)*16 && dx<(rx+3)*16 && dy>-(ry+23)*16 && dy<(ry+23)*16) {
       if (consume) w->ticks=0;
       return w->damage;
     }
   }
   if (hero==CHAM && stage1a_wave.ticks) {
-    s16 dx=stage1a_wave.x-x,dy=stage1a_wave.y-y;
-    if (dx>=-rx-28 && dx<=rx+28 && dy>=-ry-20 && dy<=ry+20)
+    s16 dx=stage1a_wave.x*16-x,dy=stage1a_wave.y*16-y;
+    if (dx>-(rx+29)*16 && dx<(rx+29)*16 && dy>-(ry+21)*16 && dy<(ry+21)*16)
       return stage1a_wave.damage;
   }
   if (hero==VALNA) for (u8 i=0;i<6;i++) {
     PartyShot *w=bolts+i;
     if (!w->ticks) continue;
-    s16 dx=w->x-x*16,dy=w->y-y*16;
+    s16 dx=w->x-x,dy=w->y-y;
     if (dx>-(rx+5)*16 && dx<(rx+5)*16 && dy>-(ry+7)*16 && dy<(ry+7)*16) {
       if (consume) w->ticks=0;
       return w->damage;
@@ -166,7 +167,7 @@ static u8 party_step(Stage1AFlyer *e)
     if (w->ticks && --w->ticks) { w->x+=w->dx; w->y+=w->dy; }
   }
   if (!e->active || !e->hp || e->hit_timer) return 0;
-  u8 damage=party_contact(e->x_q4>>4,(e->y_q4>>4)-12,12,10,1);
+  u8 damage=party_contact_q4(e->x_q4,e->y_q4-12*16,12,10,1);
   if (!damage) return 0;
   stage1a_flyer_damage(e,damage);
   return STG1A_FLYER_HIT;
