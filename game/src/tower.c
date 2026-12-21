@@ -1,6 +1,6 @@
 #include "shared.h"
 #include "stage_physics.h"
-#define STAGE_ENEMY_MAX 6
+#define STAGE_ENEMY_MAX 8
 #define GALLERY_ROOM
 #include "stage_combat.h"
 #define TOWER_ROOM
@@ -36,6 +36,7 @@ static u8 knight_floor(s16 x,s16 y)
   return x>=0 && x<256 && (FLOORS[y>>4]&(1u<<(x>>4)));
 }
 #include "stg5_knights.h"
+#include "tower_shooters.h"
 
 static const u16 *walls;
 static u8 crawl_age[3];
@@ -87,7 +88,7 @@ static void nearby(void)
 {
   /* Keep health and movement phase across camera changes. Only nearby
    * enemies can be hit, including by wide spells. */
-  for (u8 i=0;i<STAGE_ENEMY_MAX;++i) {
+  for (u8 i=0;i<6;++i) {
     StageEnemy *e=enemies+i;
     s16 y=e->y-camera_y;
     e->alive=e->hp && y>=-32 && y<=(i<KNIGHT_COUNT?272:240);
@@ -139,10 +140,11 @@ static void reset(void)
     *e=(StageEnemy){x-8,feet-16,2*x,2*feet,4,1,3,0};
     crawl_age[i]=0;
   }
+  reset_shooters();
   walk=jump_extend=0;
 }
 
-static void move(void)
+static u8 move(void)
 {
   StagePhysics *p=&stage_player;
   u16 keys=bios_joy1_hold;
@@ -151,13 +153,16 @@ static void move(void)
   u8 jump=p->grounded && (bios_joy1_hit&PAD_B);
   if (jump && (keys&PAD_DOWN)) stage_slide_start(p,stage_combat.facing);
   if (p->slide_timer) {
+    jump=0;
     --p->slide_timer;
     x+=p->slide_dir?3:-3;
   } else {
     x+=keys&PAD_LEFT?-2:keys&PAD_RIGHT?2:0;
     if (jump) {
       jump_extend=21;
-      engine_audio_command(CMD_PLAY_SFX,CITY_SFX_JUMP);
+      /* Let the sub CPU start the jump sound during the collision pass. */
+      *ga_reg_comcmd1=CITY_SFX_JUMP;
+      *ga_reg_comcmd0=CMD_PLAY_SFX;
     }
   }
   if (x<0) x=0;
@@ -188,6 +193,7 @@ static void move(void)
   p->x=x; p->y=dest-16;
   if (dest<camera_y+110) camera_y=dest>110?dest-110:0;
   if (dest>camera_y+176) camera_y=dest-176;
+  return jump;
 }
 
 static void draw(void)
@@ -198,6 +204,7 @@ static void draw(void)
   draw_actor(0,176+frame*48,stage_player.x-(flip?40:8),stage_player.y-camera_y-32,
              64,48,3,flip,!stage_combat.game_over && !(stage_combat.invulnerable&4),5);
   u8 last=draw_crawlers(draw_knights());
+  if (!shooter_idle()) last=draw_shooters(last);
   for (u8 i=0;i<stage_combat.hp;i+=8)
     last=stage_items_sprite(last,220+i,8,ITEM_HEAL,256);
   stage_items_draw(last,0,0,-camera_y,256);
@@ -211,6 +218,8 @@ void main(void)
   tower_data=next_module==FILE_TOWER2_MMD?tower2_data:tower1_data;
   const u16 *sprites=tower1_data+30978/2+5;
   walls=tower_data==tower1_data?sprites+292*16:TRAPS+160+7;
+  const u16 *bank=sprites+292*16+160+7+32*16;
+  shooters=tower_data==tower1_data?bank:walls+160+5;
   bios_load_vdp_regs_default();
   bios_load_vdp_regs(regs);
   bios_vdp_disp_disable();
@@ -220,6 +229,8 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(176*32),tower_actors,432*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(CRAWL_TILE*32),(u8 *)(sprites+292*16+160+7),32*16);
+  asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  bios_dma_xfer_word_ram(to_vdp_addr(SHOOTER_TILE*32),(u8 *)(bank+7),168*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(KNIGHT_TILE*32),(u8 *)sprites,292*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -252,10 +263,16 @@ void main(void)
       draw();
       continue;
     }
-    move();
+    u8 jump_sound=move();
     nearby();
     knights();
     crawlers();
+    if (jump_sound) {
+      while (!*ga_reg_comstat0) asm("nop");
+      *ga_reg_comcmd0=0;
+      while (*ga_reg_comstat0) asm("nop");
+    }
+    if (!shooter_idle()) shooters_step();
     u8 attack=(bios_joy1_hit&(PAD_A|PAD_C)) && !stage_player.slide_timer;
     stage_items_attack(&stage_combat,enemies,attack,stage_player.x,stage_player.y,
                        32,2496,0,stage_player.slide_timer!=0);

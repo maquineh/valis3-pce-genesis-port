@@ -101,6 +101,32 @@ def tower_route(second=False,spikes=False,initial_delay=2):
     return events,n,expected
 
 
+def check_shots(traces):
+    from probe_castle_actors import call,write_work,write_u16
+    from probe_phase2 import capture
+    e=capture((664,0,0,4))
+    slot=26
+    def pos(addr):
+        return e.read(addr+slot)+256*e.read(addr+slot+51)
+    for trace in traces:
+        x,y,angle,_,_=trace[0]
+        assert angle in (4,12)
+        write_u16(e,0x2dac+slot,0x2ddf+slot,x)
+        write_u16(e,0x2e12+slot,0x2e45+slot,y)
+        write_work(e,0x2ce0+slot,angle)
+        write_work(e,0x2d13+slot,24)
+        e.cpu.x=slot
+        call(e,0x6295)
+        for t,(x,y,angle,px,feet) in enumerate(trace[1:]):
+            write_u16(e,0x2568,0x2581,px*16)
+            write_u16(e,0x2536,0x254f,feet*16)
+            write_work(e,0x2b15+slot,t)
+            e.cpu.x=slot
+            call(e,0x6572)
+            ref=(pos(0x2dac),pos(0x2e12),e.read(0x2ce0+slot)&15)
+            assert (x,y,angle)==ref,(t,(x,y,angle),ref)
+
+
 def check_crawler(idx,route,room):
     from probe_phase2 import capture
     from probe_castle_actors import call,write_work,snapshot
@@ -138,6 +164,11 @@ def main():
     seen=set()
     moving=set()
     base=address('enemies')
+    missiles=address('missiles')
+    poses=address("shooter_pose")
+    traces=[]
+    active={}
+    fired=set()
     frames=address('knight_frame')
     def before(core,n):
         nonlocal ram
@@ -155,6 +186,31 @@ def main():
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value,ctypes.c_uint8.from_address(ram+0xf501).value))
         if rows[-1][-1]==(27 if args.second else 26):
             byte=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
+            for i in range(2):
+                e=base+12*(6+i)
+                if byte(e+9) and not byte(e+11):
+                    age_shot=(word(e+6)-1)%300
+                    phase=age_shot if age_shot<60 else age_shot-60
+                    expected_pose=(67 if phase<28 else 64)+(0,1,2,1)[phase%28//7]
+                    assert byte(poses+i)==expected_pose
+                    if age_shot==65:
+                        gx.write_png(args.output/f'volley-{word(e+4)}.png',image)
+                if byte(e+9) and word(e+6)==1:
+                    k=word(e+4)
+                    if k not in fired:
+                        gx.write_png(args.output/f'shooter-{k}.png',image)
+                    fired.add(k)
+            for i in range(6):
+                m=missiles+8*i
+                if not byte(m+5):
+                    active.pop(i,None)
+                    continue
+                t=word(m+6)
+                if not t and i not in active:
+                    active[i]=[]
+                    traces.append(active[i])
+                if i in active and t==len(active[i]):
+                    active[i].append((word(m),word(m+2),byte(m+4),word(player)+8,word(player+2)+16))
             for i,k in enumerate(paths):
                 e=base+12*(i+3)
                 state=(word(e+4),word(e+6),(57,54,51,48)[byte(e+10)]+(byte(age+i)>>3))
@@ -194,6 +250,10 @@ def main():
                header='frame,colors,x,feet,grounded,camera,hp,scene')
     print("peak",max(r[1] for r in rows),"scenes",sorted({r[-1] for r in rows}))
     assert max(r[1] for r in rows)<=61
+    print('shooters',fired,'shots',list(map(len,traces)))
+    assert fired==set(range(5 if args.second else 3))
+    assert len(traces)>=2*len(fired)
+    check_shots(traces)
     for t,x,feet in expected:
         row=rows[t-2450]
         assert row[2:5]==(x,feet,1), (row,(t,x,feet))

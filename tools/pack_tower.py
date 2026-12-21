@@ -132,6 +132,18 @@ def build(bat,room=0):
         data+=struct.pack('>HH',16*(block[0x980+i]%16)+8,16*(block[0x924+i]+1))
     if not room:
         data+=crawler_tiles(block)
+    ids=[i for i in range(12,55) if block[0x9dc+i]&15==5 and block[0x980+i]//16==room]
+    assert ids==([43,45,46,51,52] if room else [16,17,18])
+    data+=struct.pack('>H',len(ids))
+    for i in ids:
+        x=block[0x980+i]%16
+        y=block[0x924+i]+1
+        assert floors[y]&(1<<x)
+        data+=struct.pack('>HH',16*x+8,16*y)
+    if not room:
+        shots=actor_tiles(664,block,shooters=True)
+        assert len(shots)==168*32
+        data+=shots
     (OUT/("tower2.bin" if room else "tower.bin")).write_bytes(data)
     print(len(tiles),"tiles",sum(bool(f) for f in floors),"floor rows")
 
