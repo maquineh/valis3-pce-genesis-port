@@ -74,11 +74,45 @@ def signature(path, check):
     return count,digest.hexdigest()
 
 
+def compare_ending(directory, captures):
+    """Decode every captured sample including the city hardware pan."""
+    from capture_pce_story import CHAPTERS
+    from pack_pce_story import source_cells
+    for start,stop,track in CHAPTERS['ending']:
+        stream=iter(frames(directory/f'story{track:02}.bin',True))
+        event=next(stream)
+        count=peak=0
+        for n in range(start,stop,6):
+            if event and event[0]==n-start:
+                _,pal,lines,tiles,_=event
+                colors=np.frombuffer(pal,'>u2').copy()
+                shift=int(colors[0])
+                assert shift<8 and (track==20 or not shift)
+                colors[0]=0
+                colors=(colors>>1&7)+(colors>>5&7)*8+(colors>>9&7)*64
+                raw=np.frombuffer(b''.join(tiles),'u1')
+                idx=np.stack((raw>>4,raw&15),axis=1).reshape(896,64)
+                img=colors[idx+16*lines[:,None]]
+                if shift:
+                    raster=img.reshape(28,32,8,8).transpose(0,2,1,3).reshape(224,256)
+                    img=np.roll(raster,shift,axis=1).reshape(28,8,32,8).transpose(0,2,1,3).reshape(896,64)
+                peak=max(peak,len(np.unique(img)))
+                count+=1
+                event=next(stream,None)
+            ref=source_cells(captures/f'{n:05}.z')
+            assert np.array_equal(img,ref),(track,n,np.count_nonzero(img!=ref))
+        assert event is None and peak<=61
+        print(track,count,'updates, peak',peak)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory',type=Path)
     parser.add_argument('--output',type=Path)
+    parser.add_argument('--ending-captures',type=Path)
     args=parser.parse_args()
+    if args.ending_captures:
+        compare_ending(args.directory,args.ending_captures)
     for path in sorted(args.directory.glob('story??.bin')):
         if args.output:
             dest=args.output/path.name

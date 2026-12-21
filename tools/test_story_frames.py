@@ -21,13 +21,18 @@ def reference(track):
     result={}
     for tick,palette,lines,tiles,_ in frames(path,False):
         cram=np.frombuffer(palette,'>u2').copy()
-        if cram[63]==0:
+        shift=int(cram[0]) if track==20 else 0
+        cram[0]=0
+        if cram[63]==0 and track!=21:
             cram[63]=0xeee
         rgb=red[cram>>1&7]<<11 | green[cram>>5&7]<<5 | red[cram>>9&7]
-        data=np.frombuffer(b''.join(tiles[:768]),'u1')
-        indices=np.stack((data>>4,data&15),axis=1).reshape(768,64)
-        cells=rgb[indices+(lines[:768,None]<<4)]
-        image=cells.reshape(24,32,8,8).transpose(0,2,1,3).reshape(192,256)
+        count=896 if track==21 else 768
+        data=np.frombuffer(b''.join(tiles[:count]),'u1')
+        indices=np.stack((data>>4,data&15),axis=1).reshape(count,64)
+        cells=rgb[indices+(lines[:count,None]<<4)]
+        image=cells.reshape(-1,32,8,8).transpose(0,2,1,3).reshape(-1,256)
+        if shift:
+            image=np.roll(image,shift,axis=1)
         result[digest(image)]=tick
     return result
 

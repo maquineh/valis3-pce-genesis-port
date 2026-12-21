@@ -113,6 +113,14 @@ $(DISC_PATH)/ipx.mmd: \
 	city_items_res.s \
 	ipx.c
 
+# The SDK resumes the next ISO directory sector at count * 32, while
+# find_file and the writer both advance 22 bytes. Patch a build-local copy.
+$(BUILD_PATH)/cdrom_cache.inc: $(MEGADEV_PATH)/lib/sub/cdrom.s
+	sed 's/mulu.w  #0x20, d0/mulu.w  #22, d0/' $< > $@
+	grep -q 'mulu.w  #22, d0' $@
+
+$(BUILD_PATH)/sp.s.o: | $(BUILD_PATH)/cdrom_cache.inc
+
 ## The sub-CPU kernel loaded by sp.s during boot.
 $(DISC_PATH)/spx.smd: \
 	spx_layout.s \
@@ -242,7 +250,7 @@ $(DISC_PATH)/stg2boss.mmd: \
 
 # Each movie shares one RAM-resident player. The first 8 KiB contain its MMD
 # header and code. Larger chapters cache their remaining records on the Sub CPU.
-STORY_NUMBERS := 06 07 08 09 10 11 12
+STORY_NUMBERS := 06 07 08 09 10 11 12 18 19 20 21
 STORY_MODULES := $(foreach n,$(STORY_NUMBERS),$(DISC_PATH)/story$(n).mmd)
 STORY_EXT := $(patsubst $(RES_PATH)/gfx/%,$(DISC_PATH)/%,$(wildcard $(RES_PATH)/gfx/story*.ext))
 

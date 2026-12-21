@@ -16,10 +16,15 @@ import test_megacd_libretro as harness
 ROOT = Path(__file__).resolve().parents[1]
 # Input frame numbering is relative to the supplied checkpoint, before retro_run.
 # The clip intervals start on the first sample of each CD-DA cue.
+VICTORIES = {'rescue':0, 'act2':3, 'act3':5, 'act4':8, 'ending':9}
 CHAPTERS = {
+    'act2': [(142,3485,13)],
+    'act3': [(205,2508,14),(2646,4558,15),(4696,7501,16)],
+    'act4': [(148,3734,17)],
     'prologue': [(408, 1950, 6), (2070, 2970, 7), (3078, 4926, 8),
                  (5028, 8070, 9), (8160, 11250, 10)],
     'opening': [(2568, 5670, 11)],
+    'ending': [(202,4633,18),(4768,6783,19),(6918,9203,20),(9277,28201,21)],
     'rescue': [(143, 3593, 12)],
 }
 
@@ -31,10 +36,18 @@ def main():
         parser.add_argument('--' + key, required=True, type=Path)
     args = parser.parse_args()
     chapters = CHAPTERS[args.scene]
-    if args.scene == 'rescue':
+    if args.scene in VICTORIES:
         raw = gzip.decompress((ROOT/'states/city_pce_after_boss.mednafen.gz').read_bytes())
     else:
         raw = (ROOT/'states/title_pce_menu.mednafen').read_bytes()
+
+    if args.scene in VICTORIES:
+        # After a win the resident dispatcher at $40C8 increments $2308.
+        # Select the last room of each stage in our RAM copy only.
+        from pce_state import parse
+        offset,length=parse(raw)['BaseRAM'][:2]
+        assert length==8192 and raw[offset+0x308]==0
+        raw=raw[:offset+0x308]+bytes([VICTORIES[args.scene]])+raw[offset+0x309:]
 
     def restore(core, frame):
         if frame == 0:

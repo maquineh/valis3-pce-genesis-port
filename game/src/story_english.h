@@ -114,6 +114,53 @@ static const StoryCue story12[] = {
   {0, 0, 0}
 };
 
+static const StoryCue story18[] = {
+  {27, 74, "Someone stronger than me?\nHow interesting."},
+  {80, 128, "Yuko...\nWhy do you fight?"},
+  {134, 176, "For the sorrow of those\nwho died because of you."},
+  {180, 202, "What nonsense."},
+  {207, 234, "Everyone dies eventually."},
+  {235, 295, "The strong always leave\nthe weak dead in their wake."},
+  {301, 351, "And you? How many people\nhave you killed?"},
+  {365, 393, "I fought for justice!\nEvery time!"},
+  {415, 435, "Very well."},
+  {441, 480, "Yuko, I have a favor to ask."},
+  {485, 501, "What is it?"},
+  {538, 584, "Return the sword Leethus\nto the gods."},
+  {592, 640, "This world no longer\nneeds it."},
+  {646, 672, "And one more thing..."},
+  {673, 721, "Look after the survivors\nof the Dark World."},
+  {725, 740, "I will."},
+  {0, 0, 0}
+};
+
+static const StoryCue story19[] = {
+  {1, 23, "Farewell."},
+  {109, 132, "It's all over."},
+  {136, 157, "Valna. Cham."},
+  {160, 173, "Yes?"},
+  {178, 216, "We can't stop the Dark World\nfrom vanishing into the void."},
+  {218, 245, "Lead the survivors"},
+  {248, 285, "and build a new kingdom\nof Vecanti."},
+  {291, 333, "A peaceful land,\nwhere there will be no war."},
+  {0, 0, 0}
+};
+
+static const StoryCue story20[] = {
+  {25, 55, "Take care, both of you."},
+  {249, 296, "The shattered world\nbegan to heal."},
+  {306, 367, "But from that day on,\nno one ever saw Yuko again."},
+  {0, 0, 0}
+};
+
+static const StoryCue story21[] = {
+  {0, 0, 0}
+};
+
+static const StoryCue *const ending_chapters[] = {
+  story18, story19, story20, story21
+};
+
 static const StoryCue *const chapters[] = {
   story6, story7, story8, story9, story10, story11, story12
 };

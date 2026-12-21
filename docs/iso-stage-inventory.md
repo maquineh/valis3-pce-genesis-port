@@ -126,9 +126,42 @@ It waits for the three attacks before fighting back, checks the
 The standard run attacks immediately. Both paths returned to the menu
 in NTSC and PAL, peaking at 44 distinct colors per frame on build 98.
 
-The original ending is still missing. The victory message is temporary.
 The selected palette, movement, spell trajectories, damage, attack order,
 airborne enemies and placement of pickups need further source comparison.
+
+## Act 5 ending and credits
+
+The victory notice leads into modules 41 through 44. Start returns to the
+title. The final THE END portrait stays on screen until Start.
+The Japanese voices and music use
+the existing Mega CD audio tracks. The three voiced scenes have 27 English
+cues. Staff names and song credits remain in the captured Japanese art.
+
+| PCE CD-DA | Mega CD | Captured frames, end exclusive | Encoded updates |
+| --- | --- | --- | --- |
+| 31 | 18 | 202–4633 | 142 |
+| 33 | 19 | 4768–6783 | 97 |
+| 35 | 20 | 6918–9203 | 169 |
+| 37 | 21 | 9277–28201 | 641 |
+
+Use `tools/capture_pce_story.py ending` with the original disc and Beetle
+PCE Fast. It sets the stage index at $2308 in an in-memory copy of the
+post-battle checkpoint. The resident dispatcher at $40C8 selects act 5.
+Track 37 stops at frame 26695. The silent tail includes the final portrait
+and THE END, unchanged from sample 27840 through 32640 in a longer run.
+The capture prints four packing commands. Run
+`tools/verify_story_stream.py game/res/gfx --ending-captures <capture-dir>`
+to compare every six-frame sample with the packed art at Mega Drive DAC
+precision. The city uses the transparent palette entry zero to carry a
+0–7 pixel hardware pan. For credits, a sequence of fading colors can
+share one tile index while only its CRAM value changes.
+
+The additional files push the ISO root directory into a second sector.
+The build generates a local include for the MegaDev CD reader using the
+same 22-byte stride as its lookup loop. The SDK installation stays intact.
+`tools/test_stage5.py --ending` checks the whole transition from the first
+shaft through the title return, including image digests, subtitles and
+color counts. The default route exercises Start during the first clip.
 
 ## STG4A-C streamed route
 

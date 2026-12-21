@@ -62,6 +62,8 @@ def main():
                 keys.add((n+1,gx.BUTTONS['right']))
             if n%19==0:
                 keys.add((n+1,gx.BUTTONS['a']))
+        if rows[-1][-1]==41 and n%24==0:
+            keys.add((n+1,gx.BUTTONS['start']))
         if n%100==0 or n==2450:
             gx.write_png(args.output/f'frame-{n}.png',image)
     events=['600:start:4','2250:start:4']
@@ -76,7 +78,7 @@ def main():
         events+=['3140:start:4','3480:down:4','3500:start:4']
     sys.argv=['gallery','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','4150' if args.room==1 else '3800','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','4150' if args.room==1 else '4200','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)

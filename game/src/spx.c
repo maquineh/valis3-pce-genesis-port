@@ -155,7 +155,8 @@ char const * const filenames[] = {
   "TOWER.MMD;1", "GALLERY.MMD;1",
   "STAGE4A2.MMD;1", "STAGE4B2.MMD;1", "STAGE4B3.MMD;1",
   "STAGE4C2.MMD;1", "STAGE4C3.MMD;1", "CASTLE2.MMD;1", "CASTLE3.MMD;1", "STAGE3B.MMD;1", "LAKE.MMD;1", "LAKE.MMD;1",
-  "STAGE2C.MMD;1", "STAGE2CG.MMD;1"};
+  "STAGE2C.MMD;1", "STAGE2CG.MMD;1",
+  "STORY18.MMD;1", "STORY19.MMD;1", "STORY20.MMD;1", "STORY21.MMD;1"};
 
 extern const u8 city_sfx_data[];
 
@@ -260,7 +261,8 @@ void main()
         *PCM_CDISABLE = 0xff;
         if (!load_file(CDROM_LOAD_CDC, filenames[param1], (u8 *)WORD_RAM_2M)) sp_fatal();
         if (param1==FILE_PARTY_BIN) prepare_boss_sfx();
-        if (param1 >= FILE_STORY_FIRST && param1 <= FILE_STORY_LAST) prepare_story(param1);
+        if ((param1 >= FILE_STORY_FIRST && param1 <= FILE_STORY_LAST) ||
+            (param1 >= FILE_ENDING_FIRST && param1 <= FILE_ENDING_LAST)) prepare_story(param1);
         grant_2m();
         break;
 

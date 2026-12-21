@@ -114,6 +114,81 @@ def blocks(commands, history):
     return result
 
 
+def shared_fades(group):
+    """Represent each sequence of pixel colors by one stable DAC index."""
+    if not group:
+        return
+    if len(group)>1:
+        # Refine equivalence classes over time, including a permanently black
+        # sample for the transparent index. Stop before the mask gets too wide.
+        ids=np.zeros(896*64+1,dtype=np.int32)
+        for _,cells in group:
+            packed=ids*512
+            packed[1:]+=cells.ravel()
+            _,ids=np.unique(packed,return_inverse=True)
+            if ids.max()>60:
+                break
+        if ids.max()<=60:
+            grid=ids[1:].reshape(896,64)
+            groups=palettes(grid)
+            lines,tiles,error=convert(grid,groups)
+            if not error:
+                patterns=[t.tobytes() for t in tiles]
+                for tick,cells in group:
+                    lut=np.zeros(61,dtype=np.int32)
+                    lut[grid]=cells
+                    yield tick,cram_bytes(lut[groups]),lines,patterns,0
+                return
+        pivot=len(group)//2
+        yield from shared_fades(group[:pivot])
+        yield from shared_fades(group[pivot:])
+        return
+    tick,cells=group[0]
+    palette=palettes(cells)
+    lines,tiles,error=convert(cells,palette)
+    yield tick,cram_bytes(palette),lines,[t.tobytes() for t in tiles],error
+
+
+def cram_bytes(palette):
+    cram=(palette & 7)*2+(palette>>3 & 7)*32+(palette>>6)*512
+    return cram.astype('>u2').tobytes()
+
+
+def ending_frames(directory,start,stop,step,track):
+    previous=None
+    offset=0
+    group=[]
+    for frame in range(start,stop,step):
+        cells=source_cells(directory/f'{frame:05}.z')
+        if np.array_equal(previous,cells):
+            continue
+        tick=frame-start
+        if track==21:
+            previous=cells
+            group.append((tick,cells))
+            if len(group)==24:
+                yield from shared_fades(group)
+                group=[]
+            continue
+        # The city panorama advances right by one pixel every ten ticks.
+        # Align the interior columns and keep the two moving edges exact.
+        if 1320<tick<2166:
+            image=cells.reshape(28,32,8,8).transpose(0,2,1,3).reshape(224,256)
+            old=previous.reshape(28,32,8,8).transpose(0,2,1,3).reshape(224,256)
+            delta=next(i for i in range(3) if np.array_equal(image[:,56:200],old[:,56-i:200-i]))
+            offset=(offset+delta)%8
+            previous=cells
+            cells=np.roll(image,-offset,axis=1).reshape(28,8,32,8).transpose(0,2,1,3).reshape(896,64)
+        else:
+            previous=cells
+            offset=0
+        palette=palettes(cells)
+        lines,tiles,error=convert(cells,palette)
+        # Line zero's transparent entry carries the frame's horizontal shift.
+        yield tick,struct.pack('>H',offset)+cram_bytes(palette)[2:],lines,[t.tobytes() for t in tiles],error
+    yield from shared_fades(group)
+
+
 def pack(directory, start, stop, step, disc_track, output):
     def frames():
         prev_cells = None
@@ -126,7 +201,8 @@ def pack(directory, start, stop, step, disc_track, output):
             lines, tiles, error = convert(cells, palette)
             cram = (palette & 7) * 2 + (palette >> 3 & 7) * 32 + (palette >> 6) * 512
             yield tick-start, cram.astype('>u2').tobytes(), lines, [t.tobytes() for t in tiles], error
-    encode(frames(), stop-start, disc_track, output)
+    stream=ending_frames(directory,start,stop,step,disc_track) if disc_track in (20,21) else frames()
+    encode(stream,stop-start,disc_track,output)
 
 
 def encode(frames, duration, disc_track, output):

@@ -223,7 +223,7 @@ void main(void)
           glames_text(0);
           bios_vdp_disp_disable();
           engine_stop_cdda();
-          next_module=FILE_GAME_MMD;
+          next_module=FILE_ENDING_FIRST;
           return;
         }
         glames_text(warning<3?warning+1:0);

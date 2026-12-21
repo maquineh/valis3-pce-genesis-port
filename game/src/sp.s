@@ -115,4 +115,4 @@ GLABEL sp_user
   rts
 
 // Here we include the CD-ROM file access code
-#include <sub/cdrom.s>
+#include "../build/cdrom_cache.inc"

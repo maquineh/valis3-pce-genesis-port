@@ -15,7 +15,20 @@ def main():
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--spells',action='store_true')
+    parser.add_argument('--ending',action='store_true')
     args=parser.parse_args()
+    if args.ending:
+        from test_story_frames import reference,digest
+        from test_story_subtitles import subtitles
+        refs={t:reference(t) for t in range(18,22)}
+        seen={t:set() for t in refs}
+        bad=[]
+        cues=list(c for c in subtitles() if c[0]>=18)
+        started=set()
+        captions=set()
+        mismatches=set()
+        sym=(args.artifacts/'build/player.mmd.elf.sym').read_text()
+        timer=next(int(v[0],16)&65535 for l in sym.splitlines() if len(v:=l.split())==3 and v[2]=='elapsed')
     events=['600:start:4','2250:start:4']+[f'{2080+20*i}:left:4' for i in range(8)]
     routes=[(2450,tower_route()[0]),(4110,gallery_route(1,0)),
             (5800,tower_route(True,False,0)[0]),(7200,gallery_route(3,0))]
@@ -54,6 +67,44 @@ def main():
         word=lambda i:ctypes.c_uint16.from_address(ram+i).value
         hp=ctypes.c_uint8.from_address(ram+(symbols['stage_combat']^1)).value
         rows.append((n,scene,word(player),word(player+2)+16,word(player+6),hp,colors))
+        if 41<=scene<=44:
+            if not args.ending:
+                if n%24==0:
+                    keys.add((n+1,gx.BUTTONS['start']))
+                return
+            track=scene-23
+            pix=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
+            active=pix if track==21 else pix[:192]
+            key=digest(active)
+            if key in refs[track]:
+                seen[track].add(key)
+            elif seen[track] and np.any(active):
+                if len(bad)<4:
+                    gx.write_png(args.output/f'bad-{track}-{n}.png',video)
+                bad.append((track,n))
+            if n%500==0:
+                gx.write_png(args.output/f'ending-{track}-{n}.png',video)
+            if seen[track] and n%5==0:
+                t=(word(timer)*65536+word(timer+2))/3255-4
+                # The BIOS changes the module ID before clearing the old clock.
+                if t<1:
+                    started.add(track)
+                if track not in started:
+                    return
+                # The player clock stops on THE END. Use emulator frames for Start.
+                if track==21 and n==(33000 if args.pal else 38000):
+                    keys.add((n+1,gx.BUTTONS['start']))
+                for k,a,b,mask,lines in cues:
+                    if k==track and abs(t-(a+b)/2)<(b-a)/4:
+                        top=0 if lines==2 else 16
+                        if np.array_equal((pix[192+top:]>>11)>=27,mask[top:]):
+                            captions.add((k,a))
+                        else:
+                            if (k,a) not in mismatches:
+                                print('caption issue',k,a,n,t,np.count_nonzero(mask),np.count_nonzero((pix[192+top:]>>11)>=27),flush=True)
+                                gx.write_png(args.output/f'bad-caption-{k}-{n}.png',video)
+                            mismatches.add((k,a))
+            return
         if scene==28 and n>=7840:
             byte=lambda i:ctypes.c_uint8.from_address(ram+(i^1)).value
             e=symbols['enemies']
@@ -83,7 +134,7 @@ def main():
             gx.write_png(args.output/f'frame-{n}.png',video)
     sys.argv=['stage5','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','10400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames',('37000' if args.pal else '41000') if args.ending else '10400','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -99,7 +150,13 @@ def main():
         assert set(range(14))<={r[8] for r in fight}
     changes=[(r[0],r[1]) for i,r in enumerate(rows) if not i or r[1]!=rows[i-1][1]]
     print(changes,'peak',max(r[-1] for r in rows))
-    assert [c for _,c in changes]==[26,25,27,28,1]
+    if args.ending:
+        print('ending',[(k,len(seen[k]),len(refs[k])) for k in refs],len(bad),bad[:4])
+        print('captions',len(captions),mismatches)
+        print('missing',[(t,r[k]) for t,r in refs.items() for k in r.keys()-seen[t]][:15])
+        assert not bad and all(len(seen[k])==len(refs[k]) for k in refs)
+        assert len(captions)==len(cues) and not mismatches
+    assert [c for _,c in changes]==[26,25,27,28,41]+([42,43,44] if args.ending else [])+[1]
     # A game over also returns to the title. Require a live player at
     # the actual exit of each room before accepting the module change.
     departure=[rows[i-1] for i in range(1,len(rows)) if rows[i][1]!=rows[i-1][1]]

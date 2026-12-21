@@ -12,7 +12,7 @@ static u16 history_words[48128 / 2];
 /* Tile patterns stream into unreferenced slots. Keep the next visible
  * name table and CRAM image in main RAM until a single vertical blank. */
 static u16 next_map[32*28], next_cram[64];
-static u16 used;
+static u16 used,pan;
 static u16 last_timer;
 static u32 elapsed;
 
@@ -133,8 +133,10 @@ static void upload(const u16 *data, u16 words)
   while (data < end) {
     u16 address = *data++, count = *data++;
     if (address == 0xffff) {
-      for (u16 i=0;i<count;++i)
-        next_cram[i]=i==63 && !data[i] ? 0xeee : data[i];
+      pan=data[0]&7;
+      next_cram[0]=0;
+      for (u16 i=1;i<count;++i)
+        next_cram[i]=i==63 && !data[i] && next_module!=FILE_ENDING_LAST ? 0xeee : data[i];
     } else if (address>=0xc000) {
       u16 *dest=next_map+((address-0xc000)>>1);
       for (u16 i=0;i<count;++i) dest[i]=data[i];
@@ -158,6 +160,8 @@ static void present(void)
   disable_interrupts();
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),(const u8 *)next_map,896);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_16=pan;
   vdp_ctrl_32=CRAM_W;
   for (u16 i=0;i<64;++i) vdp_data_16=next_cram[i];
   enable_interrupts();
@@ -172,7 +176,7 @@ void main(void)
   };
   const u16 *page = (const u16 *)(WORD_RAM + STORY_OFFSET);
   const u16 track = page[0];
-  const StoryCue *cue = chapters[track - 6];
+  const StoryCue *cue = track>=18?ending_chapters[track-18]:chapters[track-6];
   const char *visible = 0;
   const u16 *record = page + 3;
   bios_load_vdp_regs_default();
@@ -235,8 +239,14 @@ void main(void)
     update_time();
   }
   engine_stop_cdda();
+  if (!skip && next_module == FILE_ENDING_LAST) {
+    do { bios_vblank_wait_default(); } while (!(bios_joy1_hit & PAD_START));
+  }
   bios_vdp_disp_disable();
-  if (next_module == FILE_STORY_LAST) next_module = FILE_STAGE2_MMD;
+  if (next_module>=FILE_ENDING_FIRST) {
+    if (skip || next_module==FILE_ENDING_LAST) next_module=FILE_GAME_MMD;
+    else ++next_module;
+  } else if (next_module == FILE_STORY_LAST) next_module = FILE_STAGE2_MMD;
   else if (skip || next_module == FILE_STORY_LAST - 1) next_module = FILE_STAGE1_MMD;
   else ++next_module;
 }
