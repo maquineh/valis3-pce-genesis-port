@@ -50,8 +50,9 @@ static unsigned char checkpoint_screens(unsigned char scene)
   if (scene == FILE_STAGE3A_MMD) return 15;
   if (scene == FILE_CASTLE2_MMD) return 16;
   if (scene == FILE_CASTLE3_MMD) return 1;
-  if (scene == FILE_STAGE2B_MMD ||
-      scene == FILE_STAGE1A_MMD || scene == FILE_STAGE4A_ALT_MMD) return 2;
+  if (scene == FILE_STAGE2B_MMD) return 12;
+  if (scene == FILE_LAKE_MMD || scene == FILE_LAKE_CHAM_MMD) return 10;
+  if (scene == FILE_STAGE1A_MMD || scene == FILE_STAGE4A_ALT_MMD) return 2;
   if (scene == FILE_STAGE2C_GREEN_MMD || scene == FILE_STAGE2C_B_MMD ||
       scene == FILE_STAGE2_BOSS_MMD) return 1;
   return 0;

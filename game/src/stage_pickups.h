@@ -50,7 +50,7 @@ static const StagePickup stage_pickup_layout[][3] = {
 #undef PICKUP
 
 enum { STAGE_ITEM_TILE = 960, STG1A_ITEM_TILE = 1216, STAGE_PICKUP_COUNT = 3 };
-#if defined(PHASE4_WORLD) || defined(CASTLE_WORLD) || defined(ROAD_WORLD)
+#if defined(PHASE4_WORLD) || defined(CASTLE_WORLD) || defined(ROAD_WORLD) || defined(FOREST_WORLD)
 static StagePickup corridor_pickups[3];
 static u8 corridor_shift;
 #define PICKUP_AT(i) (&corridor_pickups[i])
@@ -180,7 +180,7 @@ static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
   StageAttackStyle style = {campaign_items.power, campaign_items.speed ? 12 : 18,
                             30, 8, 0, 0};
   /* Small airborne enemies in the towers and galleries inflict half a life cell. */
-  if (pickup_scene==FILE_STAGE3A_MMD || pickup_scene==13) style.contact_damage=3;
+  if (pickup_scene==FILE_STAGE3A_MMD || pickup_scene==13 || pickup_scene==FILE_STAGE2B_MMD) style.contact_damage=3;
   if (pickup_scene>=16 && pickup_scene<=19) style.contact_damage=4;
   if (attack && stage_spell_input()) {
     u8 magic = !crouch && c->attack_cooldown <= 1 ? stage_items_cast(x + 8, y) : 0;

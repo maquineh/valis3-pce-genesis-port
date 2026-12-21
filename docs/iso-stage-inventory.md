@@ -10,7 +10,7 @@ Palette data is at +0x264; Shift-JIS text is at +0xC00.
 |-------|--------|-----|-------|----|-------|------------|--------|
 | STG1A | 304 | 0 | 4 | 3 | 1792 | states `…stg1a.mc1` | `STAGE1A.MMD` |
 | STG2A | 344 | 1 | 3 | 4 | 1792 | root `.mc0`, states `.mc0`/`.mc1` (room 1 + seaside) | `STAGE2.MMD` + `STAGE2A2.MMD` |
-| STG2B | 384 | 2 | 2 | 4 | 1792 | root `.mc2` | `STAGE2B.MMD` |
+| STG2B | 384 | 2 | 2 | 4 | 1792 | root `.mc2` | `STAGE2B.MMD`, `LAKE.MMD` |
 | STG2C | 424 | 3 | 4 | 4 | 1792 | root `.mc3`, states `.mc2`/`.mc3` (dungeon + green room) | `STAGE2C.MMD` |
 | STG3A | 464 | 4 | 3 | 5 | 1792 | root `.mc4`, states `.mc4` | `STAGE3A.MMD`, `CASTLE2.MMD`, `CASTLE3.MMD` |
 | STG3B | 504 | 5 | 2 | 5 | 1792 | runtime sampling | `STAGE3B.MMD` (road and trial) |
@@ -197,3 +197,27 @@ camera positions, checks white lettering in the dialogue window, verifies
 change. `test_castle.py` now drives the uninterrupted route from the
 start of 3A through 3B to 4A (5 -> 34 -> 35 -> 22 -> 36 -> 10).
 Both regions peaked at 41 colors in the tested route.
+
+## STG2B forest and lake
+
+Run `tools/probe_phase2.py`, `tools/probe_phase2_floor.py` and
+`tools/pack_forest.py` with the local disc and the captured stage 3A
+state. The first probe also records all nine STG2 room maps. The
+second samples the floor of the forest, pier and both coast heights.
+The forest spans 3072 pixels, with one height per eight pixels. The
+lake spans 2560 pixels. Plane B scrolls at half speed in both.
+
+From CITY press Right three times, then Start. Advance the ferryman's
+English dialogue with A and select Yuko or Cham with Left or Right.
+Confirm with A. On the lake, the boat advances automatically. Left
+and Right move on deck, B jumps and A attacks. Cham uses the existing
+party poses and whip. Stage 2C still returns to Yuko. The English
+text condenses the disc passage near STG2B +0xAA0. The encounter
+layout, firing patterns, ferry speed and choice presentation are
+adaptations. Rope and water effects still need reference verification.
+
+`tools/test_forest.py` drives the forest and ferry with pad input
+through to module 6. Test again with `--cham` for the second choice.
+`--resume` saves mid-crossing and checks the boat position, HP and
+passenger on CONTINUE. All four combinations passed on both regional
+builds. The peaks were 42 colors for Yuko and 43 for Cham.

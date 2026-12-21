@@ -43,6 +43,7 @@ all: \
 	$(DISC_PATH)/stage1.mmd \
 	$(DISC_PATH)/stage2.mmd \
 	$(DISC_PATH)/stage2b.mmd \
+	$(DISC_PATH)/lake.mmd \
 	$(DISC_PATH)/stage3a.mmd \
 	$(DISC_PATH)/castle2.mmd \
 	$(DISC_PATH)/castle3.mmd \
@@ -75,6 +76,7 @@ $(PROJECT_ID).iso: \
 	$(DISC_PATH)/stage1.mmd \
 	$(DISC_PATH)/stage2.mmd \
 	$(DISC_PATH)/stage2b.mmd \
+	$(DISC_PATH)/lake.mmd \
 	$(DISC_PATH)/stage3a.mmd \
 	$(DISC_PATH)/castle2.mmd \
 	$(DISC_PATH)/castle3.mmd \
@@ -145,6 +147,8 @@ $(DISC_PATH)/stage2.mmd: \
 	$(DISC_PATH)/ipx.mmd
 
 ## Stage 2B: real .mc2 save-state forest room
+$(DISC_PATH)/lake.mmd: shared_mmd_layout.s std_init.s stage2b_state.c lake_res.s $(DISC_PATH)/ipx.mmd
+
 $(DISC_PATH)/stage2b.mmd: \
 	shared_mmd_layout.s \
 	std_init.s \

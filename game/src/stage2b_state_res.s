@@ -1,19 +1,12 @@
 .section .rodata
 #include <macros.s>
 
-GLABEL room_tiles
-.incbin "../res/gfx/stage2b_state_tiles.bin"
-.align 2
-
-GLABEL room_palette
-.byte 0, 63
-.incbin "../res/gfx/stage2b_state_pal.bin"
-.align 2
-
-GLABEL room_map
-.incbin "../res/gfx/stage2b_state_maps.bin"
-.align 2
-
-GLABEL room_actors
+GLABEL path_actors
 .incbin "../res/gfx/stage2b_state_actors.bin"
+GLABEL lake_actors
+.incbin "../res/gfx/lake_actors.bin"
+GLABEL lake_cham
+.incbin "../res/gfx/lake_cham.bin"
+GLABEL path_room
+.incbin "../res/gfx/forest.bin"
 .align 2
