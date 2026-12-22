@@ -3932,3 +3932,9 @@ distinct opening images and 96 rescue images appeared with no unmatched
 changes during playback. Peak counts were 24 and 22 respectively.
 The subtitle test samples the central portion of all 81 cues. These are
 image and cue coverage checks, not a frame-accurate audio sync measurement.
+
+### T224 fire and street jump
+Local US NTSC incremental build from valis-t223 under build/stg1a-rooftops-20261212/t224-fire. GX roof route reached rescue with 4 HP steps and no color violations. Jump vs idle with B at 3340 showed feet 136 vs 192 at 3355 and identical 3400-frame audio. Next check PAL and visually review boss teleport tracking and street pacing. No dist replacement.
+
+### T225 fire tracking
+Restored the per-sword nine-block threshold from the 878 steering checks against boss17/live.bin. Refresh fire tiles on release. US NTSC build/stg1a-rooftops-20261212/t225-fire/samples and left (test-only RNG seed at 6064) reached rescue, peak arena 44 colors. Left reappearance x=1808, HP 48 to 44 to 40. YouTube inaccessible. No digit substitution reproduced. Next verify PAL and review a capture of the reported digits.

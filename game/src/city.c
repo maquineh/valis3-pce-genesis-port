@@ -248,7 +248,7 @@ static void player_step(void)
   }
   if (standing && jump_buffer) {
     velocity=-20; jump_buffer=0;
-    engine_audio_command(CMD_PLAY_SFX,CITY_SFX_JUMP);
+    if (room != STREET) engine_audio_command(CMD_PLAY_SFX,CITY_SFX_JUMP);
   }
   else if (jump_buffer) --jump_buffer;
   if (!recoiling && standing && (attack_buffer || (attack>1 && !aerial_attack))) dir=0;

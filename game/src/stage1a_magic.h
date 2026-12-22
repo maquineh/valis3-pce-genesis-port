@@ -46,18 +46,25 @@ static u8 roof_supply(u8 kind,u16 x)
   return kind;
 }
 static u8 reward_age[STAR_COUNT]; /* $2F23. Blink after 180, vanish at 240. */
+static void roof_fire_tiles(void)
+{
+  stage1a_upload_word_ram_tiles(FIRE_TILE,res_roof_spells+128*10,8);
+}
 static void roof_spell_tiles(void)
 {
   roof_open = 0;
   stage1a_upload_word_ram_tiles(REWARD_TILE,res_roof_spells,32);
   stage1a_upload_word_ram_tiles(SPELL_TILE,res_roof_spells+128*ITEM_FIRE,4);
-  stage1a_upload_word_ram_tiles(FIRE_TILE,res_roof_spells+128*10,8);
+  roof_fire_tiles();
   pose_loaded=255;
   cast_frame=fire_age=0;
 }
 
 static void roof_reward_upload(void)
 {
+  /* Refresh both frames in the shared pickup bank at release, even
+   * when the same casting pose is already resident. */
+  if (spell_owner==YUKO && fire_age==1) roof_fire_tiles();
   if (fire_age && spell_owner!=YUKO) {
     u8 phase=spell_owner==CHAM?4:5+(((fire_age-1)>>1)&3);
     if (pose_loaded!=phase) {
@@ -240,8 +247,8 @@ static void roof_magic_step(s16 x,s16 y,s16 camera,u8 flip,u8 cast)
     hits[j]=255;
     if (!f->active) continue;
     ++remaining;
-    /* A target outside nine 16-pixel blocks or in hit recovery is
-     * ignored. Without a target the flames circle above the caster. */
+    /* PCE $6673: orbit the caster while the boss is absent. Reacquire
+     * from each sword's current position, within nine Q4 blocks. */
     s16 best=9, dx=x*16-f->x, dy=(y-64)*16-f->y;
     u8 target=255;
     for (u8 i=0;i<ROOF_COUNT+2;i++) {
@@ -323,8 +330,10 @@ static void roof_draw_magic(s16 camera, u8 *slot)
       stage1a_draw_sprite(CAST_TOP+8,left+(j?-24:8),top-8,16,16,3,j,slot);
     } else if (spell_owner==VALNA)
       stage1a_draw_sprite(CAST_TOP,left-16,top-16,32,32,3,j&1,slot);
+    /* A turn near x=2032 can cross the signed Q4 boundary at 2048.
+     * Subtract the camera before converting to screen pixels. */
     else stage1a_draw_sprite(FIRE_TILE+(((fire_age-1)&32)?4:0),
-                        (f->x>>4)-camera-8,(f->y>>4)-16,16,16,3,
+                        ((s16)(f->x-camera*16)>>4)-8,top-16,16,16,3,
                         f->angle>8,slot);
   }
 }
