@@ -33,7 +33,10 @@ def generate(out=OUT):
     mid=np.zeros(384,dtype='>u2')
     mid[236:248]=256
     mid[224:238]=288
-    mid[320:326]=384
+    # STG2A pages 9 and 10. A second drop from local y=100 reaches
+    # the shelves beneath the guard, hidden by the first y=48 probe.
+    mid[308:315]=432
+    mid[315:327]=384
     layers[0,241:248]=256
     layers[1,240:246]=336
     layers[0,247]=256

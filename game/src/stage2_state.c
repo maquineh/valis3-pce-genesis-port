@@ -272,7 +272,7 @@ static void player_draw(void)
   }
 }
 
-static void guard_dialogue(void)
+static void guard_dialogue(u8 lower)
 {
 #ifdef VALIS3_PAL
   const u16 hz = 50;
@@ -284,31 +284,32 @@ static void guard_dialogue(void)
   stage_combat.facing = 1;
   bios_vdp_disp_disable();
   /* Settle after the jump so both actors stand below the text window. */
-  camera_x=284;
-  camera_y=136;
+  camera_x=lower?2376:284;
+  camera_y=lower?128:136;
   coast_stream();
   player_draw();
   guard_begin();
-  draw_actor(4,GUARD_TILE,412-camera_x,296-camera_y,48,40,2,0,1,7);
+  draw_actor(4,GUARD_TILE,(lower?2540:412)-camera_x,(lower?280:296)-camera_y,48,40,2,0,1,7);
   bios_copy_sprlist();
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   vdp_ctrl_32=to_vdp_addr(COAST_WINDOW+5*64)|VRAM_W;
   for (u16 i=0;i<352;++i) vdp_data_16=0;
   vdp_ctrl_16=VDP_REG_WIN_VPOS|16;
-  guard_page(0);
+  guard_page(lower?4:0);
   phase2_reveal((Palette *)intro_palette);
-  for (u8 page=0; page<4; ++page) {
-    for (u16 tick=0; tick<hz*seconds[page]; ++tick) {
+  for (u8 page=0; page<(lower?2:4); ++page) {
+    for (u16 tick=0; lower || tick<hz*seconds[page]; ++tick) {
       bios_vblank_wait_default();
       if (bios_joy1_hit & PAD_START) goto finished;
-      if (tick == 0) guard_page(page);
+      if (tick == 0) guard_page(page+(lower?4:0));
 
       bios_copy_sprlist();
       if (tick > 8 && (bios_joy1_hit & (PAD_A|PAD_B|PAD_C))) break;
     }
   }
 finished:
-  guard_waiting = 0;
+  if (lower) lower_spoken=1;
+  else guard_waiting = 0;
   wounded_visible=0;
   bios_vblank_wait_default();
   bios_vdp_disp_disable();
@@ -333,6 +334,7 @@ void main(void)
     stage_player.y+=272;
     coast_start();
   }
+  lower_spoken=0;
   guard_waiting=stage_player.x<392;
   wounded_load();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
@@ -351,7 +353,10 @@ void main(void)
     stage_input();
     if (stage_items_game_over()) return;
     if (guard_waiting && stage_player.x>=392 && stage_player.x<=488 && stage_player.grounded && stage_player.y==320)
-      guard_dialogue();
+      guard_dialogue(0);
+    if (!lower_spoken && stage_player.grounded && stage_player.y==304 &&
+        stage_player.x>=2504 && stage_player.x<=2576 && !stage_combat.game_over)
+      guard_dialogue(1);
     stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                        !stage_combat.game_over, stage_combat.facing,
                        stage_combat.attack_flash && !stage_spell_input());

@@ -8,6 +8,8 @@ PAGES = (
     ("SOLDIER", "Vanity Castle has fallen", "to his troops."),
     ("SOLDIER", "And Princess Valna...", "They've taken her prisoner!"),
     ("YUKO", "What will become of", "the Dream World?"),
+    ("SOLDIER", "They say Princess Valna", "is held in Garu Tower,", "above the waterfall."),
+    ("SOLDIER", "I tried to save her. Winged", "demons above the falls", "drove me back. I'm sorry."),
 )
 
 

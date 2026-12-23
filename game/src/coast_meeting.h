@@ -1,10 +1,10 @@
 /* Coast encounter. Plane A is stationary while the pages are visible. */
 #define GUARD_TILE ASCENT_TILE
-#define GUARD_WORDS 1200
+#define GUARD_WORDS 1800
 extern const u16 res_coast_meeting[];
 extern const u8 res_coast_end[];
 static u16 intro_palette[65];
-static u8 guard_waiting, wounded_visible;
+static u8 guard_waiting, lower_spoken, wounded_visible;
 
 
 static void coast_scroll(u16 lift)

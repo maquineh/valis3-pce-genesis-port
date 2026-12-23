@@ -3959,3 +3959,21 @@ Artefatos locais em build/stg1a-rooftops-20261212, com test.log e test/route.csv
 2. Conferir no original se há interação com o segundo soldado. Revisar o primeiro diálogo, o enquadramento e os contornos das plataformas ao avançar e voltar.
 3. Comparar a passagem para a cachoeira por volta de 15min11s do vídeo ig4Rs-nOp78. Medir a corrente, a rolagem do fundo e os ataques durante a subida. Repetir a rota com --source --plants --storm e conferir o limite de 61 cores nas duas regiões antes de seguir para a floresta.
 4. Ao regenerar coast_full.bin e coast_meeting.bin, recompilar stage2_state_res.s para evitar reutilizar gráficos antigos. Manter as imagens de teste separadas de dist.
+
+### T231c — segundo soldado e cura na rota inferior
+
+Base 0258dc0. O segundo soldado tem duas páginas de diálogo, adaptadas para inglês a partir da conversa no PC Engine. A referência usou um estado preparado para alcançar o trecho. As sondagens da física original corrigiram os apoios em Y=384 e Y=432 sob o soldado. Na T230 era possível cair pelo chão depois da coleta.
+
+No Genesis Plus GX, tools/test_waterfall.py --soldier percorreu a costa só com comandos do controle em PAL e NTSC. O teste conferiu as duas páginas, a abertura da estrela 68, a coleta separada do ataque, a recuperação de 16 para 20 HP e o retorno a Y=320. A rota separada com --source --plants --storm chegou à floresta com 24 alturas de pouso. Pico de 56 cores em ambas as regiões. Os oito testes de tools/test_stage_palette.py passaram.
+
+Evidências locais em build/stg1a-rooftops-20261212/t231c-{pal,ntsc}, incluindo lower/soldier.csv, lower/soldier-20.png, lower/soldier-50.png, lower.log e full.log. SHA-256 das imagens locais:
+
+- PAL EF95B868AC9E94A6D776CDED71239388B73DA3AB1D807A6509D5C849B6F70D17
+- NTSC D60A9069BBD0D280927B2487D696AEB2223959F95C19EB0FD07A689A86B1EF05
+
+#### Próximos passos
+
+1. Testar individualmente os demais power-ups da fase 2. Começar pela estrela 87 de aumento de poder e conferir espada, dano e HUD antes e depois da coleta. Cobrir MP, magia, vida extra e recuperação em seguida.
+2. Comparar com o PC Engine o comportamento das estrelas e do segundo diálogo ao voltar, morrer e carregar um salvamento. Testar a saída da rota inferior até a cachoeira em uma única partida.
+3. Rever colisões de inimigos e projéteis nas bordas das plataformas. Conferir o retorno das cores dos inimigos ao sair da área do soldado e a paralaxe na entrada da cachoeira.
+4. Repetir --soldier e --source --plants --storm em NTSC e PAL após as alterações. Manter o limite de 61 cores e recompilar stage2_state_res.s sempre que os arquivos gráficos da costa mudarem.

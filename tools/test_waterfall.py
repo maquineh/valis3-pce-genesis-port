@@ -213,6 +213,7 @@ def main():
     parser.add_argument('--pal',action='store_true')
     parser.add_argument('--resume',action='store_true')
     parser.add_argument('--lower',action='store_true')
+    parser.add_argument('--soldier',action='store_true')
     parser.add_argument('--coast-resume',action='store_true')
     coast_save=None
     coast_restored=False
@@ -253,10 +254,17 @@ def main():
     coast_age,coast_pose=map(address,('plant_age','plant_pose'))
     coast_plants=[[] for _ in range(5)]
     coast,health=map(address,('stage_player','stage_combat'))
+    coast_drop,coast_fx=map(address,('drop_ticks','pickup_fx'))
+    visit=[]
+    dialogue={}
+    if args.soldier:
+        spoken=address('lower_spoken')
     bugs[3]=(address('coast_band'),address('scorpion_home'),address('scorpion_x4'),enemy)
     actor[3]=(address('sting_tick'),address('scorpion_pose'))
     plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
           (1456,16),(1740,22),(1948,29),(2110,15),(2230,14),(2310,0),(2400,17),(2560,16),(2720,29)]
+    if args.soldier:
+        plan=plan[:13]
     jumps=plan.copy()
     fall=7
     keys=set()
@@ -343,6 +351,37 @@ def main():
             if x<100:
                 jumps[:]=plan
                 detour=0
+            if args.soldier and (x>=2510 or detour):
+                read8=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
+                visit.append((n,x,feet,word(coast+6),read8(coast_drop+8),
+                              read8(coast_fx),read8(health)))
+                if not detour and feet==320 and word(coast+6):
+                    detour=1
+                    dialogue['start']=n
+                    for delay in (30,60):
+                        keys.add((n+delay,gx.BUTTONS['a']))
+                elapsed=n-dialogue.get('start',n)
+                if elapsed in (20,50):
+                    assert not read8(spoken)
+                    dialogue[elapsed]=pixels[48:128].tobytes()
+                    gx.write_png(args.output/f'soldier-{elapsed}.png',image)
+                if elapsed==80:
+                    assert read8(spoken) and dialogue[20]!=dialogue[50]
+                if not detour:
+                    return
+                if detour==1 and feet>325:
+                    detour=2
+                if detour==2 and feet==384 and word(coast+6):
+                    detour=3
+                    keys.add((n+1,gx.BUTTONS['a']))
+                if detour==1:
+                    keys.add((n+1,gx.BUTTONS['right']))
+                elif x>2544:
+                    keys.add((n+1,gx.BUTTONS['left']))
+                if detour==3 and read8(coast_fx):
+                    detour=4
+                    keys.update((n+16+i,gx.BUTTONS['b']) for i in range(18))
+                return
             if args.lower and x>=1948 and detour<2:
                 if not detour:
                     if feet==368 and word(coast+6):
@@ -471,7 +510,7 @@ def main():
     events=['600:start:4','2100:right:4','2250:start:4','2450:right:50']
     sys.argv=['waterfall','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','7900','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','4080' if args.soldier else '7900','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
@@ -480,6 +519,19 @@ def main():
     stage=[r for r in rows if r[0]>=3100 and r[7]==fall and r[3]<=2549 and r[4]<=1]
     # The BIOS publishes the scene ID before it has copied the module into RAM.
     coast_rows=[r for r in rows if r[7]==3 and r[0]>=2500 and r[1]>10 and r[4]==1]
+    if args.soldier:
+        check_ascent_stars(args.artifacts)
+        np.savetxt(args.output/'soldier.csv',visit,fmt='%d',delimiter=',',
+                   header='frame,x,feet,ground,drop,fx,hp')
+        assert any(y==320 and g for _,x,y,g,*_ in visit if 2540<=x<=2560)
+        assert any(y==384 and g and x<2552 for _,x,y,g,*_ in visit)
+        assert any(y==384 and g and drop and not fx for _,x,y,g,drop,fx,hp in visit)
+        assert detour==4 and visit[-1][2:4]==(320,1),visit[-1:]
+        assert visit[-1][-1]==min(24,visit[0][-1]+4)
+        peak=max(r[1] for r in rows)
+        assert peak<=61
+        print('soldier, heal, return',visit[0],visit[-1],'peak',peak)
+        return
     if args.source or args.pickup:
         check_ascent_stars(args.artifacts)
     if args.pickup:
