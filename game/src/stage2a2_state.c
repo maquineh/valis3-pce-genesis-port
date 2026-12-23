@@ -50,6 +50,12 @@ static u16 floor_height(u16 x,u16 low,u16 high)
     u8 v=grid[(y<<5)+(x>>3)];
     if (v) {
       u16 h=y*8+v-1;
+      /* The three ramps store the height at the centre of each 8px
+       * column. Interpolate at the player's foot instead of stepping. */
+      if (v==3 || v==7) {
+        s16 offset=(s16)((x&7)>>1)-2;
+        h+=h>=1888 && h<1952 ? -offset : offset;
+      }
       if (h>=low && h<=high) return h;
     }
   }
@@ -183,8 +189,8 @@ static void enemies(void)
   s16 by=loc[3]-16;
   bug->y=by-camera_y;
   if (bug->alive && !bug->hit_flash && bug->y>=24 && bug->y<232) {
-    s16 dx=px-bug->x;
     pose=scorpion_step(bug,px,stage_player.y,loc[4]-16,loc[5]-16);
+    s16 dx=px-bug->x;
     s16 ahead=bug->direction?dx:-dx;
     if (pose==6 && py>by-36 && py<by+12 && ahead>=0 && ahead<=47) hurt(4);
   }
@@ -202,11 +208,12 @@ static void display(void)
   u8 w=action>=5?64:48;
   s16 origin=action==6?16:24;
   s16 x=bug->x+8-(bug->direction?origin:w-origin);
+  if (action==6) x+=bug->direction?8:-8;
   draw_actor(4,bug->hit_flash?896:SCORPION+offsets[action],x,bug->y-48,w,64,2,
              !bug->direction,bug->alive && bug->y>=24 && bug->y<272,8);
-  for (u8 i=4;i<8;++i) bios_sprlist[i].priority=0;
-  u8 last=storm_draw(plants_draw(7,0,0),0,0);
-  stage_items_draw(jumpers_draw(last),0,0,-camera_y,256);
+  u8 last=jumpers_draw(storm_draw(plants_draw(7,0,0),0,0));
+  for (u8 i=4;i<=last;++i) bios_sprlist[i].priority=0;
+  stage_items_draw(last,0,0,-camera_y,256);
   bios_copy_sprlist();
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   stream();
@@ -265,11 +272,35 @@ void main(void)
   enemies();
   display();
   engine_repeat_cdda(24);
-  phase2_reveal((Palette *)room_palette);
+  /* Reveal the first ledge with input active from the first lit frame. */
+  const u16 *colors=(const u16 *)(room_palette+2);
+  u8 level=1;
+#ifdef VALIS3_PAL
+  u8 water_phase=0;
+#endif
   for (;;) {
     bios_vblank_wait_default();
+    if (level<7) {
+      ++level;
+      vdp_ctrl_16=VDP_REG_AUTOINC|2;
+      vdp_ctrl_32=CRAM_W;
+      for (u8 i=0;i<64;++i) {
+        u16 c=colors[i],r=(c>>1)&7,g=(c>>5)&7,b=(c>>9)&7;
+        vdp_data_16=((r>level?level:r)<<1)|((g>level?level:g)<<5)|((b>level?level:b)<<9);
+      }
+      if (level==2) {
+        bios_vdp_disp_enable();
+        continue; /* Present the spawn pose before the first input poll. */
+      }
+      if (level==7) bios_load_pal_update((Palette *)room_palette);
+    }
 
     water+=2;
+#ifdef VALIS3_PAL
+    /* 120 pixels per second on both video standards. */
+    water_phase+=2;
+    if (water_phase>=5) { water_phase-=5; ++water; }
+#endif
     if (stage_combat.game_over) {
       if (stage_combat.death_timer) --stage_combat.death_timer;
       else {

@@ -60,6 +60,15 @@ static u16 coast_support(u16 x,u16 low,u16 high)
   u16 top=0;
   for (u8 i=0;i<3;++i,p+=384) {
     u16 v=*p;
+    /* Sample inside the 1:2 inclines, with the flat ledges unchanged. */
+    if ((v&7)==2 || (v&7)==6) {
+      s16 offset=(s16)((x&7)>>1)-2;
+      u16 col=x>>3;
+      if (col && p[-1]==v-4) v+=offset;
+      else if (col && p[-1]==v+4) v-=offset;
+      else if (col<383 && p[1]==v+4) v+=offset;
+      else if (col<383 && p[1]==v-4) v-=offset;
+    }
     if (v && v>=low && v<=high && (!top || v<top)) top=v;
   }
   return top;

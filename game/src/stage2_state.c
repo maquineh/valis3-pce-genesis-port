@@ -211,12 +211,6 @@ static void stage_input(void)
     coast_land(stage_player.grounded && !jumped);
   }
   if (jumped) engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
-  if (guard_waiting) {
-    if (stage_player.x > 120) stage_player.x = 120;
-    if (stage_player.x == previous_x || !stage_player.grounded) walk_tick = 0;
-    else if (++walk_tick > 48) walk_tick = 1;
-    return;
-  }
   ascent_step();
   if (!stage_player.grounded || stage_player.slide_timer || stage_player.x == previous_x)
     walk_tick = 0;
@@ -246,9 +240,7 @@ static void player_draw(void)
              (s16)stage_player.x - camera_x - (flip ? 40 : 8),
              (s16)stage_player.y - 32 + lift,
              64, 48, 3, flip, !stage_combat.game_over && !(stage_combat.invulnerable & 4), 11);
-  if (guard_waiting) {
-    guard_draw(0);
-  } else {
+  {
     static const u16 poses[] = {ENEMY_TILE, ASCENT_TILE, ASCENT_TILE+48,
       ASCENT_TILE+96, ASCENT_TILE+144, ASCENT_TILE+192, ASCENT_TILE+256};
     StageEnemy *s = stage_enemies;
@@ -262,7 +254,10 @@ static void player_draw(void)
                x, s->y-48+lift, width,64,2,!s->direction,
                (s->alive || flash_age) && x > -width && x < 256,8);
     u8 last=storm_draw(7,camera_x,lift);
-    stage_items_draw(plants_draw(last,camera_x,-lift),0,camera_x,lift,256);
+    last=plants_draw(last,camera_x,-lift);
+    if (wide) last=wounded_draw(last);
+    for (u8 i=4;i<=last;++i) bios_sprlist[i].priority=0;
+    stage_items_draw(last,0,camera_x,lift,256);
   }
   coast_scroll(wide?0:lift);
   bios_copy_sprlist();
@@ -287,35 +282,44 @@ static void guard_dialogue(void)
   static const u8 seconds[] = {6, 5, 6, 5};
   walk_tick = stage_player.slide_timer = 0;
   stage_combat.facing = 1;
+  bios_vdp_disp_disable();
+  /* Settle after the jump so both actors stand below the text window. */
+  camera_x=284;
+  camera_y=136;
+  coast_stream();
   player_draw();
-  /* Extend the rear cliff behind the ledge during the stationary close-up.
-   * Reuse solid rock rows, keeping the grass and both feet in front. */
-  const u16 *cliff = (const u16 *)screen_map(0);
-  for (u8 row=16; row<22; ++row) {
-    vdp_ctrl_32 = to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA + row*128 + 26) | VRAM_W;
-    for (u8 col=13; col<32; ++col)
-      vdp_data_16 = cliff[(25 + row%3)*32 + (col & 15)];
-  }
+  guard_begin();
+  draw_actor(4,GUARD_TILE,412-camera_x,296-camera_y,48,40,2,0,1,7);
+  bios_copy_sprlist();
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(COAST_WINDOW+5*64)|VRAM_W;
+  for (u16 i=0;i<352;++i) vdp_data_16=0;
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|16;
+  guard_page(0);
+  phase2_reveal((Palette *)intro_palette);
   for (u8 page=0; page<4; ++page) {
     for (u16 tick=0; tick<hz*seconds[page]; ++tick) {
       bios_vblank_wait_default();
       if (bios_joy1_hit & PAD_START) goto finished;
       if (tick == 0) guard_page(page);
-      guard_draw(page == 3);
+
       bios_copy_sprlist();
       if (tick > 8 && (bios_joy1_hit & (PAD_A|PAD_B|PAD_C))) break;
     }
   }
 finished:
   guard_waiting = 0;
+  wounded_visible=0;
   bios_vblank_wait_default();
   bios_vdp_disp_disable();
-  stage_player.y=432;
-  coast_start();
+  vdp_ctrl_16=VDP_REG_WIN_VPOS|5;
+  bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ASCENT_TILE)),
+      res_stage2_actors + (PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES + 48)*32,416*16);
   update_camera(1);
   player_draw();
   coast_stream();
   phase2_reveal((Palette *)res_stage2_state_pal);
+  wounded_visible=0;
 
 }
 
@@ -325,7 +329,12 @@ void main(void)
   bios_load_vdp_regs(stage_vdp_regs);
   bios_vdp_disp_disable();
   stage_load();
-  guard_begin();
+  if (!wide) {
+    stage_player.y+=272;
+    coast_start();
+  }
+  guard_waiting=stage_player.x<392;
+  wounded_load();
   stage_items_begin(SCENE_ID, &stage_combat.hp);
   stage_items_upload();
   update_camera(1);
@@ -333,16 +342,17 @@ void main(void)
   stream_camera();
   engine_repeat_cdda(24); /* Coast, original PCE track 40. */
   /* Keep the old palette and any partially uploaded tiles off screen. */
-  phase2_reveal(guard_waiting ? (Palette *)intro_palette : (Palette *)res_stage2_state_pal);
+  phase2_reveal((Palette *)res_stage2_state_pal);
+  wounded_visible=0;
 
   for (;;)
   {
     bios_vblank_wait_default();
     stage_input();
     if (stage_items_game_over()) return;
-    if (guard_waiting && stage_player.x == 120 && stage_player.grounded)
+    if (guard_waiting && stage_player.x>=392 && stage_player.x<=488 && stage_player.grounded && stage_player.y==320)
       guard_dialogue();
-    if (!guard_waiting) stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
+    stage_items_tick(0, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                        !stage_combat.game_over, stage_combat.facing,
                        stage_combat.attack_flash && !stage_spell_input());
     player_draw();

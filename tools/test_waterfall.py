@@ -305,6 +305,9 @@ def main():
         if scene==3 and n>=2500:
             x=word(coast)
             feet=word(coast+2)+16
+            if 392<=x<=488 and feet==336 and word(coast+6) and not getattr(after,'skipped',False):
+                after.skipped=True
+                keys.add((n+2,gx.BUTTONS['start']))
             rows[-1]=(n,colors,x,feet,word(coast+6),0,ctypes.c_uint8.from_address(ram+(health^1)).value,scene)
             if args.plants and colors>10:
                 read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
@@ -465,7 +468,7 @@ def main():
         # Keep the first plant alive until the seed volley has been recorded.
         if n%16==0 and (not args.plants or rest>=355):
             keys.add((n+1,gx.BUTTONS['a']))
-    events=['600:start:4','2100:right:4','2250:start:4','2450:right:50','2494:start:3']
+    events=['600:start:4','2100:right:4','2250:start:4','2450:right:50']
     sys.argv=['waterfall','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
               '--frames','7900','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']

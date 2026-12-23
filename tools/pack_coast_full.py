@@ -14,6 +14,9 @@ def generate(out=OUT):
     for k in np.unique(bat):
         pos=0x6000+(int(k)-256)*32
         pix=np.array(bg_tile_pixels(raw[pos:pos+32]),'u1')
+        # Zero is the dark rock outline on the PCE, not transparent sky.
+        if 0x180 <= k < 0x200:
+            pix[pix==0]=10
         pix[(pix<=4)|(pix==15)]=0
         if not pix.any():
             continue
@@ -21,7 +24,7 @@ def generate(out=OUT):
         if tile not in tiles:
             tiles.append(tile)
         front[bat==k]=640+tiles.index(tile)
-    assert len(tiles)<=176  # 816..919 are occupied by plant frames and seeds
+    assert len(tiles)<=146  # 786..815 wounded guard, 816..919 plants and seeds
     layers=np.array([json.loads((cache/f'344-0-{i}.json').read_text()) for i in (0,1)],dtype='>u2')
     layers[1,layers[1]!=0]+=256
     # The first step of the cliff is above the starting height of the lower probe.

@@ -3938,3 +3938,24 @@ Local US NTSC incremental build from valis-t223 under build/stg1a-rooftops-20261
 
 ### T225 fire tracking
 Restored the per-sword nine-block threshold from the 878 steering checks against boss17/live.bin. Refresh fire tiles on release. US NTSC build/stg1a-rooftops-20261212/t225-fire/samples and left (test-only RNG seed at 6064) reached rescue, peak arena 44 colors. Left reappearance x=1808, HP 48 to 44 to 40. YouTube inaccessible. No digit substitution reproduced. Next verify PAL and review a capture of the reported digits.
+
+### T227c coast and waterfall
+Local builds under build/stg1a-rooftops-20261212/t227c-{ntsc,pal}. Genesis Plus GX tools/test_waterfall.py --source --plants --storm passed in both regions with 24 landing heights, 56 colors peak and 4 HP at the exit. Earlier fade blocked the first jump, then missed the initial plant pose. T227c presents the spawn first and accepts input as the palette brightens. Ramp interpolation, water speed compensation, HUD priority and scorpion strike alignment changed. YouTube unavailable. Next compare camera and transition timing against the original video at 15m11s.
+
+### T230 — costa e cachoeira da fase 2
+
+Base Git 88ebda2. Inclui os ajustes da T227c, interpolação das rampas da costa, contorno opaco das rochas e a troca do desenho provisório pelo soldado do estado mc0. A composição usa os padrões 584 e 558 da SAT do PC Engine. O encontro acontece após o primeiro vão. Os registros 4 e 5 do mapa orientam os dois soldados. O segundo fica na rota inferior, com os pés em (2560, 320).
+
+Genesis Plus GX, tools/test_waterfall.py --plants --storm, com --pal na versão europeia. As duas rotas chegaram à floresta com 4 HP, 24 alturas de pouso e pico de 56 cores. A inspeção visual do segundo soldado usou posicionamento direto em memória, sem alterar a ISO. A rota normal até ele ainda precisa de validação.
+
+Artefatos locais em build/stg1a-rooftops-20261212, com test.log e test/route.csv em cada pasta. SHA-256 das imagens testadas:
+
+- t230-pal/valis3.iso — 68C329DEDEA0D01BDE796AE2247EA73F954C711C1665B2D05E98B23CF6A993E8
+- t230-ntsc/valis3.iso — 1A8BD556638DC0EA3D40691EA26E22E9A2EBB86BCDB02684F1F2513270B10495
+
+#### Próximos passos
+
+1. Chegar ao segundo soldado pela rota inferior só com comandos do controle em PAL e NTSC. Conferir acesso, colisão, câmera, retorno e restauração das cores dos inimigos ao sair da tela.
+2. Conferir no original se há interação com o segundo soldado. Revisar o primeiro diálogo, o enquadramento e os contornos das plataformas ao avançar e voltar.
+3. Comparar a passagem para a cachoeira por volta de 15min11s do vídeo ig4Rs-nOp78. Medir a corrente, a rolagem do fundo e os ataques durante a subida. Repetir a rota com --source --plants --storm e conferir o limite de 61 cores nas duas regiões antes de seguir para a floresta.
+4. Ao regenerar coast_full.bin e coast_meeting.bin, recompilar stage2_state_res.s para evitar reutilizar gráficos antigos. Manter as imagens de teste separadas de dist.
