@@ -29,6 +29,7 @@ enum { RELEASE = 54, CAST_END = 70 };
 typedef struct { s16 x,y; u8 angle,active; } RoofFlame;
 static RoofFlame flames[4];
 static u8 cast_frame, fire_age, pose_loaded, spell_owner;
+static u8 fire_tiles_pending;
 extern const u8 res_party_spells[];
 static s8 spell_vx[4],spell_vy[4];
 
@@ -57,14 +58,17 @@ static void roof_spell_tiles(void)
   stage1a_upload_word_ram_tiles(SPELL_TILE,res_roof_spells+128*ITEM_FIRE,4);
   roof_fire_tiles();
   pose_loaded=255;
-  cast_frame=fire_age=0;
+  cast_frame=fire_age=fire_tiles_pending=0;
 }
 
 static void roof_reward_upload(void)
 {
-  /* Refresh both frames in the shared pickup bank at release, even
-   * when the same casting pose is already resident. */
-  if (spell_owner==YUKO && fire_age==1) roof_fire_tiles();
+  /* PAL can run two simulation ticks before VBlank. Latch the release
+   * so the shared pickup tiles are refreshed even if age 1 was skipped. */
+  if (fire_tiles_pending) {
+    roof_fire_tiles();
+    fire_tiles_pending=0;
+  }
   if (fire_age && spell_owner!=YUKO) {
     u8 phase=spell_owner==CHAM?4:5+(((fire_age-1)>>1)&3);
     if (pose_loaded!=phase) {
@@ -215,6 +219,7 @@ static void roof_magic_step(s16 x,s16 y,s16 camera,u8 flip,u8 cast)
     roof_spell_dir=flip?-1:1;
   }
   if (cast_frame==release[hero]) {
+    if (hero==YUKO) fire_tiles_pending=1;
     fire_age=1;
     roof_spell_hits=0;
     static const s8 offsets[4]={10,4,-4,-10};
