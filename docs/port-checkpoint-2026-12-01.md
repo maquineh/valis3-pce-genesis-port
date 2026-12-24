@@ -3038,6 +3038,569 @@ VCE/CRAM e a verificação dos atores fora da rota. Não fechar STG1A nem avanç
 para STG2A até registrar esses limites; depois, seguir as fases na ordem do
 PCE.
 
+
+## Main branch history (d4eddb5)
+
+
+## Integração e capturas do Mednafen - 11 de dezembro de 2026
+
+O merge local `330ba34` reuniu `73fb5c0` e `7d4b6b6`. O projeto conserva as
+duas compilações e os estados de referência. O CUE antigo em `dist/` continua
+usando cópias locais dos WAVs no subdiretório original. As ISOs experimentais
+ficaram em `build/pce_parity/merge-7d4b6b6/{campaign,sgdk}/valis3.cue`.
+
+A extração leu oito saves do Mednafen 1.32.1 e comparou o terreno com a
+faixa 2 do TJCD0009, INDEX 01 no setor 3365, bytes 16 a 2063 de cada setor
+MODE1/2352. A ferramenta `tools/extract_mednafen_saves.py` registra PC, MPR,
+câmera, hashes, registradores, paleta VCE e dados de vídeo em
+`build/pce_parity/mednafen/`. O README contém o comando de reprodução.
+
+| Slot | Fase | SHA-256 abreviado | Igual a arquivo do projeto | Palavras BAT verificadas | Amostras remapeadas na conversão |
+|---|---|---|---|---:|---:|
+| mc0 | STG2A | 06b6400c5863 | Sim | 1024 | 189 |
+| mc1 | STG1A | ab61fd0e590b | Novo | 1088 | 0 |
+| mc2 | STG2C | cda6fa4b2149 | Sim | 1156 | 0 |
+| mc3 | STG2C | 1cd6c70549d5 | Sim | 1024 | 0 |
+| mc4 | STG3A | d8d9968aab95 | Novo | 1156 | 0 |
+| mc7 | STG2C | c36bf5554c2d | Novo | 1088 | 0 |
+| mc8 | STG2A | 4c27dac6ec72 | Novo | 1024 | 225 |
+| mc9 | STG4A | 6acbecc9dfa7 | Sim | 1088 | 3 |
+
+Conferidos 88 binários e 8648 palavras BAT. O comparador de previews encontrou
+84049 amostras RGB exatas em 94208 pontos da área jogável. A pré-visualização
+do Mednafen é reamostrada de 256 para 288 pixels. Essa contagem não comprova
+paridade visual completa. As quatro capturas novas ficaram separadas das
+referências existentes. STG3B, STG4B, STG4C e STG5A continuam sem saves.
+
+A campanha precisava de dois recursos ausentes. O empacotador
+`tools/pack_stage_actor_frames.py` gerou os três quadros e a paleta pelo mc9.
+A cópia de referência gerou os mesmos bytes. Em STAGE4AX.MMD, os quadros
+ocupam 4608 bytes a partir de 17870 e a paleta ocupa 128 bytes a partir de 14670.
+Os testes de terreno, paleta, disco e extração passaram (12 casos).
+
+Genesis Plus GX com BIOS US, 59,923 Hz e 54 faixas de áudio por imagem.
+A cena 10 exibiu o cemitério e o personagem se moveu com o direcional
+(`campaign/stage4ax-move/`). O SGDK exibiu o diálogo da STG1A
+(`sgdk/boot/`) e passou a verificação dos 20 arquivos ISO9660. A compilação
+SGDK usou os recursos locais existentes e os WAVs de `build/extracted/audio`.
+
+Ao selecionar CITY, a campanha abre a cena 13 e permanece em preto.
+A compilação de controle restaurou ip.s, sp.s e ipx.c de 7d4b6b6 com os mesmos
+recursos do mc9. Os quadros 2820, 3350 e 4111 saíram idênticos e pretos nas
+duas imagens com Start em 600, 2250 e 3000. Ver `campaign/probe.log` e
+`control/boot.log`. O próximo passo é comparar a execução de STORY06
+durante a segunda transferência de vídeo com o replay anterior da cidade.
+Continuam abertas as diferenças dos updates 348 a 355 da STG1A.
+
+## CITY e a abertura STORY06 em US/NTSC — 11 de dezembro de 2026
+
+O 68000 registrou uma exceção de endereço antes da segunda transferência
+de vídeo. Nos estados dos quadros 2400, 2490, 2700 e 3400 o PC permanecia
+em `$210`. A pilha em `$FFFCA2` registrou o endereço ímpar `$202027`, a
+instrução `$3618` e o PC de retorno `$FF1286`. O código em `$FF1284` usava
+`MOVE.W (A0)+,D3` para ler a distância LZ4. O compilador havia combinado
+as duas leituras de bytes. As evidências anteriores estão em
+`build/pce_parity/merge-7d4b6b6/campaign/cpu/`.
+
+Em `game/src/story.c`, a leitura dos dois bytes da distância agora usa
+acessos voláteis de 8 bits. A listagem da nova compilação confirma dois
+`MOVE.B` em `$FF127E` e `$FF1280`. Os dados dos filmes foram preservados.
+
+Os testes usam o Genesis Plus GX, a BIOS US e a imagem de 54 faixas de
+áudio em `build/pce_parity/city-unaligned-r1/city.cue`. O SHA-256 da ISO é
+`d0102cbe23181c5d9e4305e1d06aadd4ace35ebb922a99dfb62cef3cbbcb9de4`.
+O teste `tools/test_city_intro.py` usa os mesmos argumentos de núcleo,
+BIOS, CUE, símbolos e pasta de saída do teste de integração da cidade.
+Com a ISO anterior ele falhou no quadro 3500, ainda na cena 13.
+Na nova ISO, o quadro 2820 mostra a abertura e START no quadro 3000
+leva à rua. A posição X passou de 32 a 77 entre os quadros 3500 e 3700.
+As capturas ficam em `intro-docker/` junto da imagem de teste.
+
+O teste `tools/test_city_integration.py --campaign-transfer` passou em
+45.000 quadros sem pular os filmes. O replay percorreu os capítulos 13 a 19,
+as salas 0 a 6 e os dois confrontos. As verificações de paleta e rolagem
+passaram. A entrada na STG2A preservou os seis campos do inventário e do
+estado do jogador. Ver `full-docker.log`, `full-docker/story.json`,
+`full-docker/visual-checks.json` e `full-docker/handoff.json`. A próxima
+pendência da STG1A continua sendo a sobreposição nos updates 348 a 355.
+
+## STG1A: banco de dano preservado em US/NTSC — 11 de dezembro de 2026
+
+Base local `4ad6ecb`, mesmo checkout `main`, sem commit nem push nesta
+retomada. `dist/` e todos os arquivos preexistentes foram preservados.
+
+Reproduzidos os oito updates 348–355 com a imagem de CITY validada. A causa
+era a colisão de VRAM: `stage_items_upload()` escrevia os 13 ícones nos tiles
+1216–1228 depois de carregar os tiles 997–1252 da animação de ação/dano.
+O SAT e a paleta não eram a causa. O conteúdo corrompido correspondia aos
+ícones carregados pelo IPX. `STG1A_ITEM_TILE` agora vale 1253, reservando
+1253–1265 antes de Type 2 em 1280–1443. Três `_Static_assert` impedem que
+ação, itens, Type 2 e a tabela SAT se sobreponham em futuras compilações.
+
+Novas ferramentas: `capture_stg1a_damage_source.py`,
+`capture_stg1a_damage_target.py` e `compare_stg1a_damage.py`, em `tools/`.
+O trace usa o save estático STG1A `e102458a5ed9…`, nunca o mc1 novo. Foram
+executados 407 updates do código original `$42D8`, com RIGHT 1–141, LEFT
+142–180 e neutro depois disso; os contatos permanecem em 317 e 407. VBlank
+é sintético e três chamadas PSG são ignoradas. Há 48 snapshots de VRAM/VCE,
+MPR por update e coordenadas de origem no relatório. Não é uma gravação de
+gameplay nativo do Mednafen.
+
+Imagem corrigida: `build/pce_parity/damage-vram-r1/damage.cue`, 54 faixas de
+áudio. SHA-256 da ISO:
+`f4b15a10ecf682e5c959fe4f480b6326aecf113aa4024ae1c5377520ae26f6c3`.
+Compilação isolada `make all REGION=US VIDEO=NTSC`; Genesis Plus GX com BIOS
+US, 59,923 Hz. A comparação verifica todos os 46 quadros de dano, a máscara
+completa do sprite reconstruída do SAT/VRAM/CRAM e os 23.052 pixels opacos
+do jogador no vídeo, normalizados para canais nativos de três bits.
+
+- Imagem anterior: 38/46 quadros, com 527 pixels de máscara/cor diferentes
+  e 404 pixels opacos diferentes por quadro nos updates 348–355. O teste
+  falha e lista os 13 tiles sobrescritos.
+- Imagem corrigida: 46/46 quadros e 23.052/23.052 pixels opacos conferem.
+  O banco completo de animação e os 13 ícones na nova posição conferem.
+- Contato: HP 24→22→20, intervalo de 90 updates do inimigo.
+- Dash: 2→0 HP; diagnóstico com 20 HP confirma 20→17. Jogador manteve 24
+  HP e temporizador de dano zero nos dois casos.
+- `py_compile` das três ferramentas e `git diff --check` passaram.
+
+Evidências em `build/pce_parity/damage-source-r2/`,
+`damage-baseline-r5/` e `damage-vram-r1/`. O comparador da versão corrigida
+é `comparison-r2.json` e `comparison-r2.png`; o teste de contato que passou
+é `contact-r2/` (`contact/` reteve o resultado da primeira execução cuja
+asserção de tempo ainda supunha ausência de pausa de áudio). A imagem
+`before-after-update348.png` mostra a corrupção e a correção no emulador.
+Comandos, escopo e limites em `docs/stg1a-damage-validation.md`.
+
+Pendência reproduzida: o primeiro som de impacto mantém o temporizador em
+90 nos quadros RAM 2843–2846. O HP residente muda em 2845, e o segundo
+contato vem em 2936: 93 quadros de vídeo para 90 updates. O SAT enfileirado
+aparece um quadro depois da atualização de RAM. Nesta execução, updates
+318–363 mapeiam para vídeo 2848–2893; 348–355 mapeiam para 2878–2885.
+O teste marca o item da área 4 como coletado, isolando a pausa de áudio da
+coleta. Com esse item presente, 141 quadros de RIGHT não chegam ao limiar
+de spawn. `engine_audio_command()` em `game/src/engine.h` espera as duas
+fases do handshake do Sub CPU sincronicamente. Próxima ação: medir esse
+handshake e corrigir a espera sem perder SFX, depois repetir a rota com o
+item presente e comparar timing nativo no PCE. Os demais atores, a rota
+integral da STG1A e a validação PCE ao vivo continuam pendentes.
+
+## STG1A: efeitos sem pausa de carga e com novo disparo — 11 de dezembro de 2026
+
+Corrigidos dois problemas em `game/src/spx.c`. A STG1A retomada por CONTINUE
+não chama `CMD_REPEAT_CDDA`; a carga de 12.288 bytes de efeitos ocorria
+durante o primeiro `CMD_PLAY_SFX`. O banco passou para o boot do SPX, antes
+do loop de comandos. O protocolo síncrono de duas fases não foi alterado.
+Além disso, o canal PCM 2 precisa estar desligado ao escrever `PCM_ST` para
+recarregar o endereço. O primeiro impacto usava o endereço residual do
+boot; o segundo ficava no loop silencioso. O disparo agora usa `0xFE` antes
+da configuração e `0xFC` depois, mantendo o canal de voz habilitado.
+
+Imagem `build/pce_parity/audio-preload-r1/audio.cue`, US/NTSC, 54 faixas.
+SHA-256 da ISO:
+`12693cf7cc2c8374f18aa81da0c38229feb42dd2ecb29c90954e71b17af50258`.
+Os 25 arquivos ISO9660 conferem com os módulos vinculados. Símbolos,
+listagem SPX, módulos e relatório estrutural estão na mesma pasta.
+
+Genesis Plus GX com BIOS US, 59,923 Hz:
+
+- Imagem anterior reproduziu 93 quadros entre contatos. Com o item presente,
+  RIGHT 141 não fazia o inimigo nascer. Os testes novos falharam como esperado.
+- Correção passou com e sem coleta: contatos nos quadros RAM 2843 e 2933,
+  HP 24→22→20, um update do inimigo por quadro durante a rota. Coleta em
+  2574, magia 255→7 e spawn preservado.
+- Banco PCM pronto antes da rota. Endereço reiniciado nos dois impactos;
+  correlação do WAV com a amostra convertida de 0,950 e 0,951. Coleta: 0,944.
+  Antes, o primeiro impacto tinha correlação 0,118 e o segundo era silencioso.
+- Os dois replays passaram novamente 46/46 poses e 23.052 pixels opacos do
+  jogador. Fonte 318–363 agora corresponde ao vídeo 2845–2890.
+- Dash real 2→0 e diagnóstico 20→17 passaram, sem dano ao jogador.
+- CITY completa passou 45.000 quadros, filmes, salas 0–6, dois confrontos,
+  paleta, rolagem e preservação dos seis campos na entrada da STG2A.
+
+Aceitação final: `audio-preload-r1/{contact-r2,pickup-r2,dash,dash20,city}/`
+e logs irmãos. Relatórios de áudio e dano têm sufixos `-r2-audio.json` e
+`-r2-damage.json`. As primeiras pastas `contact/` e `pickup/` preservam
+capturas válidas cuja asserção também lia memória anterior à inicialização;
+essa checagem foi restringida ao gameplay e repetida com sucesso.
+
+`tools/capture_stg1a_damage_target.py` ganhou `--audio`, `--pickup-present`
+e `--strict-timing`; `tools/compare_stg1a_audio.py` valida RAM PCM e WAV.
+Comandos e escopo em `docs/stg1a-audio-validation.md`. Os efeitos convertidos
+foram preservados, inclusive a origem mista PCE/Genesis e a reutilização de
+magia para coleta. Isso não comprova identidade de efeitos nem timing nativo
+PCE. O oráculo de dano continua com VBlank sintético e três skips PSG.
+Próximo passo: capturar gameplay nativo PCE com áudio e entradas equivalentes.
+Continuam pendentes os itens/atores restantes e a rota integral da STG1A.
+Mesmo checkout, sem commit nem push; `dist/` e arquivos preexistentes preservados.
+
+Tentativa seguinte de captura nativa: o núcleo local Beetle PCE
+`build/extracted/beetle-pce-libretro/mednafen_pce_libretro.so` exige
+`GLIBC_2.38`, ausente em `megacd-build`. `native-audio-probe-r1/` não contém
+captura válida; o erro está em `native-audio-probe-r1-start.log`. O Docker
+teve primeiro um EOF ao criar o contêiner; foi localizado o contêiner em
+estado Created e iniciado uma única vez, terminando pelo erro de ABI. Não
+há processo pendente. Próxima ação executável: usar ambiente compatível ou
+recompilar uma cópia isolada desse núcleo, preservando o binário existente.
+Verificar a cadeia do save derivado `input/room3-entry/frame-0030.state.gz`
+até o save estático STG1A antes de usá-lo como referência de aceitação.
+
+## STG1A: captura PCE nativa e correção de figurino preparada — 11 de dezembro de 2026
+
+O núcleo PCE existente carregou no WSL Ubuntu-24.04, glibc 2.39; não foi
+necessário recompilar nem alterar Docker. `native-audio-probe-r2/` executou
+407 quadros e `native-contact-r1/` executou 450 com áudio, RAM, SAT, estados
+e vídeo. A rota RIGHT141/LEFT39/neutro registra HP 24→22→20 em 317/407.
+Os quatro campos X/Y/HP/timer conferem em todos os 407 updates do oráculo
+sintético. Não há skips de PSG ou VBlank sintético nessas capturas nativas.
+
+`verify_stg1a_native_source.py` passou a cadeia original mc1 → hud-source840
+→ room1-script/end → room2-script/end → room3-entry30 por hashes, identidade
+importada e endpoints RAM/SAT. Ver `native-source-chain.json`. Não se trata
+de uma nova execução contínua da cadeia inteira.
+
+A captura revelou erros que a comparação sintética anterior não detectava:
+Yuko já usa armadura na área 4, mas o alvo ainda usa o vestido do save inicial;
+o piscar nativo ocorre durante o dano e usa `$22D0 & 2`, não o bit 2 do timer;
+o efeito atual tem correlação exploratória de apenas 0,138 com o impacto
+nativo. Os 13 bytes da rotina `$5161` conferem com o disco retail: faixa 2,
+INDEX 01 225, overlay setor 32, offset `$1161`, MPR2 `$80`.
+
+Preparados `pack_stg1a_native_player.py`, banco separado de 160 tiles de
+caminhada, 256 tiles de ação com armadura e paleta da área 4. O manifest
+`native-player-assets-r1/manifest.json` registra fontes, hashes e perdas:
+jogador sem remapeamento de cor; arma tem 140 pixels remapeados. A área 2
+continua com o banco anterior. `stage1a_state.c` carrega o banco novo e
+aplica o piscar a cada dois updates por um contador independente. CONTINUE
+reinicia a fase visual, pois o checkpoint não guarda o contador PCE.
+
+Ainda NÃO houve build nem execução Sega CD destas alterações. `py_compile`
+e `git diff --check` passaram. A sessão atingiu 156222/258400 (60,46%) e
+preparou transferência. Próximo trabalho: build isolada, comparador de
+vídeo/VRAM/VCE/SAT nativo (incluindo a fase de piscar), regressões com coleta,
+dash e CITY. Áudio nativo ainda não substituiu o banco atual. Ver
+`docs/stg1a-native-validation.md` e
+`build/pce_parity/handoff-stg1a-native-player-20261211.md`.
+
+Durante esta sessão o HEAD passou de `4ad6ecb` para `02ae98c`, contendo as
+correções anteriores de VRAM/PCM. Esta sessão não executou commit nem push.
+As novas mudanças permanecem no checkout; preservar o commit observado,
+`dist/`, saves, BIOS e todos os não rastreados. Nenhum teste/build ficou ativo.
+
+## STG1A: armadura, piscar e som nativo validados — 11 de dezembro de 2026
+
+Retomada no mesmo checkout, HEAD `02ae98c` preservado, sem subagentes.
+O usuário pediu ao final concluir, fazer commit/push e encerrar. O escopo
+publicável deste checkpoint é a correção e validação do jogador da área 4;
+os demais atores, ações nativas e a rota integral continuam pendentes.
+
+`native-player-r1/native.cue` compilou e confirmou a armadura e o piscar.
+`compare_stg1a_native_player.py` verifica o SAT/VRAM/paleta e pixels reais
+dos dois emuladores. O vídeo PCE começa três linhas antes da origem do alvo;
+o SAT aparece no vídeo seguinte em ambos. CONTINUE reinicia a fase global:
+o replay começou em 2530 para alinhar os dois bits baixos. O início padrão
+2527 reproduziu a diferença de fase; não foi ajustado o jogo pelo timer.
+
+Imagem final isolada `build/pce_parity/native-audio-r2/native.cue`, US/NTSC,
+54 faixas, SHA-256 da ISO
+`2116add3d487bedf966ca4d38bd1a2c29331f1ba06845cfc7056f3bdb02da953`.
+Os 25 arquivos ISO9660 conferem integralmente com os módulos vinculados.
+`dist/`, saves, BIOS e todos os arquivos preexistentes foram preservados.
+
+- Dano, com e sem coleta: 46/46 quadros, incluindo 24 ocultos; 11.646 pixels
+  opacos do jogador conferem em cada replay. Bancos de ação/caminhada, itens
+  e paleta íntegros. Caminhada/parada: 4/4 amostras, 2.231 pixels exatos.
+- Contatos em 2846/2936, HP 24→22→20, sem pausa nos 90 updates. Coleta em
+  2577 preserva o spawn e equipa a magia 7.
+- Dash final: 2→0 e diagnóstico 20→17, jogador em 24 HP sem timer de dano.
+  Primeiras capturas foram reprovadas pela leitura de Word RAM anterior à
+  inicialização. A asserção passou a cobrir a rota inteira desde 2527;
+  `dash-r2/` e `dash20-r2/` passaram com a mesma ISO.
+- CITY: 45.000 quadros, filmes 13–19, salas 0–6, dois confrontos, paleta,
+  rolagem e os seis campos de inventário preservados na entrada seguinte.
+
+`pack_stg1a_native_audio.py` adiciona o efeito de dano nativo como ID 4,
+acionado um update depois da perda de HP. O efeito do inimigo e os quatro
+efeitos anteriores mantêm seus bytes/IDs. Origem: WAV nativo CDDA zero,
+amostras 233718..249856; conversão para mono, 11.025 Hz e sete bits.
+O manifest registra a perda de estéreo pequena, normalização e filtros.
+
+O banco cru maior excedia o SPX. Agora `city_sfx_packed.bin` usa Huffman/XOR
+sem perda: 12.825 bytes compactados, 16.384 expandidos diretamente na PCM
+no boot. A RAM real confere integralmente, inclusive antes da rota. A voz
+continua depois do banco de efeitos. SPX 57.196 bytes, 148 até seu limite;
+não foi alterado o mapa do linker nem a proteção contra sobreposição.
+
+Os dois disparos passam reinício, audibilidade e timing. Correlação bruta
+com o PCE: 0,90726/0,89960. O segundo inicialmente reprovou 0,90; a causa
+foi identificada no filtro adicional de DC do GX (`blip_buf.c`,
+`bass_shift=9`). Usando esse coeficiente fixo na referência PCM, as
+correlações são 0,95734/0,95245; erros de início −0,907/−0,658 ms.
+O teste retém as métricas brutas e exige 0,90 após o filtro e erro até 2 ms.
+O áudio antigo continua reprovando o comparador atualizado. Não é áudio
+sem perdas nem equivalência estéreo integral.
+
+Evidência final em `native-audio-r2/`: `contact-native.json`,
+`pickup-native.json`, `walk-native.json`, `contact-audio-r2.json`,
+`pickup-audio-r2.json`, `dash-r2/`, `dash20-r2/`, `city/` e logs irmãos.
+`native-contact-r2/` repetiu 450 quadros com RAM/SAT/WAV idênticos à primeira
+captura; a cadeia original passou novamente em `native-source-chain-r2.json`.
+Não foi reexecutada a cadeia inteira desde o boot. A captura não usa skips
+de PSG ou VBlank sintético. Comandos e limites em
+`docs/stg1a-native-validation.md`.
+
+Próxima implementação: capturar ataque/dash nativos com os mesmos inputs
+e comparar geometrias e armas (140 pixels hoje remapeados), depois avançar
+itens/atores restantes e a rota integral da STG1A. Não avançar STG2A.
+
+`py_compile` das oito ferramentas e `git diff --check` passaram. Nenhum
+build/teste ficou ativo. Medição final 161458/258400 (62,48%): o pedido
+posterior do usuário foi publicar este checkpoint e encerrar, portanto não
+foi aberta uma nova sessão de desenvolvimento. O reempacotamento completo
+dos efeitos antigos não foi executado por ausência de `build/sfx/` e SciPy;
+o empacotador incremental foi executado e seu resultado validado no GX.
+
+## STG1A: ataques e dash nativos, prioridade e desaceleração — 11 de dezembro de 2026
+
+Continuação do pedido “Continue a de.onde parou”, no mesmo checkout,
+HEAD `f2711e794d8908bec6260e6bf2adf33236716886`, sem subagentes. Não houve
+commit nem push. Preservados `dist/`, saves, BIOS e todos os não rastreados.
+
+O Beetle PCE executou 205 quadros nativos em `native-actions-r2/`, com
+ataque carregado à direita, ataque rápido, dash à direita, caminhada à
+esquerda e ataque carregado durante a desaceleração. Os bytes das rotinas
+retail conferem com a CDRAM: faixa 2, INDEX 01 225, payload `[16,2064)`,
+overlay setor 32, MPR2 `$80`. II libretro 1 vira HuC `$02`; RUN+DOWN
+libretro `$28` vira `$48`. Carga máxima 43, espada 23 updates, projétil
+carregado 23, rápido 7, dash 32. A fonte começa com carga 20; a espera
+até o primeiro ataque garante carga completa nos dois alvos.
+
+A imagem anterior passou 167/204 quadros. Corrigidos em `stage1a_state.c`:
+prioridade SAT do projétil sobre o corpo e continuidade da desaceleração
+durante a espada. O ataque à esquerda revelava até três pixels de erro,
+além da caminhada residual atrasada. O piscar oculta somente o jogador.
+
+Imagem isolada `build/pce_parity/native-actions-build-r1/native.cue`, US/NTSC,
+54 faixas. ISO SHA-256
+`bc49dba7473912bc854b43beda2e80c0e7dd935bef0a049929015714dfda1675`.
+Os 25 arquivos ISO9660 conferem; somente `stage1a.mmd` mudou frente à
+`native-audio-r2`. SPX idêntico, 57.196 bytes e margem de 148 bytes.
+
+- Ações: 204/204 updates com geometria, máscara da arma, posição/dano/vida
+  do projétil, VRAM e vídeo após conversão declarada. RGB nativo exato em
+  151 quadros; os outros 53 têm 7.405 pixels remapeados no conjunto, até
+  140 por quadro. Não é paridade de cor sem perdas.
+- Dano: 46/46, 24 quadros ocultos, 11.646 pixels opacos. Caminhada 4/4,
+  2.231 pixels. Contatos 2846/2936, HP 24→22→20, sem pausa nos 90 updates.
+- Áudio de contato: preload/retrigger íntegros, correlações com referência
+  filtrada 0,95734/0,95245, diferenças de início −0,907/−0,658 ms.
+- Dash com HP de diagnóstico: inimigo 20→17, jogador 24 HP e timer zero.
+
+Relatórios `actions-native.json`, `contact-native.json`, `walk-native.json`,
+`contact-audio.json`, capturas `actions-r1/`, `contact-r1/`, `dash20-r1/`.
+Reprovação anterior preservada em
+`native-audio-r2/actions-baseline-comparison-r1.json`.
+
+Os dois núcleos funcionam diretamente no WSL Ubuntu-24.04. Docker ficou
+em Created; nenhum serviço foi reiniciado. A build usou o mesmo compilador
+da imagem `megacd-build`, exportada para chroot isolado, conforme
+`build/pce_parity/build_native_actions_r1.sh`. Só o módulo esperado mudou.
+Uma instalação alternativa das ferramentas Ubuntu foi iniciada, mas não
+foi usada na build. Comandos, limites e evidências em
+`docs/stg1a-native-actions.md`.
+
+Pendentes: dash à esquerda junto à parede, troca de direção durante a
+espada, ataques aéreos/agachados, gates de carga, áudio nativo de ataque,
+demais atores e rota integral. Não foram repetidos CITY45000, coleta
+presente e dash de HP 2 nesta imagem. Não avançar desenvolvimento STG2A.
+Próximo replay: `1=left,2=idle,25=run+down,26=idle`, 85 quadros, da mesma
+entrada PCE. Comparar o limite esquerdo e a recuperação com GX; não
+aplicar o limite X=16 apenas pela nota histórica sem confirmar no nativo.
+
+`py_compile` das ferramentas novas e `git diff --check` passaram.
+Contexto medido em 155133/258400 (60,04%): concluir processos e transferir
+a execução, preservando as alterações locais e a regra de 60%.
+
+Antes da transferência, a instalação alternativa Ubuntu terminou com exit0,
+os contêineres de teste foram removidos e todas as sessões de comando foram
+coletadas. Nenhuma build/captura/instalação ficou ativa. Medição final
+163220/258400 (63,17%); a etapa após o limiar concluiu os escritores e a
+documentação. Handoff em
+`build/pce_parity/handoff-stg1a-native-actions-validated-20261211.md`.
+
+## STG1A: limite esquerdo, direção durante ataque e carga — 11 de dezembro de 2026
+
+Continuação no mesmo checkout, sem subagentes, HEAD `f2711e794d8908bec6260e6bf2adf33236716886`.
+Sem commit/push. Preservados `dist/`, BIOS, saves e todos os não rastreados.
+
+Corrigidos e aceitos no PCE nativo/GX:
+
+- Dash e recuperação à esquerda limitam X a 16; a fração só é zerada ao
+  cruzar a borda. O primeiro alvo reprovava 53/84 quadros.
+- Direção muda durante a espada sem acelerar. Direção+II no mesmo update
+  dispara para o lado novo; a onda existente conserva seu sentido.
+  O primeiro alvo reprovava 68/159 quadros. O bloqueio de aceleração inclui
+  o update final da animação, antes de o original limpar o flag.
+- O dash mantém a fração de posição, recarrega no primeiro update após
+  terminar e permite golpe carregado exatamente ao chegar à carga 43.
+- O projétil é retirado ao cruzar X=−16 na borda esquerda. O comparador
+  interpreta o Q4 assinado e conserva o word bruto no relatório.
+- RUN+DOWN com carga 25 ou 42 não inicia dash; com 43 inicia. II durante
+  o dash é ignorado. A rejeição mantém o agachamento, usando o padrão
+  nativo 656 já presente como asset 20. A imagem r1 errava esses dois
+  quadros; r2 corrige a pose sem alterar os bancos gráficos.
+
+As rotinas de controle, limite e descarte conferem com a faixa 2 retail,
+INDEX 01 225, payload `[16,2064)`, overlay 32, MPR2/MPR3 `$80/$81`.
+Novas coordenadas centralizadas em `RomProvenance`. Fontes completas:
+`native-left-dash-r1`, `native-turn-attack-r1`, `native-controls-edge-r1`,
+`native-charge-gates-r1`, além da sequência anterior `native-actions-r2`.
+
+Imagem final `build/pce_parity/native-controls-build-r2/native.cue`, US/NTSC,
+54 faixas. SHA-256 da ISO
+`ba955adf6f01df83fc18ac1ef38f5d9d54525452afb26991a6a58c21a56ff107`.
+25 arquivos ISO9660 conferem; somente `stage1a.mmd` mudou. SPX idêntico,
+57.196 bytes, 148 livres, sem alteração de linker ou mapa de memória.
+
+`validate_native_controls_r2.py` terminou com exit 0 e
+`validation-complete.json`. Os cinco replays passam 84/84, 159/159,
+204/204, 204/204 e 109/109: total 760/760. RGB nativo exato em 581 quadros;
+os demais mantêm a perda de arma: 24.514 pixels remapeados, até 140/quadro.
+Isso não comprova paridade integral da STG1A, cena inteira ou áudio de espada.
+
+Dano com/sem coleta: 46/46, 24 ocultos e 11.646 pixels; caminhada 4/4 e
+2.231 pixels nas duas rotas. O comparador de jogador passou a filtrar os
+bancos `[837,1253)`, pois o ícone de coleta compartilha sua paleta e gerava
+25 pixels extras na máscara. A reprovação foi preservada na r1.
+Coleta 2577, contatos 2846/2936, HP 24→22→20 e 90 updates sem pausa.
+Áudio com/sem coleta passou, correlações filtradas 0,95734/0,95245 e erros
+−0,907/−0,658 ms. Dash 2→0 e 20→17 com jogador em 24 HP/timer zero.
+CITY repetiu 45.000 quadros, capítulos 13–19, salas 0–6, dois confrontos,
+paletas, rolagem e os seis campos de inventário transferidos.
+
+Compilação via chroot da imagem original, script `build_native_controls_r2.sh`.
+Comparações no Python 3.13 Windows; núcleos no WSL Ubuntu-24.04. Duas
+tentativas WSL falharam na conexão e recuperaram após `/bin/true`.
+A primeira execução do validador parou por NumPy ausente no Linux depois
+de concluir a primeira captura; esta foi preservada e comparada no Windows.
+Log final `native-controls-build-r2-validation-r3.log`. Docker intacto.
+O verificador específico do viewer SGDK exige S001 e não se aplica à
+campanha; a validação final verifica os 25 arquivos e entradas reais da
+campanha, mantendo essa distinção.
+
+Pendentes: ataques aéreos/agachados, crouch esquerdo/em movimento, gates
+de saída do dash e entradas simultâneas, som nativo da espada, demais
+atores/itens e rota integral. Não avançar desenvolvimento da STG2A.
+Próxima captura proposta: 145 quadros, mesma entrada, script
+`1=idle,25=down+II,26=down,55=idle,80=I,81=I+II,82=I,98=idle`.
+Comparar com a imagem final antes de alterar poses, colisão ou VRAM.
+
+O contexto atingiu 156167/258400 (60,44%); foram concluídos os testes e
+escritores já iniciados. Nenhum processo de teste/build permanece ativo.
+Handoff em `build/pce_parity/handoff-stg1a-native-controls-20261211.md`.
+
+## STG1A: ataques agachados/aéreos e pouso — 11 de dezembro de 2026
+
+Continuação no mesmo checkout, sem subagentes, commit ou push. HEAD
+`f2711e794d8908bec6260e6bf2adf33236716886`; todas as mudanças anteriores,
+não rastreados, `dist/`, BIOS e saves foram preservados. Docker não foi
+reiniciado e não houve desenvolvimento STG2A.
+
+Implementados disparo no ar, espada agachada/aérea, salto e queda com
+armadura nativa, tempos por fase vindos da ROM e troca de postura que
+preserva o contador naquele update. Corrigidos DOWN durante a sustentação
+do salto, pouso no update seguinte ao movimento e o frame de salto no chão
+quando a espada termina depois de pousar. Os três replays novos passam
+502/502 updates: 144, 179 e 179. Reprovações anteriores foram preservadas.
+
+`pack_stg1a_native_postures.py` confere dez descritores do banco `$84`
+com SAT nativo e a armadura completa com o disco, payload `$36000`.
+Tabelas de jogador em `$96000`; faixa 2, INDEX 01 225, payload `[16,2064)`.
+O banco novo usa `[644,772)`, 128 tiles de uma reserva antiga de 192;
+tile vazio 836, ações, itens, Type 2 e tabelas VDP permanecem preservados.
+Manifest/proveniência em `native-posture-assets-r1/manifest.json`.
+
+Imagem final em `build/pce_parity/native-postures-build-r3/native.cue`.
+ISO SHA-256 `50dabe4fc6a4f68785ccae6cb4778fe9dcf78dac31def495714564611c2dd1d5`.
+25 arquivos ISO9660 conferem; somente `stage1a.mmd` mudou frente à imagem
+de controles. SPX idêntico, 57.196 bytes, 148 livres. Build por
+`build_native_postures_r3.sh`, com `wsl -d Ubuntu-24.04 -u root` e o chroot
+original. Comparadores com `py -3.13` Windows; emuladores no WSL.
+
+A bateria final `validate_native_postures_r3.py` terminou com exit 0,
+`ALL CHECKS PASSED` e `validation-complete.json`. Os oito replays passaram
+1.262/1.262 updates; 932 quadros RGB exatos, 44.386 pixels de arma remapeados,
+até 140 por quadro. Dano com/sem coleta 46/46, caminhada 4/4 nas duas rotas,
+áudio de contato, dash HP2/20 e CITY45000 passaram na imagem final. Nenhum
+processo ficou ativo. As revisões r1/r2 também concluíram suas regressões,
+mas falharam nos novos casos de transição, preservados como evidência.
+`git diff --check` e `py_compile` das ferramentas alteradas passaram.
+Handoff: `build/pce_parity/handoff-stg1a-native-postures-20261211.md`.
+
+Contexto chegou a 155543/258400 (60,19%). Após o limite, somente fechamento
+da validação já iniciada e documentação. Detalhes e comandos em
+`docs/stg1a-native-actions.md`. Para reduzir a demora nas próximas etapas,
+validar primeiro o replay que motivou a correção e reservar a bateria
+completa para a imagem final estável.
+
+Próximo caso: gates de RUN+DOWN durante salto e na saída do dash, incluindo
+II simultâneo. Capturar 180 updates nativos, todos os estados 0..180, da
+entrada `input/room3-entry/frame-0030.state.gz`, em pasta nova, com:
+`1=idle,25=I,30=I+run+down,31=I,45=idle,75=run+down,76=idle,106=II,107=run+down+II,108=idle,150=II,151=idle`.
+Comparar com r3 antes de alterar código. Ainda pendem áudio nativo da
+espada, limites com câmera rolando, demais atores/itens e rota integral.
+Não afirmar paridade integral STG1A.
+
+## STG1A: fechamento de dash e sustentação do salto — 12 de dezembro de 2026
+
+Continuação no mesmo checkout, sem subagentes. Base
+`f2711e794d8908bec6260e6bf2adf33236716886`. O usuário pediu
+“Apos esse encerre e suba pro git”: encerramento após a validação final,
+sem iniciar outra etapa. A publicação reúne as alterações acumuladas de
+ações, controles, posturas nativas e as correções desta continuação.
+
+Corrigidos o bloqueio do dash no ar, II no primeiro update após o dash,
+II após rejeitar um dash sem carga, reinício da caminhada após agachar em
+movimento e sustentação do salto. O contador nativo começa em 18; soltar
+I o zera, enquanto DOWN com I mantido o preserva. Ao liberar DOWN, a
+velocidade volta a −5 mesmo depois de começar a queda. As condições e o
+contador conferem com a ROM e com quatro novos replays nativos.
+
+Imagem final: `build/pce_parity/native-dash-gates-build-r3/native.cue`.
+ISO SHA-256 `91ce06060c336be95afc8a67c8dd76463c95e7e5e4c88f821580b16de49f1057`.
+25 arquivos ISO9660 conferem; só `stage1a.mmd` mudou frente à imagem
+de posturas r3. SPX idêntico, 57.196 bytes, 148 livres. Não houve alteração
+de linker, nova conversão gráfica ou mudança dos bancos de VRAM nesta etapa.
+
+`validate_native_dash_gates_r3.py` terminou com exit 0 e
+`ALL CHECKS PASSED`. Doze replays: 1.958/1.958 updates, 1.561 RGB exatos,
+53.766 pixels de arma remapeados, até 140 por quadro. Dano com/sem coleta
+46/46, caminhada 4/4 nas duas rotas, áudio de contato, dash HP2/20 e
+CITY45000 passaram. CITY visitou salas 0–6, venceu dois confrontos e
+verificou o inventário transferido. Os testes específicos foram executados
+primeiro; a regressão completa foi rodada uma vez, na imagem final.
+
+Reprovações preservadas: imagem de posturas r3 passou 78/179 e 90/249 nos
+novos testes de dash; gates r1 passou 140/179 e 217/249; gates r2 passou
+os três casos curtos, mas 116/149 na retomada depois do início da queda.
+Na imagem final os quatro novos casos passam 696/696.
+
+Detalhes, scripts de entrada, comandos e limites em
+[stg1a-native-actions.md](stg1a-native-actions.md). O
+[resumo verificável](evidence/stg1a-native-actions-2026-12-12.json) acompanha
+o checkpoint; capturas completas e ferramentas auxiliares de build/validação
+ficam em `build/pce_parity/`. `py_compile` e `git diff --check` passaram.
+Nenhum processo de build/teste ficou ativo. BIOS, saves, arquivos locais
+alheios à etapa e `dist/` foram preservados; Docker não foi reiniciado.
+
+Pendentes para uma próxima solicitação: áudio nativo da espada, limite
+direito/câmera, ataques durante contato, demais atores/itens e rota integral
+STG1A. Não afirmar paridade integral ou arma sem perda de cor. Nenhum
+desenvolvimento STG2A foi iniciado e não há continuação automática após
+este encerramento solicitado.
+
+## Campaign branch history
+
 ## Retomada — paleta da sala 2 e Mednafen nativo — 5 de dezembro de 2026
 
 Branch `checkpoint/2026-12-01-frames`, base `7d4b6b6`. O arquivo de usuário

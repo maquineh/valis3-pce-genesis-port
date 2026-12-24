@@ -1,4 +1,6 @@
-# STG BAT generator notes (negative results)
+# Historical STG BAT generator experiments
+
+The terrain decoder is now implemented and checked against both the executable and captured VRAM. See [Terrain from the PC Engine executable](terrain-decoder.md). The unsuccessful experiments below explain the earlier hypotheses.
 
 The earlier extraction treated a raw 2352-byte track as a contiguous
 2048-byte payload stream. Its +0x6E40 logical tile offset, 1678-tile count,

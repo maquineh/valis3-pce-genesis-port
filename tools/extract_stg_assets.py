@@ -27,31 +27,27 @@ import sys
 sys.path.insert(0, 'tools')
 
 from pce_state import decompress, parse as parse_state
-from cd_data import read_mode1_user_sectors
+from hashlib import sha256
+from pathlib import Path
+from rom_provenance import RomProvenance as R, track2_source
 
-TRACK = 'build/extracted/data/track_02.bin'
 STATE = 'Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.mc0'
 STATE_STG1A = 'states/Valis III (Japan).dad575d3e6e26b145cc260e5858b8c48.stg1a.mc1'
 OUT = 'build/stg_extract'
 
-BLOCKS = [
-    (304, 'STG1A'), (344, 'STG2A'), (384, 'STG2B'), (424, 'STG2C'),
-    (464, 'STG3A'), (504, 'STG3B'), (544, 'STG4A'), (584, 'STG4B'),
-    (624, 'STG4C'), (664, 'STG5A'),
-]
-
+BLOCKS = [(sector, name) for name, sector in R.STAGE_SECTORS.items()]
 HEADER = 0x200
 PAL = 0x200
 TEXT = 0xC00
 OBJECTS = 0x1000
-TILES = 0x6000
-BLOCK = 0x14000
+TILES = R.TILES
+BLOCK = R.STAGE_BYTES
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    disc = open(TRACK, 'rb').read()
-    manifest = {'source': TRACK, 'block_bytes': BLOCK,
+    source, index01 = track2_source(Path('.'))
+    manifest = {'source': source.as_posix(), 'track': 2, 'index01_file_sector': index01, 'block_bytes': BLOCK,
                 'sector_reader': 'MODE1/2352 payloads (2048 B per sector)',
                 'tile_base': 0x100,
                 'tile_offset': TILES, 'stages': []}
@@ -65,9 +61,8 @@ def main():
                 vrams[name] = v['VRAM'][2]
 
     for sector, name in BLOCKS:
-        blk = read_mode1_user_sectors(disc, sector, 40)
-        assert len(blk) == BLOCK
-        assert blk[:5] == name.encode(), (name, blk[:5])
+        with source.open('rb') as disc:
+            blk = R.read_stage(disc, name, index01)
         open(os.path.join(OUT, '%s_header.bin' % name), 'wb').write(blk[:HEADER])
         open(os.path.join(OUT, '%s_pal.bin' % name), 'wb').write(blk[PAL:PAL + 0x400])
         open(os.path.join(OUT, '%s_text.bin' % name), 'wb').write(blk[TEXT:TEXT + 0x400])
@@ -91,6 +86,7 @@ def main():
 
         manifest['stages'].append({
             'name': name, 'sector': sector, 'tiles': count,
+            'user_data_sha256': sha256(blk).hexdigest(), 'pattern_sized_units': count,
             'tile_bytes': len(tiles), 'vram_matched_tiles': matched,
             'vram_exact_first_1024': first_1024,
         })

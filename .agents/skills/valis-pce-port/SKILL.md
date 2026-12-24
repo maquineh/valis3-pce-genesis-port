@@ -1,23 +1,16 @@
 ---
 name: valis-pce-port
-description: Continue o port de Valis III PC Engine CD para Mega Drive/Mega CD, retome do checkpoint e faça fork da conversa no Codex aos 75% de contexto.
+description: Continue the Valis III PC Engine CD to SGDK/Sega CD port, verify assets and behavior from local media, and hand the ongoing work to a fresh Codex chat at 60 percent context usage.
 ---
 
 # Valis III port
 
-Use this skill while continuing the Valis III PC Engine CD port in this repository. The active checkpoint is [`docs/port-checkpoint-2026-12-01.md`](../../../docs/port-checkpoint-2026-12-01.md); treat the current checkout and working tree as authoritative.
+Read the current checkout's README and its linked parity findings. Check the Git diff and existing captures before regenerating files. Resolve the source disc revision, CUE track, INDEX 01, 2048-byte user offset, and the active HuC6280 bank for each new extraction. Use a Mednafen frame or recorded execution to establish visual IDs and behavior. Keep the source coordinates in RomProvenance and document conversion losses or unknown identities. For changes to the target, test the SGDK module inside the Sega CD image when a compatible emulator and BIOS are available.
 
-## Resume the port
+The campaign checkpoint is [docs/port-checkpoint-2026-12-01.md](../../../docs/port-checkpoint-2026-12-01.md). Check the latest dated entry before resuming and record evidence and outstanding work there. Keep experimental artifacts under build/ and preserve the validated disc in dist/.
 
-- Inspect the current Git branch, `git status`, and the checkpoint before changing files. Preserve existing modified and untracked files. Do not reset, clean, or overwrite local work to make a build or branch switch easier.
-- Resume from the most recent dated checkpoint update and its exact next action. Use **De onde retomar** only if no later update supersedes it. Check current artifacts and commands before repeating work; record new evidence, failures, and the exact next action in the checkpoint.
-- Keep generated test artifacts in a clearly named subdirectory under `build/`. Do not replace the validated release disc in `dist/` while working on experimental builds.
+## Continue in a fresh chat
 
-## Fork at 75% context
+For ongoing work under the user's 60% handoff request, check usage at the start, after substantial tool output or milestones, and before finishing. Run `python <skill-directory>/scripts/context_usage.py` from the **owning chat**, once per check. The helper reads the latest usage event for the current chat and prints only the last request's token usage, window and decision. If telemetry is unavailable, use the current chat's context meter when available and report any measurement gap.
 
-- Check the Codex context meter at the start of a substantial work segment and after unusually large tool output. When the client reports 75% or more, prepare the handoff at the first safe point in the current operation.
-- Before the handoff, update the checkpoint with the current branch and commit, dirty-file summary, completed work, key command results, unresolved issues, and the next concrete action. Keep local modifications in place; a same-directory fork carries the working tree.
-- Create a **conversation branch** by forking the current Codex task with `mcp__codex_app__fork_thread` and `environment: { type: "same-directory" }`. Omit `threadId` to fork the calling task. This is the context handoff; do not create a Git branch or a separate worktree for it.
-- After a successful fork, send the child a concise continuation prompt with `mcp__codex_app__send_message_to_thread`. Include the checkpoint path, the next unfinished item, relevant commands and artifacts, current Git state, and any tests or captures that need review. The user has asked for the work to continue in the new branch.
-- Once the continuation prompt is delivered, stop editing from the parent conversation so both chats do not change the same working tree. Tell the user the handoff is ready and identify the new conversation.
-- If context is below 75%, continue the port in the current conversation. If the context meter is unavailable, do not invent a percentage; use the client's explicit near-limit signal and checkpoint before handing off.
+When the helper reports `handoff` and work remains, finish or stop active writers and record the working tree, verified results, blockers and next executable step. Use the Codex desktop project list to select the current checkout and create one fresh local chat in that project. Put the user's goal, limits, verification commands, file paths and outstanding work in its prompt. Carry forward the 60% rule. Confirm the returned chat ID, link it in the old chat and let the successor own the work. If creation has an uncertain outcome, check existing project chats before retrying. A successor starts with its own context measurement.

@@ -6,7 +6,9 @@
  *   - run the game loop / module scheduler
  */
 #include "shared.h"
+#ifndef SGDK_SCENES
 #include "campaign_items.h"
+#endif
 #include <main/bios.h>
 #include <main/gate_arr.h>
 #include <main/io.h>
@@ -15,23 +17,30 @@
 #include <system.h>
 #include <types.h>
 
+#ifdef SGDK_SCENES
+u8 next_module;
+#else
 extern u8 next_module;
+#endif
 
 void vblank_user(void)
 {
+#ifndef SGDK_SCENES
   bios_copy_sprlist();
+#endif
 }
 
 void main(void)
 {
   *bios_vblank_user = vblank_user;
+#ifndef SGDK_SCENES
 
   /* font is used for debug text only; draw via our own engine */
   bios_load_font_defaults();
   bios_palette[1] = 0xEEE;
   bios_vdp_update_flags |= BIOS_MASK_COPY_PALETTE;
-
   campaign_items_reset();
+#endif
   next_module = FILE_GAME_MMD;
   enable_interrupts();
 
@@ -76,6 +85,8 @@ void main(void)
     asm("call_mmd:");
     mmd_main();
 
+#ifndef SGDK_SCENES
     bios_clear_tables();
+#endif
   }
 }

@@ -1729,8 +1729,8 @@ void main(void)
                                          dash_this_update, flip, &player_hp);
         if (player_hp<old_hp) roof_invul=STG1A_PLAYER_HURT_TICKS+1;
         if (hero==CHAM && action_tick) party_attack(action_tick,x,y,flip,low_attack,!attack_air);
-        impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2);
-        if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2);
+        impact |= hero ? party_step(&stage1a_type2) : stage1a_wave_step(&stage1a_wave,&stage1a_type2,beetle_camera);
+        if (!hero) impact |= stage1a_wave_step(&previous_wave,&stage1a_type2,beetle_camera);
         u8 contact = 0;
         if (!roof_freeze || roof_clear)
           contact = roof_step(x, y, dash_this_update, crouch, &player_hp, beetle_camera);
