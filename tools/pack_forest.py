@@ -6,6 +6,33 @@ from pack_stage_state import pack_sprite
 from pack_phase4 import ROOT,OUT,read_mode1_user_sectors,actor_tiles,encode_tiles,pce_color_to_md
 
 
+def forest_tiles(block, bat, colors):
+    """Keep the .mc2 HUD and both sprite palettes intact across all 12 pages."""
+    from pce_gfx import bg_tile_pixels
+    from pack_late_rooms import distance
+    lines = np.frombuffer(colors, '>u2').reshape(4, 16).tolist()
+    source = [pce_color_to_md(int(v)) for v in np.frombuffer(block[612:1124], '<u2')]
+    tiles, codes = [bytes(32)], {}
+    for word in map(int, np.unique(bat)):
+        offset = 0x6000 + ((word & 4095) - 256) * 32
+        assert 0x6000 <= offset <= len(block) - 32
+        pixels = [k for row in bg_tile_pixels(block[offset:offset+32]) for k in row]
+        base = (word >> 12) * 16
+        def fit(line):
+            errors, indices = {}, {}
+            for k in set(pixels):
+                errors[k], indices[k] = min((distance(source[base+k], line[j]), j)
+                                             for j in range(1, 16)) if k else (0, 0)
+            return sum(errors[k] for k in pixels), [indices[k] for k in pixels]
+        _, bank, indices = min((cost, bank, idx) for bank, line in enumerate(lines)
+                                   for cost, idx in [fit(line)])
+        tile = bytes(a*16+b for a,b in zip(indices[::2], indices[1::2]))
+        if tile not in tiles:
+            tiles.append(tile)
+        codes[word] = (bank << 13) | tiles.index(tile)
+    return tiles, lines[:2], codes
+
+
 def cham():
     raw=(OUT/'party.bin').read_bytes()
     result=bytearray()
@@ -34,6 +61,9 @@ def build():
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),384,40)
     cache=ROOT/'build/phase2'
     colors=(OUT/'stage2b_state_pal.bin').read_bytes()
+    # The .mc2 snapshot has Cham active. Live Yuko VCE 336..351 in
+    # STG2B matches the coast palette (verified by pack_forest_yuko.py).
+    colors=colors[:96]+(OUT/'stage2_state_pal.bin').read_bytes()[96:]
     for room,name in enumerate(('forest','lake')):
         a=np.load(cache/f'384-{room}.npy')
         cols=a.shape[1]
@@ -55,15 +85,18 @@ def build():
         else:
             h=json.loads((cache/'384-0-0.json').read_text())
             heights=[v-32 if v else 0 for v in h]
-            # Clip each foreground column just above its grass lip.
-            # The first stretch supplies an uninterrupted forest skyline.
-            rear=np.tile(front[:,:24],(1,10))[:,:cols//2+16]
-            for i,v in enumerate(heights):
-                if v:
-                    front[:max(0,v//8-1),i]=0
-                else:
-                    front[:21,i]=0
-            tiles,lines,codes=encode_tiles(block,a,{1})
+            # Mednafen STG2B: BAT row 7 immediately follows the five HUD rows.
+            # Keep the original tree and ground columns registered on one plane.
+            front = np.zeros_like(front)
+            front[5:] = a[7:30]
+            rear = np.zeros((28, cols//2+16), dtype=a.dtype)
+            tiles,lines,codes = forest_tiles(block, front[5:], colors)
+            # High-priority black on B masks sprites under the transparent
+            # parts of the window. Palette 2, index 14 is opaque black.
+            assert colors[92:94] == bytes(2)
+            rear[:5] = 0xffff
+            codes[0xffff] = 0xc000 | len(tiles)
+            tiles.append(bytes([0xee])*32)
         assert len(tiles)<=256
         pal=b''.join(struct.pack('>16H',*(line+[0]*(16-len(line)))) for line in lines)
         if room:

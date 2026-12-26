@@ -37,9 +37,14 @@ extern u8 res_stage2_sea[];
 #define PLAYER_FRAME_TILES 48
 #define ENEMY_TILE (PLAYER_TILE + PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES)
 
-static u8 screen_no, walk_tick, displayed_hp;
+static u8 screen_no, walk_tick;
 static u16 camera_x;
 StagePhysics stage_player;
+/* $C728 starts 31 one-pixel steps opposite the facing direction. */
+static u8 recoil_ticks;
+#include "stage2_hurt.h"
+#include "stage2_wall.h"
+#include "stage2_motion.h"
 static StageCombat stage_combat;
 static StageEnemy stage_enemies[STAGE_ENEMY_MAX];
 #define SPAWN_X 32
@@ -136,9 +141,9 @@ static void stage_load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(ASCENT_TILE)),
       res_stage2_actors + (PHASE2_PLAYER_FRAMES * PLAYER_FRAME_TILES + 48)*32,
       416*16);
+  hurt_load();
   bios_dma_xfer_word_ram(to_vdp_addr(1440*32),(u8 *)(coast_storm+24),16*16);
   walk_tick = 0;
-  displayed_hp = 255;
 
   /* Populate the camera window after resolving CONTINUE. */
   bios_plane_fill(
@@ -158,10 +163,12 @@ static void stage_load(void)
   }
   if (stage_player.x>=120 || stage_player.y>176) {
     coast_start();
-    u16 h=coast_support(stage_player.x+8,stage_player.y+16,stage_player.y+16);
-    if (!h && stage_player.y<=176) h=coast_support(stage_player.x+8,1,488);
+    u16 h=coast_landing(stage_player.x+8,stage_player.y+16,stage_player.y+16);
+    if (!h && stage_player.y<=176) h=coast_landing(stage_player.x+8,1,488);
     if (h) { stage_player.y=h-16; stage_player.grounded=1; }
   } else coast_land(0);
+  motion_reset();
+  recoil_ticks=0;
   stage_combat_init(&stage_combat, stage_enemies,
                     140,160,100,170, 210,160,180,235);
   ascent_reset();
@@ -185,6 +192,9 @@ static void stage_input(void)
     stage_player.x=SPAWN_X; stage_player.y=wide?432:SPAWN_Y;
     stage_player.vy=0; stage_player.grounded=0;
     stage_player.slide_timer=0; stage_player.slide_hit=0;
+    motion_reset();
+  recoil_ticks=0;
+    sword_reset();
     stage_combat_respawn(&stage_combat, stage_enemies, SPAWN_X, SPAWN_Y);
     stage_combat.hp = campaign_items.hp;
     ascent_reset();
@@ -192,18 +202,27 @@ static void stage_input(void)
   }
   u8 attack = (bios_joy1_hit & (PAD_A | PAD_C)) != 0;
   u8 old_hp = stage_combat.hp;
-  stage_combat_face(&stage_combat, bios_joy1_hold & PAD_LEFT,
+  s16 recoil=recoil_ticks?(stage_combat.facing?-1:1):0;
+  if (recoil_ticks) --recoil_ticks;
+  else stage_combat_face(&stage_combat, bios_joy1_hold & PAD_LEFT,
                     bios_joy1_hold & PAD_RIGHT);
   u16 previous_x = stage_player.x;
   u8 slide_started = 0;
-  if (!stage_player.slide_timer && (bios_joy1_hold & PAD_DOWN) &&
+  if (!recoil && !stage_player.slide_timer && (bios_joy1_hold & PAD_DOWN) &&
       (bios_joy1_hit & PAD_B) && stage_player.grounded) {
     stage_slide_start(&stage_player, stage_combat.facing);
     slide_started = 1;
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_JUMP);
   }
-  u8 jumped = !slide_started && (bios_joy1_hit & PAD_B) && stage_player.grounded;
-  if (wide) coast_move();
+  u8 jumped = !recoil && !slide_started && (bios_joy1_hit & PAD_B) && stage_player.grounded;
+  if (wide) coast_move(recoil);
+  else if (recoil) {
+    if ((recoil<0 && stage_player.x) || (recoil>0 && stage_player.x<STAGE_EXIT_X))
+      stage_player.x+=recoil;
+    phase2_jump(&stage_player,0,0);
+    stage_player.y+=hurt_vertical(&stage_player);
+    coast_land(stage_player.grounded);
+  }
   else {
     phase2_jump(&stage_player,jumped,bios_joy1_hold&PAD_B);
     stage_physics_step(&stage_player,0,0,0,0,256,bios_joy1_hold&PAD_LEFT,
@@ -216,14 +235,19 @@ static void stage_input(void)
     walk_tick = 0;
   else if (++walk_tick > 48) walk_tick = 1;
   u8 hit = stage_items_attack(&stage_combat, stage_enemies,
-                             attack && !stage_player.slide_timer,
+                             attack && !recoil && !stage_player.slide_timer,
                              stage_player.x, stage_player.y, SPAWN_X, SPAWN_Y,
-                             0, stage_player.slide_timer != 0);
+                             0, stage_player.slide_timer != 0, camera_x, 0);
   if (stage_player.slide_timer && stage_combat_slide_power(
         &stage_combat, stage_enemies, stage_player.x, stage_player.y,
         &stage_player.slide_hit, campaign_items.power)) hit = 1;
   ascent_hit();
-  if (attack && !stage_player.slide_timer)
+  if (old_hp>stage_combat.hp && stage_combat.hp) {
+    recoil_ticks=31;
+    stage_combat.invulnerable=ASCENT_HURT;
+    stage_combat.attack_flash=0;
+  }
+  if (sword_fired)
     engine_audio_command(CMD_PLAY_SFX, CITY_SFX_SWORD);
   if (hit || stage_combat.hp < old_hp)
     engine_audio_command(CMD_PLAY_SFX, stage_combat.hp < old_hp ? CITY_SFX_HURT : CITY_SFX_HIT);
@@ -236,7 +260,9 @@ static void player_draw(void)
   s16 lift = wide?-(s16)camera_y:stage_player.y < 76 ? 76-stage_player.y : 0;
   u8 frame = phase2_pose(&stage_player, stage_combat.attack_flash, walk_tick);
   u8 flip = !stage_combat.facing;
-  draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
+  if (recoil_ticks>1)
+    hurt_draw(stage_player.x+8-camera_x,stage_player.y+16+lift,flip,recoil_ticks);
+  else draw_actor(0, PLAYER_TILE + frame * PLAYER_FRAME_TILES,
              (s16)stage_player.x - camera_x - (flip ? 40 : 8),
              (s16)stage_player.y - 32 + lift,
              64, 48, 3, flip, !stage_combat.game_over && !(stage_combat.invulnerable & 4), 11);
@@ -261,15 +287,7 @@ static void player_draw(void)
   }
   coast_scroll(wide?0:lift);
   bios_copy_sprlist();
-  if (displayed_hp != stage_combat.hp) {
-    static u16 hud[32 * 5];
-    for (u16 i = 0; i < 32 * 5; ++i) hud[i] = res_stage2_hud[i];
-    for (u8 i = (stage_combat.hp + 1) / 2; i < 12; ++i) hud[32 + 4 + i] = res_stage2_hud[0];
-    /* H32 window stride is 32 cells, unlike the 64-cell field. */
-    vdp_ctrl_32=to_vdp_addr(COAST_WINDOW)|VRAM_W;
-    for (u16 i=0;i<160;i++) vdp_data_16=hud[i]|0x8000;
-    displayed_hp = stage_combat.hp;
-  }
+  ascent_hud(COAST_WINDOW,res_stage2_hud,stage_combat.hp);
 }
 
 static void guard_dialogue(u8 lower)

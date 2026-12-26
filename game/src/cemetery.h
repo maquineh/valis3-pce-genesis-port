@@ -16,8 +16,16 @@ static u16 site_count;
 
 static void cemetery_load(void)
 {
+#if defined(VALIS3_PAL) && defined(STG4B_GUARDIAN_ROOM)
+  /* STAGE4B3 has exactly 192 height samples. Use the fixed offset
+   * to leave room for the SAT write before the PAL display edge. */
+  const u16 *data=(const u16 *)(heights+192);
+#else
   const u16 *data=(const u16 *)(heights+width/8);
+#endif
+#if !defined(VALIS3_PAL) || !defined(STG4B_GUARDIAN_ROOM)
   site_count=data[1];
+#endif
   parts=(const GravePiece *)(data+2+data[0]);
   sites=(const GraveSite *)(parts+(sector==584?34:sector==624?28:15)*8);
   const u8 *art=(const u8 *)(data+2);

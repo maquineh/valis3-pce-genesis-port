@@ -912,6 +912,7 @@ static void stage1a_write_room2_script_map(u8 map_index, u16 map_base,
 
 /* The Window takes over the HUD during the script. Preload both digit
  * banks so switching palettes requires only three name table writes. */
+#include "hud_ink.h"
 static u16 clock_displayed;
 
 static void stage1a_draw_clock(u8 room, u8 late)
@@ -920,6 +921,7 @@ static void stage1a_draw_clock(u8 room, u8 late)
   u16 base = STAGE1A_CLOCK_BASE + (late ? 10 : 0);
   u16 line = 0x8000 | (u16)stage1a_clock_lines[late ? 4 : room] << 13;
   u16 addr = room == 2 ? STAGE1A_ROOM2_WINDOW_ADDR : STAGE1A_WINDOW_ADDR;
+  if (room==0 || room==3) line=0xe000;
   clock_displayed = seconds;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = to_vdp_addr(addr + 54 + ((room==1 || room==2)?256:512)) | VRAM_W;
@@ -1315,7 +1317,8 @@ static void stage1a_load_room(u8 room, u16 blank)
         if (!(pixels&(15u<<shift))) pixels|=5u<<shift;
       vdp_data_16=pixels;
     }
-  } else stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE, res_stage1a_clock_tiles + room * 320, 10);
+  } else if (room==2) stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE, res_stage1a_clock_tiles + room * 320, 10);
+  else stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE,(const u8 *)hud_ink,19);
   if (room == 2)
     stage1a_upload_word_ram_tiles(STAGE1A_CLOCK_BASE + 10, res_stage1a_clock_tiles + 4 * 320, 10);
   stage1a_restore_default_plane_bases();

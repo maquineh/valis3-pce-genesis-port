@@ -41,6 +41,7 @@ static s16 lift_q4[3];
 static s8 lift_speed[3];
 static u8 lift_pose[3];
 #include "glames.h"
+#include "boss_flash.h"
 
 static void column(u16 x)
 {
@@ -100,6 +101,7 @@ static void reset(void)
     lift_speed[i]=lift_pose[i]=0;
     lift_q4[i]=0;
   }
+  boss_color_ticks=0;
   warning=duel=clearing=boss_pose=spell=attack_age=0;
   last_col=999;
   glames_reset_shots();
@@ -297,12 +299,9 @@ void main(void)
   for (;;) {
     bios_vblank_wait_default();
     ++tick;
-    u8 bank=duel?(enemies[0].hit_flash>3?2:1):0;
+    u8 bank=duel?(boss_color_step()?2:1):0;
     if (bank!=boss_palette) {
-      vdp_ctrl_16=VDP_REG_AUTOINC|2;
-      vdp_ctrl_32=to_vdp_addr(64)|CRAM_W;
-      for (u8 i=0;i<16;++i)
-        vdp_data_16=bank==2?0xeee:bank?glames[i]:art[33+i];
+      boss_set_colors(64,bank==2?glames_damage:bank?glames:art+33);
       boss_palette=bank;
     }
     if (warning) {
@@ -349,6 +348,7 @@ void main(void)
       stage_combat_slide_power(&stage_combat,enemies,stage_player.x,stage_player.y,
                                &stage_player.slide_hit,campaign_items.power);
     if (duel && enemies[0].hp && enemies[0].hp<boss_before) {
+      boss_color_hit();
       ++retaliation;
       engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
     }

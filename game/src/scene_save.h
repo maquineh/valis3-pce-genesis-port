@@ -38,7 +38,7 @@ static inline void engine_restore_campaign(void)
   checkpoint_begin_command(CMD_READ_INVENTORY);
   campaign_clock = *ga_reg_comstat1;
   checkpoint_end_command();
-  if (campaign_clock > CLOCK_START || !inventory_decode(data, &campaign_items))
+  if ((campaign_clock > CLOCK_START && !forest_clock_valid(campaign_clock)) || !inventory_decode(data, &campaign_items))
     campaign_items_reset();
 }
 

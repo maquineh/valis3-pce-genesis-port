@@ -33,6 +33,7 @@ class RomProvenance:
     PLAYER_POSE_CONTROL = 0x4FC4  # standing/crouching/air attack selection
     PLAYER_ANIMATION_POINTERS = 0x04A8  # bank $84, CPU $A4A8
     PLAYER_FRAME_POINTERS = 0x04F6      # bank $84, CPU $A4F6
+    STG2A_YUKO = 0xC000  # track 2 INDEX 01 user bytes, VDC sprite pattern 640
     PLAYER_ARMORED_GRAPHICS = 0x36000   # track-2 payload, native area-4 VRAM
     PLAYER_LEFT_CLAMP = 0x4D68   # fraction reset and X=16, sector-32 overlay
     WEAPON_VIEWPORT_CULL = 0x62EA  # signed Q4 X relative to camera, same overlay

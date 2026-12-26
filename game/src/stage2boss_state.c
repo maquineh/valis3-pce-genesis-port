@@ -32,6 +32,35 @@ extern u8 stage2_boss_pal[];
 #define FIRE_TILE (BOSS_TILE + BOSS_FRAME_TILES)
 #define SOLID_TILE (FIRE_TILE + 4)
 #define HEALTH_CELL (0x8000 | (2 << 13) | SOLID_TILE)
+#define PLAYER_CELL (0xe000 | (SOLID_TILE + 2))
+#if SOLID_TILE + 2 >= 400
+#error "Fortress gauges overlap the projectile bank"
+#endif
+
+/* Window row zero. Keep the 16 boss units and the player's 8 HP steps.
+ * Line 2 supplies fire colors, line 3 the player's HP gradient. */
+static void load_gauges(void)
+{
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(SOLID_TILE*32)|VRAM_W;
+  vdp_data_32=0xccc0ccc0;
+  vdp_data_32=0xddd0ddd0;
+  vdp_data_32=0xfff0fff0;
+  vdp_data_32=0xfff0fff0;
+  vdp_data_32=0xddd0ddd0;
+  vdp_data_32=0xddd0ddd0;
+  vdp_data_32=0xccc0ccc0;
+  vdp_data_32=0;
+  vdp_ctrl_32=to_vdp_addr((SOLID_TILE+2)*32)|VRAM_W;
+  vdp_data_32=0x11101110;
+  vdp_data_32=0x66606660;
+  vdp_data_32=0xfff0fff0;
+  vdp_data_32=0xfff0fff0;
+  vdp_data_32=0x66606660;
+  vdp_data_32=0x66606660;
+  vdp_data_32=0x11101110;
+  vdp_data_32=0;
+}
 #define BOSS_HP_MAX 16
 #define PLAYER_HEARTS 3
 #define BOSS_VOICE_TICKS 1022
@@ -89,7 +118,7 @@ static void draw_hud(void)
   if (displayed_player_hp == player_hp && displayed_boss_hp == boss_hp) return;
   for (u8 i=0;i<64;++i) hud[i]=HEALTH_CELL+1;
   for (u8 i=0;i<PLAYER_HEARTS;++i)
-    if (i * 8 < player_hp) hud[i]=HEALTH_CELL;
+    if (i * 8 < player_hp) hud[i]=PLAYER_CELL;
   for (u8 i=0;i<BOSS_HP_MAX;++i)
     if (i < boss_hp) hud[16+i]=HEALTH_CELL;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
@@ -296,6 +325,7 @@ void main(void)
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(BOSS_TILE)),
                          stage2_boss_tiles, (SOLID_TILE + 2 - BOSS_TILE) * 16);
 
+  load_gauges();
   bios_load_pal_update((Palette *)stage2_boss_pal);
 
   bios_plane_fill(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA) | VRAM_W, 63, 31, 0);

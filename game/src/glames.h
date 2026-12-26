@@ -15,14 +15,38 @@ static void glames_reset_shots(void)
   for (u8 j=0;j<4;++j) volleys[j].mask=0;
   latest=3;
 }
-enum { BOSS_FONT=1344, BOSS_HP=20 };
+/* Window at $A000 overwrites pose tiles 1280..1293. Use the gap after Plane A. */
+enum { DUEL_WINDOW=0xd000, BOSS_FONT=1344, BOSS_HP=20, BOSS_SPARK=STAGE_ITEM_TILE+ITEM_TILE_COUNT };
 
 static void glames_load(void)
 {
+  /* Separate the HUD spark from the shared projectile at tile 971. */
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BOSS_SPARK*32)|VRAM_W;
+  vdp_data_32=0x000d0000;
+  vdp_data_32=0x000c0000;
+  vdp_data_32=0x00dfd000;
+  vdp_data_32=0xdcfffcd0;
+  vdp_data_32=0x00dfd000;
+  vdp_data_32=0x000c0000;
+  vdp_data_32=0x000d0000;
+  vdp_data_32=0;
   const u16 *tiles=glames+16+19*81;
   bios_dma_xfer_word_ram(to_vdp_addr(816*32),(u8 *)tiles,144*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
-  bios_dma_xfer_word_ram(to_vdp_addr(976*32),(u8 *)(tiles+144*16),368*16);
+  /* The last poses and projectiles straddle a 128 KiB DMA source bank.
+   * Restart at the boundary so the VDP cannot wrap into module code. */
+  const u16 *src=tiles+144*16;
+  u16 dest=976*32, words=368*16;
+  u32 bank_words=(0x20000UL-((u32)src&0x1ffffUL))>>1;
+  if (words>bank_words) {
+    bios_dma_xfer_word_ram(to_vdp_addr(dest),(u8 *)src,(u16)bank_words);
+    asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+    dest+=(u16)bank_words*2;
+    src+=bank_words;
+    words-=(u16)bank_words;
+  }
+  bios_dma_xfer_word_ram(to_vdp_addr(dest),(u8 *)src,words);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
   for (u8 i=0;i<sizeof(caption_font)/8;++i) {
@@ -33,7 +57,7 @@ static void glames_load(void)
       vdp_data_32=bits;
     }
   }
-  vdp_ctrl_16=VDP_REG_WIN_ADDR|(BIOS_VDP_DEFAULT_WINDOW>>10);
+  vdp_ctrl_16=VDP_REG_WIN_ADDR|(DUEL_WINDOW>>10);
 }
 
 static void glames_text(u8 page)
@@ -52,7 +76,7 @@ static void glames_text(u8 page)
   notice=168;
 #endif
   vdp_ctrl_16=VDP_REG_AUTOINC|2;
-  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW)|VRAM_W;
+  vdp_ctrl_32=to_vdp_addr(DUEL_WINDOW)|VRAM_W;
   for (u8 y=0;y<7;++y) {
     const char *line=y&1?lines[page-1][y>>1]:"";
     for (u8 x=0;x<32;++x) {
@@ -77,7 +101,8 @@ static u8 glames_parts(u8 last,u8 pose,s16 x,s16 y,u8 mirror)
     volatile u16 *sat=(volatile u16 *)&bios_sprlist[last];
     sat[0]=128+sy;
     sat[1]=0x0500;
-    sat[2]=(pose<14?0xc000:pose==16?0xa000:0xe000)|tile|(mirror?0x800:0);
+    /* Like MD $68..$6A, shots follow the caster's normal and hit banks. */
+    sat[2]=0xc000|tile|(mirror?0x800:0);
     sat[3]=128+sx;
   }
   bios_sprlist[last].next=0;
@@ -299,7 +324,9 @@ static u8 glames_draw(void)
       last=glames_parts(last,14+v->kind,b->x>>4,b->y>>4,b->vx<0);
     }
   }
-  if (!warning) for (u8 i=0;i<e->hp;i+=2)
+  if (!warning) for (u8 i=0;i<e->hp && last<63;i+=2) {
     last=stage_items_sprite(last,8+i*4,8,ITEM_SPARK,256);
+    bios_sprlist[last].tile=BOSS_SPARK;
+  }
   return last;
 }

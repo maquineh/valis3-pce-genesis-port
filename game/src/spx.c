@@ -116,7 +116,8 @@ static u16 write_scene(u16 scene, u16 has_position, u16 x, u16 y)
   int states[2], active, target;
   u8 received = staged_chunks;
   staged_chunks = 0;
-  if (received != (1 << CAMPAIGN_CHUNKS) - 1 || staged_clock > CLOCK_START ||
+  if (received != (1 << CAMPAIGN_CHUNKS) - 1 ||
+      (staged_clock > CLOCK_START && !(scene==FILE_STAGE2B_MMD && forest_clock_valid(staged_clock))) ||
       !inventory_decode(staged_inventory, &value->items)) return 0;
   if (scene > 255 || !checkpoint_screens((u8)scene) || has_position > 1 ||
       (has_position && !checkpoint_valid_position((u8)scene, x, y))) return 0;

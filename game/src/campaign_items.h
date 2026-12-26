@@ -21,6 +21,12 @@ _Static_assert(sizeof(CampaignItems) == 48, "IPX campaign storage size");
 extern CampaignItems campaign_items;
 /* Remaining 60 Hz source updates, independent of PAL display cadence. */
 enum { CLOCK_HZ = 60, CLOCK_START = 300 * CLOCK_HZ };
+/* Older forest saves carried the previous scene's clock. */
+enum { FOREST_CLOCK_TAG=0x8000, FOREST_CLOCK_START=400*CLOCK_HZ };
+static inline int forest_clock_valid(unsigned short value)
+{
+  return value>=FOREST_CLOCK_TAG && value<=FOREST_CLOCK_TAG+FOREST_CLOCK_START;
+}
 extern unsigned short campaign_clock;
 extern const unsigned short city_item_bin[];
 

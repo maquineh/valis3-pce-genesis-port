@@ -2,7 +2,8 @@
 #include <macros.s>
 
 GLABEL room_tiles
-.incbin "../res/gfx/stage2a2_state_tiles.bin"
+.incbin "../res/gfx/hud_ink.bin",2528,1248
+.incbin "../res/gfx/stage2a2_state_tiles.bin",1248
 .align 2
 
 GLABEL room_palette
@@ -11,7 +12,8 @@ GLABEL room_palette
 .align 2
 
 GLABEL room_map
-.incbin "../res/gfx/stage2a2_state_maps.bin"
+.incbin "../res/gfx/hud_ink.bin",2208,320
+.incbin "../res/gfx/stage2a2_state_maps.bin",320
 .align 2
 
 GLABEL room_actors
@@ -23,3 +25,6 @@ GLABEL falls
 .align 2
 GLABEL falls_storm
 .incbin "../res/gfx/falls_storm.bin"
+.align 2
+GLABEL stage2_hurt
+.incbin "../res/gfx/stage2_hurt.bin"

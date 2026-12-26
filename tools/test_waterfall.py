@@ -125,6 +125,7 @@ def check_seeds(samples):
     e.cpu.y=28
     call(e,0x56d2)
     write_u16(e,0x2536,0x254f,2848*16)
+    gone=set()
     count=0
     for age in range(1,391):
         target=samples.get(age,(88,))[0]
@@ -134,15 +135,20 @@ def check_seeds(samples):
         if age not in samples:
             assert age<10,age
             continue
-        _,x,pose,parts=samples[age]
+        _,x,pose,parts,cam=samples[age]
         a=snapshot(e,9)
         assert (x,(58,59,60,62,63,64)[pose])==(a['x_pixels'],a['current_frame']),(age,x,pose,a['x_pixels'],a['current_frame'])
         if age>=249:
-            assert len(parts)==4,(age,parts)
+            assert len(parts)==4
             for i,shot in enumerate(parts):
                 b=snapshot(e,10+i)
                 expected=(b['x_pixels'],b['y_pixels'],b['current_frame'])
-                assert shot==expected,(age,i,shot,expected)
+                if not shot:
+                    sx,sy=expected[0],expected[1]-512-cam-4
+                    assert i in gone or sx< -16 or sx>=272 or sy< -32 or sy>256,(age,i,expected,cam)
+                    gone.add(i)
+                else:
+                    assert i not in gone and shot==expected,(age,i,shot,expected)
                 count+=1
     print('Seed samples',count)
     assert count==568
@@ -206,6 +212,40 @@ def check_jumpers(attempts):
     assert leaps>0
 
 
+CLIMB = [[175, 12, 51], [115, 0, 45], [62, 0, 38], [66, 30, 69], [66, 0, 32], [136, 55, 87], [198, 6, 64],
+ [195, 42, 84], [195, 0, 39], [165, 0, 39], [38, 70, 100], [207, 170, 208], [75, 0, 51], [75, 30, 75],
+ [54, 0, 32], [50, 0, 32], [43, 0, 42], [125, 6, 45], [128, 20, 46], [43, 70, 100], [125, 42, 83],
+ [128, 30, 65], [128, 0, 32], [114, 0, 32], [124, 90, 120], [175, 0, 38], [169, 0, 26], [181, 12, 51],
+ [182, 0, 39], [181, 0, 32], [130, 0, 46], [62, 0, 41], [94, 0, 39], [128, 12, 51], [149, 0, 39],
+ [163, 0, 32], [92, 0, 48], [48, 0, 42], [95, 0, 42], [44, 0, 42], [95, 0, 42], [46, 6, 51],
+ [48, 0, 32], [45, 0, 32], [87, 0, 32]]
+
+
+PAL_CLIMB = [[175, 12, 51], [115, 0, 45], [62, 0, 39], [66, 0, 32], [136, 0, 32], [198, 55, 97], [195, 0, 39],
+ [165, 0, 39], [26, 70, 118], [26, 6, 44], [207, 240, 278], [75, 42, 70], [75, 20, 65], [54, 0, 32],
+ [50, 0, 32], [43, 0, 44], [125, 0, 34], [128, 42, 85], [128, 42, 74], [114, 0, 32], [124, 0, 38],
+ [175, 0, 32], [193, 6, 45], [182, 0, 39], [181, 130, 160], [130, 0, 48], [62, 0, 41], [94, 0, 39],
+ [104, 6, 32], [104, 12, 38], [62, 0, 44], [94, 0, 39], [128, 12, 51], [149, 0, 39], [163, 0, 32],
+ [92, 0, 48], [48, 0, 42], [95, 0, 42], [44, 0, 42], [83, 0, 42], [58, 30, 62], [48, 0, 32],
+ [45, 0, 32], [87, 0, 32]]
+
+
+def check_recoil(rows):
+    for scene,limit in [(3,3056),(7,232)]:
+        count=0
+        for i,row in enumerate(rows):
+            if (not i or row[7]!=scene or rows[i-1][7]!=scene or row[1]<10
+                    or not 0<row[6]<rows[i-1][6]<=24):
+                continue
+            delta=rows[i+1][2]-row[2]
+            assert abs(delta)==1,(scene,row,delta)
+            for j in range(1,32):
+                assert rows[i+j][2]==max(8 if scene==7 else 0,min(limit,row[2]+j*delta)),(scene,row,j)
+            count+=1
+        assert count
+        print('Recoil checks',scene,count)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('core','system','cue','artifacts','output'):
@@ -237,7 +277,10 @@ def main():
     symbols=(args.artifacts/'build/stage2a2.mmd.elf.sym').read_text()
     def address(name):
         return int(re.search(r'(?m)^([0-9a-f]+) [Bb] '+name+'$',symbols)[1],16)&65535
+    riding=address('riding')
     player,cam,hp=map(address,('stage_player','camera_y','stage_combat'))
+    damage_ticks={7:address('recoil_ticks')}
+    damage_log=[]
     actor={7:(address('sting_tick'),address('pose'))}
     bugs={7:(address('section'),address('scorpion_home'),address('scorpion_x4'),address('stage_enemies')+12)}
     patrols={}
@@ -253,6 +296,7 @@ def main():
     phase,frame,enemy=map(address,('storm_pos','storm_frame','stage_enemies'))
     coast_age,coast_pose=map(address,('plant_age','plant_pose'))
     coast_plants=[[] for _ in range(5)]
+    damage_ticks[3]=address("recoil_ticks")
     coast,health=map(address,('stage_player','stage_combat'))
     coast_drop,coast_fx=map(address,('drop_ticks','pickup_fx'))
     visit=[]
@@ -261,20 +305,26 @@ def main():
         spoken=address('lower_spoken')
     bugs[3]=(address('coast_band'),address('scorpion_home'),address('scorpion_x4'),enemy)
     actor[3]=(address('sting_tick'),address('scorpion_pose'))
-    plan=[(280,29),(540,20),(748,16),(980,11),(1090,9),(1170,9),(1252,29),
-          (1456,16),(1740,22),(1948,29),(2110,15),(2230,14),(2310,0),(2400,17),(2560,16),(2720,29)]
+    plan=[(280,9),(309,25),(540,20),(770,19),(996,19),(1106,19),(1196,19),(1258,25),(1285,25),
+          (1483,22),(1740,22),(1950,8),(2080,10),(2266,19),(2395,19),(2486,19),(2532,25),(2430,19),(2560,19),(2720,19)]
     if args.soldier:
-        plan=plan[:13]
+        plan=plan[:-3]
     jumps=plan.copy()
     fall=7
     keys=set()
     original=gx.event_pressed
     gx.event_pressed=lambda events,n,key:(n,key) in keys or original(events,n,key)
     # Target a grass ledge on each jump. Wait for real landings after damage.
-    route=[(112,2400),(64,2256),(96,2176),(168,2080),(80,1952),
-           (146,1824),(64,1712),(80,1632),(120,1520),(120,1440),
+    route=[(182,2432),(115,2400),(66,2336),(64,2256),(96,2176),(168,2080),(80,1952),
+           (146,1824),(64,1712),(80,1632),(128,1520),(128,1440),
            (100,1360),(182,1216),(192,1088),(112,966),(72,864),
-           (152,736),(96,640),(96,544),(96,448),(60,336),(60,256),(88,176)]
+           (152,736),(96,640),(44,496),(44,416),(44,336),(44,256),(88,176)]
+    # Controller replay on the second life. Each leg gives the horizontal
+    # target, frames before jumping and total duration, including recovery.
+    replay=iter(PAL_CLIMB if args.pal else CLIMB)
+    leg=duration=goal=delay=0
+    plant_runs=[]
+    stage_start=[]
     initial=route.copy()
     target=80
     hold=0
@@ -285,7 +335,7 @@ def main():
         if n==2400:
             ram=core.retro_get_memory_data(2)
     def after(n,image):
-        nonlocal pause,rest
+        nonlocal pause,rest,leg,duration,goal,delay
         nonlocal target,hold,saved,restored,detour,coast_save,coast_restored,recovery
         if n<2450:
             return
@@ -298,6 +348,14 @@ def main():
                      word(cam),ctypes.c_uint8.from_address(ram+(hp^1)).value))
         scene=ctypes.c_uint8.from_address(ram+(0xf500^1)).value
         rows[-1]+= (scene,)
+        if scene in damage_ticks and colors>10:
+            counter=ctypes.c_uint8.from_address(ram+(damage_ticks[scene]^1)).value
+            base=coast if scene==3 else player
+            if 1<=counter<=31 and word(base+6)<=1:
+                sat=[word(0xf900+k) for k in range(0,16,2)]
+                damage_log.append((n,scene,31-counter,ctypes.c_int16(word(base+4)).value,*sat))
+                if counter in (28,23,16,11) and n<5000:
+                    gx.write_png(args.output/f'hurt-{scene}-{n}.png',image)
         if reference and scene in actor and colors>10 and (scene==3 or (word(player)<=240 and word(cam)<=2336 and word(player+6)<=1)):
             tick,pose=(ctypes.c_uint8.from_address(ram+(a^1)).value for a in actor[scene])
             band,home,qx,bug=bugs[scene]
@@ -351,7 +409,7 @@ def main():
             if x<100:
                 jumps[:]=plan
                 detour=0
-            if args.soldier and (x>=2510 or detour):
+            if args.soldier and ((x>=2504 and feet==320 and word(coast+6)) or detour):
                 read8=lambda a:ctypes.c_uint8.from_address(ram+(a^1)).value
                 visit.append((n,x,feet,word(coast+6),read8(coast_drop+8),
                               read8(coast_fx),read8(health)))
@@ -380,9 +438,10 @@ def main():
                     keys.add((n+1,gx.BUTTONS['left']))
                 if detour==3 and read8(coast_fx):
                     detour=4
-                    keys.update((n+16+i,gx.BUTTONS['b']) for i in range(18))
+                    keys.add((n+16,gx.BUTTONS['up']))
+                    keys.update((n+16+i,gx.BUTTONS['b']) for i in range(25))
                 return
-            if args.lower and x>=1948 and detour<2:
+            if args.lower and (x>=1948 or detour==1) and detour<2:
                 if not detour:
                     if feet==368 and word(coast+6):
                         detour=1
@@ -390,25 +449,64 @@ def main():
                     elif x<2020:
                         keys.add((n+1,gx.BUTTONS['right']))
                 if detour==1:
-                    if x>1960:
+                    if n%8==0: keys.add((n+1,gx.BUTTONS['a']))
+                    if x>1908:
                         keys.add((n+1,gx.BUTTONS['left']))
-                    if feet==256 and word(coast+6):
+                    if x<=1910 and feet in (352,288) and word(coast+6) and (n,gx.BUTTONS['b']) not in keys:
+                        keys.discard((n+1,gx.BUTTONS['left']))
+                        keys.add((n+1,gx.BUTTONS['up']))
+                        keys.update((n+1+i,gx.BUTTONS['b']) for i in range(25))
+                    if feet in (224,256) and word(coast+6):
                         detour=2
                 return
+            if x<100: after.cliff=0
+            cliff=getattr(after,'cliff',0)
+            if not cliff and 2530<=x<2600 and feet==384 and word(coast+6):
+                after.cliff=cliff=1
+            if cliff==1 and feet==320 and word(coast+6):
+                after.cliff=cliff=2
+            if cliff==1 and x>=2540 and not word(coast+6):
+                if x>=2545: keys.add((n+1,gx.BUTTONS['left']))
+                return
+            if cliff==2:
+                if x>2250:
+                    keys.add((n+1,gx.BUTTONS['left']))
+                if n%12==0:keys.add((n+1,gx.BUTTONS['a']))
+                if x<=2250 and word(coast+6):
+                    keys.update((n+1+i,gx.BUTTONS['b']) for i in range(25))
+                    keys.add((n+1,gx.BUTTONS['up']))
+                    after.cliff=3
+                return
             keys.add((n+1,gx.BUTTONS['right']))
+            if not args.soldier and word(coast+6) and 2750<=x<=2810 and feet==192 and not jumps and not ctypes.c_uint8.from_address(ram+(damage_ticks[3]^1)).value:
+                # Retry a cancelled jump before walking under the cliff.
+                keys.update((n+1+i,gx.BUTTONS['b']) for i in range(9))
             if jumps and x>=jumps[0][0] and word(coast+6):
-                _,duration=jumps.pop(0)
-                if not duration:
+                _,jump_frames=jumps.pop(0)
+                if jump_frames==25:
+                    keys.discard((n+1,gx.BUTTONS['right']))
+                    keys.add((n+1,gx.BUTTONS['up']))
+                if not jump_frames:
                     keys.add((n+1,gx.BUTTONS['down']))
-                keys.update((n+1+i,gx.BUTTONS['b']) for i in range(duration or 1))
-            if n%18==0:
+                keys.update((n+1+i,gx.BUTTONS['b']) for i in range(jump_frames or 1))
+            # Fire from the upper shelf to open the recovery star.
+            if 2880<=x<2884 or (x<(2420 if args.soldier else 2750) or x>=3000) and n%18==0:
                 keys.add((n+1,gx.BUTTONS['a']))
         if n<3100 or scene!=fall or colors<10:
             return
+        if not stage_start: stage_start.append(n)
+        if n == stage_start[0] + 30:
+            # BIOS palette cache after the reveal and several combat ticks.
+            gfx = Path(__file__).resolve().parents[1] / 'game/res/gfx'
+            expected = np.fromfile(gfx / 'stage2a2_state_pal.bin', '>u2')
+            cached = [word(0xfb80 + 2*i) for i in range(64)]
+            assert cached == expected.tolist(), (n, 'waterfall palette', cached)
         _,_,x,feet,ground,_,_,_=rows[-1]
         if args.source and not args.resume and not args.coast_resume:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
             if feet==2496 and rows[-2][6]==0 and rows[-1][6]==24 and any(attempts[-1]):
+                plant_runs.append([t[:] for t in plant_traces])
+                for t in plant_traces: t.clear()
                 attempts.append([[] for _ in range(14)])
             for i,trace in enumerate(attempts[-1]):
                 base=falls_enemy+12*(14+i)
@@ -436,11 +534,6 @@ def main():
                 samples.setdefault(t,(word(base)+8,y,68+read(falls_frame+i)))
                 if t==184:
                     gx.write_png(args.output/f'falls-storm-{i}.png',image)
-            if ground and feet in (1952,1088):
-                i=int(feet==1088)
-                if waits[i]<180:
-                    waits[i]+=1
-                    return
         if args.plants:
             read=lambda addr:ctypes.c_uint8.from_address(ram+(addr^1)).value
             for i,path in enumerate(plant_traces):
@@ -454,14 +547,35 @@ def main():
                 age+=287
             if 1<=age<=390 and age not in plant_samples:
                 base=bugs[7][-1]-12
-                parts=[(word(b)/4,word(b+2)/2+512,65+int(read(b+9)>=6))
-                       for b in range(seeds,seeds+40,10) if read(b+8)]
-                plant_samples[age]=(x+8,word(base+4)/4,read(plant_pose),parts)
+                parts=[(ctypes.c_int16(word(b)).value/4,word(b+2)/2+512,65+int(read(b+9)>=6))
+                       if read(b+8) else None for b in range(seeds,seeds+40,10)]
+                plant_samples[age]=(x+8,word(base+4)/4,read(plant_pose),parts,word(cam))
                 if age in (249,264,279,365,390):
                     gx.write_png(args.output/f'seeds-{age}.png',image)
             if ground and feet==2256 and rest<355:
                 rest+=1
                 return
+        if args.source and args.plants and args.storm and len(attempts)==2 and feet>0:
+            if leg==duration:
+                goal,delay,duration=next(replay,(0,0,0))
+                leg=0
+            if duration:
+                if delay<=leg<delay+25:
+                    keys.add((n+1,gx.BUTTONS['b']))
+                if leg%6==0:
+                    keys.add((n+1,gx.BUTTONS['a']))
+                if leg==delay:
+                    keys.add((n+1,gx.BUTTONS['up']))
+                elif (leg>=delay or not read(riding)) and abs(x-goal)>1:
+                    keys.add((n+1,gx.BUTTONS['left' if x>goal else 'right']))
+                leg+=1
+                return
+        if args.storm:
+            if ground and feet in (1952,1088):
+                i=int(feet==1088)
+                if len(falls_samples[i])<240 and waits[i]<180:
+                    waits[i]+=1
+                    return
         if args.resume and not saved and ground and feet==2080:
             saved=rows[-1]
             for delay,key in [(1,'start'),(341,'down'),(361,'start')]:
@@ -480,6 +594,10 @@ def main():
             if len(observations) in (1,18):
                 keys.add((n+1,gx.BUTTONS['a']))
             return
+        if ground and feet==1520 and x<128 and not args.pickup:
+            keys.add((n+1,gx.BUTTONS['right']))
+            if n%4==0: keys.add((n+1,gx.BUTTONS['a']))
+            return
         if ground and feet==1440 and recovery<24:
             if recovery in (0,18):
                 keys.add((n+1,gx.BUTTONS['a']))
@@ -489,6 +607,7 @@ def main():
             recovery=0
             route[:]=initial
         if ground:
+            if feet>192: route[:]=initial
             while route and feet<=route[0][1]+6:
                 route.pop(0)
             if not route:
@@ -498,22 +617,36 @@ def main():
                     keys.add((n+1,gx.BUTTONS['b']))
             else:
                 target=route[0][0]-8
-                hold=34
-        if x!=target:
-            keys.add((n+1,gx.BUTTONS['left' if x>target else 'right']))
+                hold=25
+        if 1552<feet<=1632 and target==120 and not ground:
+            target_now=72
+        else:
+            target_now=target
+        if target==120 and 1430<feet<=1492 and x>=98:
+            target_now=x-2
+        if x!=target_now:
+            keys.add((n+1,gx.BUTTONS['left' if x>target_now else 'right']))
+        if ground and (n,gx.BUTTONS['b']) in keys:
+            hold=0  # Release before trying again after an interrupted jump.
+        if hold==25:
+            keys.discard((n+1,gx.BUTTONS['left']))
+            keys.discard((n+1,gx.BUTTONS['right']))
+            keys.add((n+1,gx.BUTTONS['up']))
         if hold:
             keys.add((n+1,gx.BUTTONS['b']))
             hold-=1
         # Keep the first plant alive until the seed volley has been recorded.
-        if n%16==0 and (not args.plants or rest>=355):
+        if (n-stage_start[0])%8==0 and (not args.plants or rest>=355):
             keys.add((n+1,gx.BUTTONS['a']))
     events=['600:start:4','2100:right:4','2250:start:4','2450:right:50']
     sys.argv=['waterfall','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
-              '--frames','4080' if args.soldier else '7900','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
+              '--frames','5500' if args.soldier else '14500','--no-audio-file','--expect-video','pal' if args.pal else 'ntsc']
     for event in events:
         sys.argv.extend(['--event',event])
     gx.main(before_frame=before,after_frame=after)
+    np.savetxt(args.output/'hurt.csv',damage_log,fmt='%d',delimiter=',',
+               header='frame,scene,age,vy,y,size,tile,x,y2,size2,tile2,x2')
     np.savetxt(args.output/'route.csv',rows,fmt='%d',delimiter=',',
                header='frame,colors,x,feet,grounded,camera,hp,scene')
     stage=[r for r in rows if r[0]>=3100 and r[7]==fall and r[3]<=2549 and r[4]<=1]
@@ -542,8 +675,15 @@ def main():
     if args.plants:
         check_plant_limits(args.artifacts)
         check_plants(coast_plants,True)
+        for traces in plant_runs:
+            # A death can end the trace before the upper plants spawn.
+            while traces and not traces[-1]:
+                traces.pop()
+            check_plants(traces)
         check_plants(plant_traces)
         check_seeds(plant_samples)
+        if args.source and args.storm:
+            check_recoil(rows)
     if args.storm:
         from pack_coast_storm import SITES,FALLS,patrol
         from itertools import islice

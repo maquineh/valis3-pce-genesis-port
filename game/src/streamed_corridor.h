@@ -13,11 +13,39 @@ static void write_column(const u16 *map,u16 base,u16 x,u16 count)
   for (u8 i=0;i<28;++i) vdp_data_16=*p++;
 }
 
+#ifdef STG4B_GUARDIAN_ROOM
+static void guard_restore_actors(void);
+/* Retry jumps from x=1280 to x=0 with the display already scanning.
+ * In the 64-column rings the arena starts at A32/B16. Fill the visible
+ * width first, then switch both scroll words before the sky ends. The
+ * extra column for sub-tile scrolling would overwrite the arena's left
+ * edge if written during the first pass. */
+__attribute__((noinline,cold))
+static void guard_load_origin(void)
+{
+  for (u16 x=0;x<32;++x) write_column(front,BIOS_VDP_DEFAULT_PLANEA,x,width/8);
+  for (u16 x=0;x<32;++x) write_column(rear,BIOS_VDP_DEFAULT_PLANEB,x,width/16+16);
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(BIOS_VDP_DEFAULT_HSCROLL)|VRAM_W;
+  vdp_data_32=0;
+  guard_restore_actors();
+  vdp_ctrl_16=VDP_REG_AUTOINC|128;
+  write_column(front,BIOS_VDP_DEFAULT_PLANEA,32,width/8);
+  write_column(rear,BIOS_VDP_DEFAULT_PLANEB,32,width/16+16);
+  last_b=0;
+}
+#endif
+
 static void update_plane(const u16 *map,u16 base,u16 count,u16 col,u16 *last)
 {
   if (col==*last) return;
   if (col==*last+1) write_column(map,base,col+32,count);
   else if (col+1==*last) write_column(map,base,col,count);
+#ifdef STG4B_GUARDIAN_ROOM
+  /* A full refill at the origin loads B as well. Keep it here so the
+   * retry still consumes input before the transfer crosses VBlank. */
+  else if (base==BIOS_VDP_DEFAULT_PLANEA && !col) guard_load_origin();
+#endif
   else for (u16 x=col;x<=col+32;++x) write_column(map,base,x,count);
   *last=col;
 }

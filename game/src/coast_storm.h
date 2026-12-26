@@ -52,13 +52,6 @@ static void storm_step(void)
       u8 k=t-180;
       while (k>=6) k-=6;
       storm_frame[i]=2+(k>>1);
-      s16 x=stage_player.x-f->x,y=stage_player.y-f->y;
-      if (x>=-11 && x<=11 && y>=16 && y<=132 && !stage_combat.invulnerable &&
-          !stage_combat.game_over && !stage_player.slide_timer) {
-        stage_combat.hp=stage_combat.hp>3?stage_combat.hp-3:0;
-        stage_combat.invulnerable=60;
-        if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
-      }
     }
   }
 }

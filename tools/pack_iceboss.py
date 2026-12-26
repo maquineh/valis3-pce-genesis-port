@@ -5,7 +5,7 @@ import numpy as np
 import struct
 
 
-def alternate_frames(block,frames,base=976):
+def alternate_frames(block,frames,base=976,*,ashura=False):
     cd=bytes(0xa000)+block[:0x6000]
     vram=bytes(8192)+block[0x6000:]
     vram=vram[0x4000:]+bytes(0x4000)
@@ -17,6 +17,12 @@ def alternate_frames(block,frames,base=976):
         for n in range(cd[ptr]):
             flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
             pix=np.array(decode_sprite(vram,pattern,flags<<8,high_byte_first=True),dtype='u1')
+            if ashura and 82<=k<=85:
+                # MD $52, room 29. Match line 3 on the ice scenery's
+                # line 0 without coupling the blue blades to the hit flash.
+                ink={1:8,2:7,3:6,4:5,5:4,6:3,7:2,9:3,10:10,11:11,12:12,15:4}
+                assert set(np.unique(pix)) <= {0,*ink}
+                pix=np.array([ink.get(i,0) for i in range(16)],dtype='u1')[pix]
             for j in range(0,len(pix),16):
                 for i in range(0,pix.shape[1],16):
                     sub=pix[j:j+16,i:i+16]
@@ -36,7 +42,7 @@ def alternate_frames(block,frames,base=976):
 def generate(out=OUT):
     block=read_mode1_user_sectors((ROOT/'build/extracted/data/track_02.bin').read_bytes(),624,40)
     cd=bytes(0xa000)+block[:0x6000]
-    lists,tiles=alternate_frames(block,range(69,91))
+    lists,tiles=alternate_frames(block,range(69,91),ashura=True)
     print(len(tiles),[v[1] for v in lists])
     assert len(tiles)*4<=492 and 976+492<=1472
     timing=bytearray()

@@ -2,7 +2,8 @@
 #include <macros.s>
 
 GLABEL res_stage2_state_tiles
-.incbin "../res/gfx/stage2_state_tiles.bin"
+.incbin "../res/gfx/hud_ink.bin",960,1248
+.incbin "../res/gfx/stage2_state_tiles.bin",1248
 .align 2
 
 GLABEL res_stage2_state_pal
@@ -24,7 +25,7 @@ GLABEL res_stage2_actors
 .align 2
 
 GLABEL res_stage2_hud
-.incbin "../res/gfx/stage2_state_hud.bin"
+.incbin "../res/gfx/hud_ink.bin",640,320
 .align 2
 
 GLABEL res_stage2_sea
@@ -44,3 +45,6 @@ GLABEL coast_storm
 .align 2
 GLABEL coast_plants
 .incbin "../res/gfx/stage2a2_state_actors.bin", 896*32, 104*32
+.align 2
+GLABEL stage2_hurt
+.incbin "../res/gfx/stage2_hurt.bin"

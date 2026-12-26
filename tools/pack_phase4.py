@@ -322,6 +322,286 @@ def cave_walls():
     return struct.pack('>256H',*masks)
 
 
+def guard_sky(out):
+    """Prepare the last screen's alternate sky in unused terrain slots.
+
+    The camera locks at x=1280. Plane A covers the lower part of B, so
+    line 1 can take the last three sky rows without changing a visible
+    grain of sand. Keep the scrolling map and its palette for retries.
+    """
+    cells=np.frombuffer(out,'>u2',28*(192+112),136+640*32).reshape(-1,28)
+    tiles=np.frombuffer(out,'u1',640*32,136).reshape(640,32)
+    assert (cells&2047).max()<384 and not tiles[384:408].any()
+    front,back=cells[160:192],cells[-32:]
+    assert not front[:,:12].any() and np.all((front[:,12:]&0x6000)==0x2000)
+    sand=tiles[front[:,12:]&2047]
+    assert (sand&15).all() and (sand>>4).all()  # no holes over plane B
+    assert not np.isin([sand&15,sand>>4],[8,9,10]).any()
+    assert not (back[:,:12]&0x6000).any()
+    sky=tiles[back[:,:9]&2047]
+    assert not np.isin([sky&15,sky>>4],[6,8,9]).any()
+
+    # Tiles 384..395 are line-1 copies of 26..37. 002 and 202 already
+    # exist at 6 and 7. Move 404/402/204 into the three unused entries.
+    band=back[:,9:12].T
+    assert set((band&2047).flat)==set(range(26,38))
+    lut=np.zeros(16,dtype='u1')
+    lut[5:10]=[8,9,10,6,7]
+    raw=tiles[26:38]
+    assert np.all(lut[raw>>4]) and np.all(lut[raw&15])
+    tiles[384:396]=lut[raw>>4]*16+lut[raw&15]
+    # Row-major VDP words followed by two CRAM lines. See guard_sky()
+    # in sandguard.h. All data fits below the first actor tile at 448.
+    tiles[400:406]=np.frombuffer(((band+384-26)|0x2000).astype('>u2').tobytes(),'u1').reshape(6,32)
+    palette=np.frombuffer(out,'>u2',32,8).copy().reshape(2,16)
+    assert palette[1,6:8].tolist()==palette[0,8:10].tolist()==[0x002,0x202]
+    palette[1,8:11]=palette[0,5:8]
+    palette[0,[6,8,9]]=[0x666,0x888,0x020]
+    tiles[406:408]=palette.view('u1')
+
+
+def guard_projectiles(data):
+    """STG4B end room. Shared MD $5D and $5E shapes, PCE timing and low shot."""
+    width,sector,room=struct.unpack_from('>3H',data)
+    assert (width,sector,room)==(1536,584,2)
+    count=28*(width//8+width//16+16)
+    cells=struct.unpack_from(f'>{count}H',data,136+640*32)
+    for t in {a&2047 for a in cells if not (a&0x6000)}:
+        assert t<640 and max(data[136+t*32:168+t*32].hex())<='9'
+    out=bytearray(data)
+    assert out[28:40]==bytes(12)
+    struct.pack_into('>6H',out,28,0x240,0x260,0x480,0x4c0,0xaaa,0xeee)
+    guard_sky(out)
+    ink={0:0,1:9,2:10,3:11,4:12,5:13,8:14,11:6,12:8,13:14,15:15}
+    # Room 28, $5E. Source inks 8 and 13 each span more than one MD
+    # shade. Coordinates are (x,y) in the unflipped 32x32 poses 91..94.
+    gray=(
+        ((14,2),(13,4),(29,14),(1,16),(2,17),(3,17),(4,18),(13,27),(14,29)),
+        ((11,2),(12,3),(13,4),(9,5),(25,9),(25,10),(29,10),(28,11),(26,12),
+         (27,12),(5,19),(3,20),(2,21),(6,22),(18,27),(19,28),(20,29)),
+        (),
+        ((20,2),(19,3),(18,4),(22,5),(2,10),(6,10),(3,11),(4,12),(5,12),
+         (26,19),(27,19),(28,20),(25,21),(29,21),(25,22),(13,27),(12,28),(11,29)))
+    # Tile 448/452 (rising), 1400..1463 (ring). The bottom of
+    # the low shot uses separate STG4B tiles 1464..1471 on line 2.
+    start=len(out)-130*128
+    for idx in [0,1,*range(112,128)]:
+        offset=start+128*idx
+        raw=np.frombuffer(data,'u1',128,offset)
+        src=np.stack([raw>>4,raw&15],axis=1).reshape(2,2,8,8).transpose(1,2,0,3).reshape(16,16)
+        assert set(np.unique(src))<=ink.keys()
+        dst=np.array([ink.get(i,0) for i in range(16)],dtype='u1')[src]
+        if idx<2:
+            # Both 16x16 forms use the lighter inner edge in room 28.
+            for y,x in ((3,6),(3,7),(3,8),(4,5),(5,4),(6,4),(7,4),(8,4)):
+                assert src[y,x]==2
+                dst[y,x]=11
+        else:
+            pose,part=divmod(idx-112,4)
+            for x,y in gray[pose]:
+                if (y//16)*2+x//16==part:
+                    assert src[y%16,x%16]==(8 if (x,y)==(1,16) else 13)
+                    dst[y%16,x%16]=8
+            if idx==112:
+                assert src[8,15]==src[13,8]==8
+                dst[8,15]=dst[13,8]=15
+        out[offset:offset+128]=(dst[:,::2]*16+dst[:,1::2]).reshape(2,8,2,4).transpose(2,0,1,3).tobytes()
+    return bytes(out)
+
+
+def guard_body(data):
+    """Match USA $5C indices on the five registered STG4B poses only.
+
+    GX room 28, mirrored within opaque bounds. PCE frames 75,76,77,79,80
+    correspond to MD frames 680,707,714,959,967. Keep the PCE normal
+    palette, placement and timing. Offsets are y*16+x in the first opaque
+    SAT piece. Each (old ink, new ink) pair checks its source before use.
+    """
+    changes={
+        976: {
+            (3,2): [110, 125],
+        },
+        980: {
+            (2,11): [149, 151],
+            (3,4): [81, 82, 83, 84, 96, 115],
+            (4,5): [97],
+            (5,4): [102],
+            (13,12): [150, 164, 168],
+            (13,15): [201, 218, 234, 251],
+        },
+        984: {
+            (3,2): [251],
+            (9,10): [98],
+            (10,9): [84, 99, 100, 114, 115, 116, 117, 130, 146],
+            (11,10): [106],
+            (11,12): [21, 37, 54],
+            (12,13): [38, 150],
+            (13,11): [75],
+            (13,12): [104],
+            (13,15): [23, 40, 72],
+            (14,9): [177, 192],
+            (15,13): [73],
+        },
+        988: {
+            (11,10): [42],
+        },
+        992: {
+            (2,3): [10, 25, 42, 59],
+            (13,15): [5, 21],
+        },
+        996: {
+            (2,3): [80, 97],
+            (3,4): [96, 113],
+        },
+        1004: {
+            (13,15): [179, 180, 181, 184, 193, 194],
+        },
+        1008: {
+            (2,3): [44, 45, 46, 47],
+            (3,4): [108, 109, 110, 124],
+            (4,5): [61, 62, 92, 93],
+            (10,9): [235, 253],
+            (11,12): [175],
+            (13,12): [142],
+        },
+        1012: {
+            (11,12): [176],
+            (12,13): [177],
+            (13,12): [147, 164, 197, 230],
+            (13,15): [162, 179, 195, 196, 212],
+        },
+        1020: {
+            (3,4): [26],
+            (4,5): [28, 29],
+            (5,4): [31],
+            (10,9): [53],
+            (11,10): [134],
+            (11,12): [201],
+            (12,13): [5],
+            (14,10): [204, 223],
+            (15,13): [38],
+        },
+        1028: {
+            (2,3): [21, 37, 53, 69, 85],
+            (3,4): [7, 23, 39, 55, 71],
+            (4,5): [24, 40, 56],
+            (13,12): [120, 137, 154, 186, 202, 217],
+        },
+        1032: {
+            (11,10): [201],
+            (12,11): [238, 252],
+            (13,12): [236, 251],
+        },
+        1036: {
+            (3,4): [20],
+            (11,10): [214, 232, 249],
+            (13,12): [171],
+        },
+        1060: {
+            (10,9): [101],
+        },
+        1080: {
+            (2,0): [24, 41, 57, 74, 107],
+            (2,3): [2, 17, 34, 51, 72, 88, 105],
+            (3,2): [122, 123],
+            (3,4): [104],
+        },
+        1084: {
+            (2,3): [29, 45, 61, 77, 93],
+            (3,4): [15, 31, 47, 63, 79],
+        },
+    }
+    out=bytearray(data)
+    # The alternate bank ends with 496 tiles starting at 976. Find all
+    # users before splitting pieces shared with unregistered poses.
+    art=len(out)-496*32
+    lists=art-24*32-22*114
+    uses={t:[] for t in changes}
+    for frame in range(75,85):
+        start=lists+(frame-75)*114
+        for i in range(out[start+1]):
+            pos=start+4+i*4
+            tile=struct.unpack_from('>H',out,pos)[0]
+            if tile in uses:
+                uses[tile].append((frame,pos))
+
+    # The room DMA loads these gaps between terrain, the locked sky
+    # (384..407), hot bases (408..415) and desert actors (448 onward).
+    cells=np.frombuffer(out,'>u2',304*28,136+640*32)
+    assert (cells&2047).max()<368
+    spare=[*range(368,384,4),*range(416,448,4)]
+    registered={75,76,77,79,80}
+    for tile,groups in changes.items():
+        start=art+32*(tile-976)
+        raw=np.frombuffer(data,'u1',128,start)
+        pix=np.stack([raw>>4,raw&15],axis=1).reshape(2,2,8,8).transpose(1,2,0,3).reshape(16,16)
+        for (old,new),points in groups.items():
+            assert np.all(pix.flat[points]==old)
+            pix.flat[points]=new
+        entries=uses[tile]
+        assert any(f in registered for f,_ in entries)
+        if any(f not in registered for f,_ in entries):
+            variant=spare.pop(0)
+            start=136+32*variant
+            assert not any(out[start:start+128])
+            for frame,pos in entries:
+                if frame in registered:
+                    struct.pack_into('>H',out,pos,variant)
+        out[start:start+128]=(pix[:,::2]*16+pix[:,1::2]).reshape(2,8,2,4).transpose(2,0,1,3).tobytes()
+    assert not spare
+    return bytes(out)
+
+
+def guard_palettes(data):
+    """STAGE4B3 only. Keep the PCE desert line outside the five MD poses."""
+    out=bytearray(data)
+    room=np.frombuffer(out,'>u2',64,8).reshape(4,16)
+    terrain=np.frombuffer(out,'u1',640*32,136).reshape(640,32)
+    locked=terrain[406:408].view('>u2')
+    extra=terrain[396:400].view('>u2')
+    art=np.frombuffer(out,'u1',520*32,len(out)-520*32).reshape(520,32)
+    assert not extra.any() and not terrain[408:416].any()
+
+    # Both the ring and the ascending enemy can overlap the emerging
+    # enemy. Give their nine inks the same indices on lines 0 and 2.
+    # The sky is disjoint from the sand and follows the permutation.
+    cells=np.frombuffer(out,'>u2',304*28,136+640*32)
+    assert set(cells[cells>>13==0]&2047)==set(range(38))
+    assert np.all((cells[cells>>13==1]&2047)>=38)
+    slots=[0,6,7,8,9,10,11,14,12,1,2,3,4,5,13,15]
+    def convert(block,lut):
+        tab=np.array(lut,dtype='u1')
+        block[:]=(tab[block>>4]<<4)|tab[block&15]
+    for block in (terrain[:38],art[:8],art[-72:-8]):
+        convert(block,slots)
+    for row in (room[0],locked[0]):
+        row[slots]=row.copy()
+
+    # Keep both hot bases on sand D/E/F throughout the encounter.
+    assert np.array_equal(art[8:12],art[-4:]) and np.array_equal(art[16:20],art[-8:-4])
+    assert set(art[-8:].tobytes().hex())==set('0679')
+    terrain[408:416]=art[-8:]
+    convert(terrain[408:416],[0,0,0,0,0,0,14,15,0,13,0,0,0,0,0,0])
+    locked[1,13:]=room[2,[9,6,7]]
+
+    # USA room 28, CRAM 1 at $6988 and $12E08. Each pair is a sky
+    # and a body line. The emerging PCE tops keep their own colors,
+    # including their old damage response. Their index 8 moves to 1.
+    extra[1]=[0x442,0x020,0x240,0x260,0x480,0x4c0,0x004,0x028,
+              0x24a,0x222,0x444,0x666,0x888,0xaaa,0x000,0xeee]
+    extra[3]=[0x442,0x006,0x008,0x20a,0x22c,0x44e,0x004,0x028,
+              0x24a,0x204,0x226,0x448,0x66a,0x88c,0x000,0xaae]
+    inks=[1,2,3,4,5,11,12,13,15]
+    assert np.array_equal(extra[1,inks],locked[0,inks])
+    for top in (art[12:16],art[20:24]):
+        assert set(top.tobytes().hex())==set('023458cdf')
+        convert(top,[*range(8),1,*range(9,16)])
+    for target,source in ((extra[0],room[2]),(extra[2],extra[3])):
+        target[:]=locked[0]
+        target[[1,2,3,4,5,12,13,15]]=source[[8,2,3,4,5,12,13,15]]
+    return bytes(out)
+
+
 def build(s,r,b,bat):
     name=f'phase4{"abc"[(s-544)//40]}{r}'
     bat=bat.copy()
@@ -370,6 +650,7 @@ def build(s,r,b,bat):
             rising,extra=alternate_frames(b,(99,100,103,104),448)
             assert len(extra)==6
             data+=b''.join(frames+rising)+b''.join(extra+tileset)
+            data=guard_palettes(guard_body(guard_projectiles(data)))
     else:
         data+=cemetery(b,r,ice=True)
         if r==0:

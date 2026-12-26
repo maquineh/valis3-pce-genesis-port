@@ -439,8 +439,129 @@ static u8 pickup_fx, magic_fx, magic_kind;
 static u16 fx_x, fx_y;
 static s16 magic_x, magic_y;
 
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD)
+#ifdef COAST_WORLD
+#define EMPTY_BLADE 920
+#else
+#define EMPTY_BLADE 61
+#endif
+#ifdef VALIS3_PAL
+#define SWORD_TICKS 36
+#define SWORD_COOLDOWN 20
+#else
+#define SWORD_TICKS 43
+#define SWORD_COOLDOWN 24
+#endif
+#include "stage2_wave.h"
+#define ASCENT_WAVE_TILE 976
+/* Stage 2 uses world coordinates, including on the scrolling waterfall.
+ * Mednafen star7, frames 2150..2173: X advances two pixels per tick.
+ * The other lifetimes and strengths follow the Stage 1 Yuko model. */
+typedef struct {
+  s16 x, y;
+  s8 dx;
+  u8 ticks, damage, phase;
+} AscentWave;
+static AscentWave waves[2];
+static const u8 strength[]={2,3,3,4,4,6};
+#ifndef FOREST_WORLD
+static u8 sword_charge, sword_fired;
+
+static void sword_reset(void)
+{
+  waves[0].ticks=waves[1].ticks=0;
+  sword_charge=SWORD_TICKS;
+  sword_fired=0;
+}
+
+#endif
+/* $C446: shot radii 2x22 plus the target's half extents. */
+static u8 wave_touches(const AscentWave *w,s16 x,s16 y,u8 rx,u8 ry)
+{
+  s16 dx=w->x-x, dy=w->y-y;
+  return w->ticks && dx>=-2-rx && dx<=2+rx && dy>=-22-ry && dy<=22+ry;
+}
+
+#ifndef FOREST_WORLD
+static u8 sword_step(StageEnemy *e,s16 camera,s16 top)
+{
+  u8 hit=0;
+  for (u8 j=0;j<2;++j) {
+    AscentWave *w=&waves[j];
+    if (!w->ticks) continue;
+    u8 steps=1;
+#ifdef VALIS3_PAL
+    /* Count from launch so the first and last positions are visible. */
+    if (++w->phase==5) { w->phase=0; steps=2; }
+#endif
+    while (steps--) {
+      if (!w->ticks || !--w->ticks) continue;
+      w->x+=w->dx;
+      if (w->x-camera < -16 || w->x-camera >= 272) {
+        w->ticks=0;
+        continue;
+      }
+      for (u8 i=0;i<STAGE_COMBAT_COUNT;++i) {
+        /* StageEnemy positions refer to the top left of a 16x16 body. */
+        if (!e[i].alive || e[i].hit_flash ||
+            !ascent_target(i,e+i,w->x,w->y-top,2,22)) continue;
+        e[i].hp=e[i].hp>w->damage ? e[i].hp-w->damage : 0;
+        e[i].hit_flash=ASCENT_FLASH+1;
+        if (!e[i].hp) e[i].alive=0;
+        w->ticks=0;
+        hit=1;
+        break;
+      }
+    }
+  }
+  return hit;
+}
+#endif
+#endif
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+static u16 hud_state;
+static void ascent_hud(u16 dest,const u16 *src,u8 hp)
+{
+  u8 width=7+3*campaign_items.power;
+  u16 units=width*sword_charge;
+  u8 fill=0;
+  while (units>=SWORD_TICKS) { units-=SWORD_TICKS; ++fill; }
+  u16 state=((u16)hp<<11)|(campaign_items.mana<<6)|((campaign_items.power-1)*17+fill);
+  if (hud_state==state) return;
+  hud_state=state;
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(dest)|VRAM_W;
+  for (u16 i=0;i<160;i++) {
+    u16 tile=src[i];
+    u8 col=i&31;
+    if ((i>=36 && i<48 && 2*(i-36)>=hp) ||
+        (i>=68 && i<80 && 2*(i-68)>=campaign_items.mana)) tile=src[0];
+    if (i>=96 && col>=5 && col<=21) {
+      u8 row=i>=128;
+      u8 k=col-5;
+      tile=k>width?src[0]:k==width?src[117+32*row]:
+           k<fill?src[101+32*row]:(0x4000| (EMPTY_BLADE+row));
+    }
+    vdp_data_16=tile|0x8000;
+  }
+}
+#endif
+
 static inline void stage_items_upload(void)
 {
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+  hud_state=0xffff;
+  sword_reset();
+  vdp_ctrl_16=VDP_REG_AUTOINC|2;
+  vdp_ctrl_32=to_vdp_addr(ASCENT_WAVE_TILE*32)|VRAM_W;
+  for (u16 i=0;i<sizeof(ascent_wave_tiles)/2;++i) vdp_data_16=ascent_wave_tiles[i];
+  vdp_ctrl_32=to_vdp_addr(EMPTY_BLADE*32)|VRAM_W;
+  for (u8 y=0;y<16;y++) {
+    u16 line=y==5?0xffff:y==11?0x8888:0xeeee;
+    vdp_data_16=line;
+    vdp_data_16=line;
+  }
+#endif
   u16 tile = pickup_scene == FILE_STAGE1A_MMD ? STG1A_ITEM_TILE : STAGE_ITEM_TILE;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = to_vdp_addr(vram_addr_from_tileidx(tile)) | VRAM_W;
@@ -491,6 +612,10 @@ static inline u8 stage_spell_input(void)
 static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
                                     u8 active, u8 right, u8 swing)
 {
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+  (void)right;
+  (void)swing;
+#endif
   if (hp) campaign_items.hp = *hp;
   if (pickup_fx) --pickup_fx;
   if (magic_fx) --magic_fx;
@@ -507,8 +632,13 @@ static inline void stage_items_tick(u8 room, u16 x, u16 feet, u8 *hp,
     u8 kind = item->kind;
     if (item->boxed) {
       if (!drop_ticks[i]) {
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+        if (wave_touches(&waves[0],item->x,item->y,8,8) ||
+            wave_touches(&waves[1],item->x,item->y,8,8)) {
+#else
         s16 ahead = right ? dx : -dx;
         if (swing && ahead >= -6 && ahead <= 34 && dy > -45 && dy < 12) {
+#endif
 #ifdef SOURCE_STARS
           drop_ticks[i] = 240;
           drop_kind[i] = star_drop(kind);
@@ -570,6 +700,22 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
     u8 kind = item->boxed ? (drop_ticks[i] ? drop_kind[i] : ITEM_BOX) : item->kind;
     last = stage_items_sprite(last, item->x - camera - 4, item->y + y_offset - 4, kind, width);
   }
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM) || defined(FOREST_WORLD)
+  /* PCE SAT 864/872. The seam is at the shot origin, 20px above feet. */
+  for (u8 j=0;j<2;++j) {
+    const AscentWave *w=&waves[j];
+    s16 x=w->x-camera-8,y=w->y+y_offset;
+    if (!w->ticks || last>61 || x<=-16 || x>=(s16)width || y+16<=40 || y-32>=224) continue;
+    for (u8 lower=0;lower<2;++lower) {
+      bios_sprlist[last].next=last+1;
+      volatile u16 *sat=(volatile u16 *)&bios_sprlist[++last];
+      sat[0]=128+y-(lower?0:32);
+      sat[1]=lower?0x0500:0x0700;
+      sat[2]=0xe000|(w->dx<0?0x0800:0)|(ASCENT_WAVE_TILE+8*lower);
+      sat[3]=128+x;
+    }
+  }
+#endif
   if (pickup_fx)
     last = stage_items_sprite(last, fx_x - camera - 4, fx_y + y_offset - (16 - pickup_fx), ITEM_SPARK, width);
   if (magic_fx && pickup_scene != FILE_STAGE1A_MMD)
@@ -578,7 +724,11 @@ static inline void stage_items_draw(u8 last, u8 room, s16 camera, s16 y_offset, 
 
 static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
                                     u16 x, u16 y, u16 spawn_x, u16 spawn_y,
-                                    u8 move, u8 crouch)
+                                    u8 move, u8 crouch
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+                                    , s16 camera, s16 top
+#endif
+                                    )
 {
   StageAttackStyle style = {campaign_items.power, campaign_items.speed ? 12 : 18,
                             30, 8, 0, 0};
@@ -588,6 +738,25 @@ static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
   style.contact_damage=3;
 #endif
   if (pickup_scene>=16 && pickup_scene<=19) style.contact_damage=4;
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+  /* Native Yuko normal/full damage pairs, as in stage1a_wave_start. */
+  sword_fired=0;
+  if (sword_charge<SWORD_TICKS) ++sword_charge;
+  if (attack && !stage_spell_input() && !crouch && c->attack_cooldown<=1 && !c->game_over) {
+    u8 level=campaign_items.power-1, full=sword_charge==SWORD_TICKS;
+    waves[1]=waves[0];
+    /* One extra tick because sword_step retires before moving. */
+    waves[0]=(AscentWave){x+8+(c->facing?16:-16),y+top-4,c->facing?2:-2,
+                          9+16*full+8*level,strength[2*level+full],0};
+    sword_charge=0;
+    sword_fired=1;
+    attack=0;
+    /* The common combat step decrements both counters this frame. */
+    /* STG2A accepted the second press at 24 ticks, rejected 23. */
+    c->attack_cooldown=(campaign_items.speed ? 12 : SWORD_COOLDOWN)+1;
+    c->attack_flash=8;
+  }
+#endif
   if (attack && stage_spell_input()) {
     u8 magic = !crouch && c->attack_cooldown <= 1 ? stage_items_cast(x + 8, y) : 0;
     attack = magic != 0;
@@ -598,7 +767,11 @@ static inline u8 stage_items_attack(StageCombat *c, StageEnemy *e, u8 attack,
       style.freeze = magic == ITEM_ICE;
     }
   }
-  return stage_combat_step_tuned(c, e, attack, x, y, spawn_x, spawn_y, move, crouch, style);
+  u8 hit=0;
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+  hit=sword_step(e,camera,top);
+#endif
+  return stage_combat_step_tuned(c, e, attack, x, y, spawn_x, spawn_y, move, crouch, style) | hit;
 }
 
 static inline u8 stage_items_game_over(void)

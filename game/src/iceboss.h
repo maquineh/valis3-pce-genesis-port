@@ -129,6 +129,9 @@ static void ice_step(s16 px)
 static u8 ice_frame(u8 last,u8 pose,s16 x,s16 y)
 {
   const u8 *list=ice_art+pose*ICE_LIST;
+  /* The two encounters have different banks. The low desert shot
+   * shares the ring's top, but keeps its own hot base on line 2. */
+  u8 ice_blade=ice_active==1 && pose>=13 && pose<=16;
   u8 count=list[1];
   list+=2;
   for (u8 i=0;i<count;++i,list+=4) {
@@ -139,7 +142,9 @@ static u8 ice_frame(u8 last,u8 pose,s16 x,s16 y)
     volatile u16 *sat=(volatile u16 *)&bios_sprlist[last];
     sat[0]=128+sy;
     sat[1]=0x0500;
-    sat[2]=0xc000|(list[2]<<8)|list[3];
+    u16 tile=(list[2]<<8)|list[3];
+    u8 green=ice_active==2 && ((tile>=1400 && tile<1464) || (tile>=448 && tile<456));
+    sat[2]=(ice_blade || green?0x8000:0xc000)|tile;
     sat[3]=128+sx;
   }
   return last;
@@ -150,7 +155,7 @@ static u8 ice_draw(u8 last)
   StageEnemy *boss=&stage_enemies[1];
   const u8 *seq=ice_art+ICE_LIST*ICE_FRAMES;
   if (ice_load<16) return last;
-  if (boss->alive && !(boss->hit_flash&1))
+  if (boss->alive)
     last=ice_frame(last,ice_pose,boss->x+8,boss->y+16);
   for (u8 i=0;i<2;++i)
     if (column_shots[i].active)
@@ -161,7 +166,7 @@ static u8 ice_draw(u8 last)
     volatile u16 *sat=(volatile u16 *)&bios_sprlist[last];
     sat[0]=136;
     sat[1]=0;
-    sat[2]=0xe000|(PLAYER_TILE+48);
+    sat[2]=0xe000|BOSS_HEART;
     sat[3]=136+2*i;
   }
   if (!boss->alive && ice_page<=4) {

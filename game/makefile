@@ -159,7 +159,7 @@ $(DISC_PATH)/lake.mmd: shared_mmd_layout.s std_init.s stage2b_state.c lake_res.s
 
 $(DISC_PATH)/stage2b.mmd: \
 	shared_mmd_layout.s \
-	std_init.s \
+	stage1a_init.s \
 	stage2b_state.c \
 	stage2b_state_res.s \
 	$(DISC_PATH)/ipx.mmd
@@ -209,7 +209,7 @@ $(DISC_PATH)/tower.mmd: shared_mmd_layout.s std_init.s tower.c tower_res.s $(DIS
 ## Stage 2A room 2: real .mc1 save-state seaside cliffs
 $(DISC_PATH)/stage2a2.mmd: \
 	shared_mmd_layout.s \
-	std_init.s \
+	stage1a_init.s \
 	stage2a2_state.c \
 	stage2a2_state_res.s \
 	$(DISC_PATH)/ipx.mmd
@@ -219,7 +219,7 @@ $(DISC_PATH)/stage4a.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage
 $(DISC_PATH)/stage4a2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4a1.s $(DISC_PATH)/ipx.mmd
 $(DISC_PATH)/stage4b.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b0.s $(DISC_PATH)/ipx.mmd
 $(DISC_PATH)/stage4b2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b1.s $(DISC_PATH)/ipx.mmd
-$(DISC_PATH)/stage4b3.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4b2.s $(DISC_PATH)/ipx.mmd
+$(DISC_PATH)/stage4b3.mmd: shared_mmd_layout.s std_init.s stage4b3_capture.c stage4a_capture_res.s phase4b2.s $(DISC_PATH)/ipx.mmd
 $(DISC_PATH)/stage4c.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c0.s $(DISC_PATH)/ipx.mmd
 $(DISC_PATH)/stage4c2.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c1.s $(DISC_PATH)/ipx.mmd
 $(DISC_PATH)/stage4c3.mmd: shared_mmd_layout.s std_init.s stage4a_capture.c stage4a_capture_res.s phase4c2.s $(DISC_PATH)/ipx.mmd

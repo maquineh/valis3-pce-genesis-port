@@ -18,13 +18,24 @@ def generate(out=OUT):
         for n in range(cd[ptr]):
             flags,y,x,pattern=struct.unpack_from('<BbbH',cd,ptr+1+n*5)
             pix=np.array(decode_sprite(vram,pattern,flags<<8,high_byte_first=True),dtype='u1')
-            # Reuse the player's warm accents and the planet's blue ramp.
+            # USA room 24, SAT line 1 (the duel loads it on line 2).
+            # Retain the STG5A masks, offsets, tile sharing and animation.
             if k in (114,115):
-                pix=np.array([0]*9+[13,3,8,0,0,0,15],dtype='u1')[pix]
+                ink={9:5,10:11,11:9,15:15}  # $6A, tiles 1309/1311
             elif k==116:
-                pix=np.array([0]*5+[9]+[0]*6+[15,13,12,15],dtype='u1')[pix]
+                ink={5:12,12:14,13:11,14:10,15:15}  # $68, tile 1315
             elif k>=117:
-                pix=np.array([0,15,13,12,3,8]+[0]*9+[15],dtype='u1')[pix]
+                ink={1:1,2:3,3:5,4:4,5:13,15:15}  # $69, tiles 1319/1323
+            if k>=114:
+                assert set(np.unique(pix)) <= {0,*ink}
+                pix=np.array([ink.get(i,0) for i in range(16)],dtype='u1')[pix]
+                if k>=117:
+                    # The tip has two extra shades on MD. Both frames
+                    # share the same nine pixels after horizontal flip.
+                    head=pix[:3,:5]
+                    edge=pix[2:5,:3]
+                    edge[edge==4]=6
+                    head[head==3]=4
             for j in range(0,len(pix),16):
                 for i in range(0,pix.shape[1],16):
                     sub=pix[j:j+16,i:i+16]

@@ -372,7 +372,7 @@ def main():
              '  ' + ', '.join(map(str, updates)), '};',
              'static const u8 stage1a_room2_native_color_slots[STAGE1A_ROOM2_NATIVE_COLOR_COUNT] = {',
              '  ' + ', '.join(map(str, destination)), '};',
-             'static const u8 stage1a_clock_lines[] = {' + ', '.join(map(str, clock_lines)) + '};',
+             'static const u8 stage1a_clock_lines[] = {' + ', '.join(map(str, [*clock_lines[:4], 0])) + '};',
              'static const u8 stage1a_room2_intro_color_slots[] = {',
              '  ' + ', '.join(map(str, intro_slots)), '};',
              'typedef struct { u16 update; u8 x, y, width, height; u16 tile_offset; }',

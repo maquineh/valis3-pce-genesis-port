@@ -37,10 +37,10 @@ int main(void)
       decoded.has_position || decoded.scene != FILE_STAGE2_MMD) return 4;
   legacy[5] ^= 1;
   if (checkpoint_decode(legacy, &decoded)) return 5;
-  input.x = 497; /* two screens: rightmost valid top-left is 496 */
+  input.x = 3057; /* Twelve screens, minus the 16-pixel body. */
   checkpoint_encode(data, &input);
   if (checkpoint_decode(data, &decoded)) return 6;
-  input.x = 496; input.y = 177;
+  input.x = 3056; input.y = 177;
   checkpoint_encode(data, &input);
   if (checkpoint_decode(data, &decoded)) return 7;
   input.has_position = 0; input.x = input.y = 0;
@@ -73,5 +73,23 @@ int main(void)
   input.items.lives = ITEM_LIVES_MAX + 1;
   checkpoint_encode(data, &input);
   if (checkpoint_decode(data, &decoded)) return 12;
+  input.items.lives = 3;
+  input.scene = FILE_STAGE2B_MMD;
+  input.has_position = 1;
+  input.x = 32;
+  input.y = 128;
+  input.clock = FOREST_CLOCK_TAG;
+  checkpoint_encode(data, &input);
+  if (!checkpoint_decode(data, &decoded) || decoded.clock != input.clock) return 17;
+  input.clock += FOREST_CLOCK_START;
+  checkpoint_encode(data, &input);
+  if (!checkpoint_decode(data, &decoded) || decoded.clock != input.clock) return 18;
+  ++input.clock;
+  checkpoint_encode(data, &input);
+  if (checkpoint_decode(data, &decoded)) return 19;
+  --input.clock;
+  input.scene = FILE_STAGE2_MMD;
+  checkpoint_encode(data, &input);
+  if (checkpoint_decode(data, &decoded)) return 20;
   return 0;
 }

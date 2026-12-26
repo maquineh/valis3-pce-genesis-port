@@ -319,7 +319,7 @@ static void roof_draw_magic(s16 camera, u8 *slot)
       if (age==240 || (age>=180 && (age&1))) continue;
       u8 kind=reward_kind[i];
       stage1a_draw_sprite(REWARD_TILE+4*kind,s->x-camera-8,s->y-8,16,16,
-                          kind==ITEM_SMALL_MP || kind==ITEM_LARGE_MP ? 2 : 3,0,slot);
+                          3,0,slot);
     } else
       stage1a_draw_sprite(STAGE1A_ACTION_TILE_BASE+36,s->x-camera-8,s->y-8,16,16,3,0,slot);
   }

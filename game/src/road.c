@@ -15,6 +15,7 @@ static unsigned char trial;
 #include <main/io.def.h>
 #include <main/memmap.h>
 #include <main/vdp.h>
+#include "compact_heart.h"
 #include <system.h>
 #include <types.h>
 #include "phase2_actor.h"
@@ -237,6 +238,7 @@ static void load(void)
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(road_map+65),384*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),road_sprites,525*16);
+  load_compact_heart(HEART);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   if (trial)
     bios_dma_xfer_word_ram(to_vdp_addr(SENTRY*32),road_sprites+681*32+30,308*16);
@@ -549,7 +551,7 @@ static void draw(u16 previous)
     bios_sprlist[slot].pos_y=136;
     bios_sprlist[slot].tile=HEART;
     bios_sprlist[slot].width=bios_sprlist[slot].height=0;
-    bios_sprlist[slot].palette=2;
+    bios_sprlist[slot].palette=3;
     bios_sprlist[slot].priority=1;
   }
   u8 last=14;

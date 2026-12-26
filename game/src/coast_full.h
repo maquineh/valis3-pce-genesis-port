@@ -1,3 +1,4 @@
+#include "stage2_vertical.h"
 /* STG2A coast. The first 320 tiles share VRAM with the soldier close-up.
  * The next three 384-word rows hold independent collision heights. */
 extern const u16 coast_full[],coast_plants[];
@@ -46,6 +47,7 @@ static void coast_stream(void)
 
 static void coast_start(void)
 {
+  motion_reset();
   wide=1;
   hold=0;
   last_row=last_col=999;
@@ -74,34 +76,76 @@ static u16 coast_support(u16 x,u16 low,u16 high)
   return top;
 }
 
-static void coast_move(void)
+/* STG2A player drops from above and below each overhang. Test in
+ * vertical order so a missed upper ledge never masks a lower one.
+ * Projectiles retain the original 8px collision map. */
+static u16 coast_landing(u16 x,u16 low,u16 high)
+{
+  if ((x>=565 && x<568) || (x>=600 && x<604)) return 0;
+  if (x>=1244 && x<1496) {
+    if (x>=1308 && x<=1492 && low<=160 && high>=160) return 160;
+    if (x>=1280 && x<1376 && low<=224 && high>=224) return 224;
+    return x<1312 && low<=288 && high>=288 ? 288 : 0;
+  }
+  if (x>=1752 && x<1996) {
+    /* Keep the upper incline. The lower shelf stays at 352 across the seam. */
+    u16 upper=high<256?high:255;
+    u16 h=low<=upper?coast_support(x,low,upper):0;
+    if (h) return h;
+    if (x>=1884 && x<=1988 && low<=256 && high>=256) return 256;
+    if (x>=1792 && x<=1924 && low<=288 && high>=288) return 288;
+    return x>=1756 && x<=1972 && low<=352 && high>=352 ? 352 : 0;
+  }
+  if (x>=2104 && x<2456) {
+    if (x>=2140 && x<=2260 && low<=144 && high>=144) return 144;
+    if (x>=2304 && x<=2452 && low<=160 && high>=160) return 160;
+    if (x>=2108) {
+      u16 h=x<2192?192:x<2288?192+((x-2192)>>1):
+            x<2304?240:x<2448?248+((x-2304)>>1):320;
+      if (h>=low && h<=high) return h;
+    }
+    if (((x>=2124 && x<=2276) || (x>=2332 && x<=2404)) &&
+        low<=432 && high>=432) return 432;
+    return 0;
+  }
+  if (x>=2460 && x<2464 && low<=432 && high>=432) return 432;
+  /* The last cliff can be walked under until centre X=2820. */
+  if (x>=2776 && x<2920) {
+    if (x>=2780 && x<=2916 && low<=160 && high>=160) return 160;
+    return (x<=2820 || x>=2917) && low<=192 && high>=192 ? 192 : 0;
+  }
+  return coast_support(x,low,high);
+}
+
+static void coast_move(s16 recoil)
 {
   StagePhysics *p=&stage_player;
   s16 x=p->x,feet=p->y+16;
-  u8 pad=bios_joy1_hold;
-  if (p->slide_timer) {
+  u16 forced=recoil || p->slide_timer;
+  if (forced) motion_reset();
+  u16 blocked=0;
+  s16 start=x=motion_contact(x,feet,&blocked);
+  u8 pad=recoil?0:bios_joy1_hold;
+  if (recoil) x+=recoil;
+  else if (p->slide_timer) {
     x+=p->slide_dir?3:-3;
     --p->slide_timer;
   } else {
-    if (p->grounded && (bios_joy1_hit&PAD_B)) hold=29;
-    u8 speed=hold || !p->grounded?3:2;
-    if (pad&PAD_LEFT) x-=speed;
-    if (pad&PAD_RIGHT) x+=speed;
+    if (p->grounded && (bios_joy1_hit&PAD_B)) {
+      hold=jump_duration(!!(pad&PAD_UP),!!(pad&(PAD_LEFT|PAD_RIGHT)));
+    }
+    x+=motion_step(!!(pad&PAD_RIGHT)-!!(pad&PAD_LEFT),blocked);
   }
   if (x<0) x=0;
   if (x>3056) x=3056;
-  /* Stop at a riser until the feet clear its lip. A lower ledge at the
-   * same X leaves the alternate route through the cliff open. */
-  if (((x+8)>>3)!=((p->x+8)>>3) && feet>80) {
-    u16 lip=coast_support(x+8,1,feet-11);
-    if (lip && !coast_support(x+8,feet-10,504) &&
-        !coast_support(p->x+8,lip>10?lip-10:1,lip+10)) x=p->x;
-  }
-  if (hold && (pad&PAD_B)) { --hold; p->vy=-20; }
-  else hold=0;
-  if (p->vy<24) p->vy+=2;
-  s16 dy=p->vy/4;
-  u16 h=dy>=0?coast_support(x+8,feet-(p->grounded?10:0),feet+(p->grounded?10:dy)):0;
+  if (forced) x=motion_wall(start,x,feet);
+  s16 dy=stage2_vertical(p,&hold,!!(pad&PAD_B),recoil);
+  u16 h=0;
+  if (p->grounded && dy==0) h=coast_landing(x+8,feet-10,feet+10);
+  else if (!recoil) {
+    if (p->vy>0) h=coast_landing(x+8,feet-source_descent(p->vy),feet);
+  } else if (dy>=0)
+    h=coast_landing(x+8,feet-(p->grounded?10:0),feet+(p->grounded?10:dy));
   if (h) { feet=h; p->vy=0; p->grounded=1; }
   else { feet+=dy; p->grounded=0; }
   if (feet<92) { feet=92; p->vy=hold=0; }

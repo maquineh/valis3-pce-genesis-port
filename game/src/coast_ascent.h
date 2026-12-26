@@ -5,7 +5,7 @@
 static void hurt(u8 damage)
 {
   if (stage_combat.invulnerable || stage_player.slide_timer || stage_combat.game_over) return;
-  stage_combat.invulnerable=60;
+  stage_combat.invulnerable=ASCENT_HURT;
   stage_combat.hp=stage_combat.hp>damage?stage_combat.hp-damage:0;
   if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }
@@ -69,18 +69,9 @@ static void ascent_step(void)
 static void ascent_hit(void)
 {
   StageEnemy *s=stage_enemies;
-  if (s->hit_flash>=5 && !flash_age) flash_age=5;
+  if (s->hit_flash) flash_age=s->hit_flash;
   if (!s->alive) {
     s->hit_flash=0;
     coast_cleared|=1u<<coast_band;
   }
-  if (!s->alive || s->hit_flash || scorpion_pose != 6 ||
-      stage_combat.invulnerable || stage_combat.game_over ||
-      stage_player.slide_timer || stage_player.y+16 <= s->y-20 ||
-      stage_player.y >= s->y+4) return;
-  s16 dx = s->direction ? stage_player.x-s->x : s->x-stage_player.x;
-  if (dx < 0 || dx > 47) return;
-  stage_combat.hp = stage_combat.hp > 4 ? stage_combat.hp-4 : 0;
-  stage_combat.invulnerable = 60;
-  if (!stage_combat.hp) stage_combat_set_dead(&stage_combat,1);
 }

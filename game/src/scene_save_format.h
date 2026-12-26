@@ -112,7 +112,8 @@ static int checkpoint_decode(const unsigned char *data, SceneCheckpoint *out)
    * the captured TIME, since they have no elapsed gameplay history. */
   unsigned short word = data[3] == CHECKPOINT_VERSION ?
     inventory_read_word(data + CHECKPOINT_CLOCK_OFFSET) : 0;
-  if (word > CLOCK_START + 1) return 0;
+  if (word > CLOCK_START + 1 &&
+      !(out->scene==FILE_STAGE2B_MMD && forest_clock_valid(word-1))) return 0;
   if (word) out->clock = word - 1;
   else if (out->scene == FILE_STAGE1A_MMD && out->has_position &&
            (out->x & 0xf800) == 0x9000)

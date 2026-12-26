@@ -17,6 +17,10 @@ typedef struct {
   unsigned char hp, alive, direction, hit_flash;
 } StageEnemy;
 
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+#include "stage2_boxes.h"
+#endif
+
 typedef struct {
   unsigned char hp, invulnerable, attack_cooldown, facing;
   unsigned char attack_flash, game_over, death_timer;
@@ -84,6 +88,11 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
       short right=style.sweep?(short)px+style.reach:c->facing?edge:(short)px+12;
       if (e[i].alive && gallery_target(i,left,right,style.sweep?-512:(short)py,
                                       style.sweep?2560:(short)py+16)) {
+#elif defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+      short center=style.sweep ? (short)px+8 : ((short)px+edge+(c->facing ? 0 : 12))/2;
+      if (e[i].alive && !e[i].hit_flash &&
+          ascent_target(i,e+i,center,py+8,style.sweep ? style.reach : style.reach/2,
+                        style.sweep ? 2560 : 8)) {
 #else
       short ex;
       if (!e[i].alive || (!style.sweep && (e[i].y + 16 < py || e[i].y > py + 16))) continue;
@@ -102,7 +111,11 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     short ex;
     if (!e[i].alive) continue;
     if (e[i].hit_flash) --e[i].hit_flash;
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+    if (e[i].hit_flash) continue;
+#else
     if (e[i].hit_flash > 6) continue;
+#endif
     if (move_enemies) {
       e[i].x += e[i].direction ? 1 : -1;
       if (e[i].x <= e[i].left) { e[i].x=e[i].left; e[i].direction=1; }
@@ -118,16 +131,17 @@ static unsigned char stage_combat_step_tuned(StageCombat *c, StageEnemy *e,
     if (!crouch && !c->invulnerable && damage) {
       c->hp=c->hp>damage?c->hp-damage:0;
       c->invulnerable=60;
+#elif defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+    unsigned char damage=ascent_contact(i,e+i,px,py);
+    if (!crouch && !c->invulnerable && damage) {
+      c->hp=c->hp>damage?c->hp-damage:0;
+      c->invulnerable=ASCENT_HURT;
 #else
     ex=e[i].x;
     if (!crouch && !c->invulnerable && py < e[i].y+16 && py+16 > e[i].y &&
         (short)px < ex+16 && (short)px+16 > ex) {
 #if defined(ROAD_WORLD)
       unsigned char damage=i==9?5:trial?4:style.contact_damage;
-#elif defined(COAST_WORLD)
-      unsigned char damage=i>=7?2:i?3:4;
-#elif defined(WATERFALL_ROOM)
-      unsigned char damage=i==1?4:(i==12 || i==13)?3:2;
 #else
       unsigned char damage=style.contact_damage;
 #endif
@@ -181,11 +195,19 @@ static unsigned char stage_combat_slide_power(StageCombat *c, StageEnemy *e,
     if (!e[i].hit_flash && keep_slide(i,px,py)) {
 #elif defined(GALLERY_ROOM)
     if (gallery_target(i,(short)px-4,px+20,py+8,py+16)) {
+#elif defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+    const AscentBox *b=ascent_box(i);
+    if (!e[i].hit_flash && ascent_overlap((short)px-e[i].x,(short)py+8-e[i].y-b->body_y,
+                                         3+b->body_rx,8+b->body_ry)) {
 #else
     if (py + 8 < e[i].y + 16 && py + 16 > e[i].y &&
         (short)px - 4 < e[i].x + 16 && (short)px + 20 > e[i].x) {
 #endif
-#ifdef KEEP_WORLD
+#if defined(COAST_WORLD) || defined(WATERFALL_ROOM)
+      (void)power;
+      e[i].hp=e[i].hp>3?e[i].hp-3:0;
+      e[i].hit_flash=ASCENT_FLASH;
+#elif defined(KEEP_WORLD)
       e[i].hp=e[i].hp>3?e[i].hp-3:0;
       e[i].hit_flash=10;
 #else

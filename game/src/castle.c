@@ -12,6 +12,7 @@
 #include <main/io.def.h>
 #include <main/memmap.h>
 #include <main/vdp.h>
+#include "compact_heart.h"
 #include <system.h>
 #include <types.h>
 #include "phase2_actor.h"
@@ -144,6 +145,7 @@ static void load_room(void)
   bios_dma_xfer_word_ram(to_vdp_addr(0),(u8 *)(castle_room+68),384*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(HERO*32),castle_sprites,539*16);
+  load_compact_heart(HEART);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   bios_dma_xfer_word_ram(to_vdp_addr(LIFT_TILE*32),heights+width/8,12*16);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
@@ -270,7 +272,7 @@ static void piece(u8 slot,u16 tile,s16 x,s16 y,u8 w,u8 h,u8 flip)
   bios_sprlist[slot].h_flip=flip;
   bios_sprlist[slot].v_flip=0;
   bios_sprlist[slot].priority=1;
-  bios_sprlist[slot].palette=2;
+  bios_sprlist[slot].palette=tile==HEART ? 3 : 2;
 }
 
 static void draw(u16 previous)

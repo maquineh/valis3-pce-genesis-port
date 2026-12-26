@@ -24,7 +24,7 @@ static const u16 stage1a_room2_native_updates[STAGE1A_ROOM2_NATIVE_MAP_COUNT] = 
 static const u8 stage1a_room2_native_color_slots[STAGE1A_ROOM2_NATIVE_COLOR_COUNT] = {
   44, 45, 46
 };
-static const u8 stage1a_clock_lines[] = {2, 1, 2, 2, 1};
+static const u8 stage1a_clock_lines[] = {2, 1, 2, 2, 0};
 static const u8 stage1a_room2_intro_color_slots[] = {
   25, 27, 40, 41
 };

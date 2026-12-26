@@ -2,6 +2,8 @@
  * Spawn anchors come from docs/stg1a-rooftops.json. Attack intervals, damage
  * and patrols are provisional until the original AI is traced. */
 #include "stage1a_roof_assets.h"
+#include "boss_flash.h"
+static u8 roof_flashing;
 
 extern const u8 res_roof_map[], res_roof_floor[], res_roof_tiles[];
 extern const u16 res_roof_boss_pal[];
@@ -100,6 +102,7 @@ static void roof_reset(void)
   roof_rng = 0xca4c;
   for (u8 i=0;i<=ROOF_COUNT;i++) bursts[i].ticks=0;
   roof_boss = (RoofActor){1992,192,0,80,0};
+  roof_flashing = boss_color_ticks = 0;
   roof_upload = roof_face = roof_cast = roof_hurt = 0;
   roof_phase = roof_throw_ticks = roof_vanish = roof_react = 0;
   roof_boss_q4 = 1992*16;
@@ -126,7 +129,7 @@ static void roof_meter_tiles(void)
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
   vdp_ctrl_32 = to_vdp_addr(1269*32) | VRAM_W;
   for (u8 row=0; row<16; ++row) {
-    u16 color = row==5 || row==11 ? 0x3333 : row==8 ? 0x4444 :
+    u16 color = row==5 ? 0xffff : row==11 ? 0x1111 : row==8 ? 0x4444 :
                 row>5 && row<11 ? 0x8888 : 0xeeee;
     vdp_data_16 = color;
     vdp_data_16 = color;
@@ -145,14 +148,12 @@ static void roof_hud(u8 hp, u8 charge)
     else
       stage1a_upload_word_ram_tiles(1280+32*(k-5), res_roof_motion+(144+32*(k-5))*32, 32);
   }
-  /* The boss flashes white on contact, retaining the silhouette. */
-  if (roof_arena && (roof_boss.hit == 18 || roof_boss.hit == 15 ||
-                     roof_boss.hit == 9 || roof_boss.hit == 6)) {
-    u8 flash = roof_boss.hp && (roof_boss.hit == 18 || roof_boss.hit == 9);
-    vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
-    vdp_ctrl_32 = to_vdp_addr(32) | CRAM_W;
-    for (u8 i=0; i<16; ++i)
-      vdp_data_16 = flash && i ? 0xeee : res_roof_boss_pal[i];
+  if (roof_arena) {
+    u8 flash = boss_color_step();
+    if (flash != roof_flashing) {
+      boss_set_colors(32, flash ? roof_damage : res_roof_boss_pal);
+      roof_flashing = flash;
+    }
   }
   const u16 *hud = (const u16 *)res_stage1a_room3_hud;
   vdp_ctrl_16 = VDP_REG_AUTOINC | 2;
@@ -212,7 +213,7 @@ static u8 roof_hit(RoofActor *e, s16 x, s16 feet, u8 slide, u8 crouch, u8 guard,
   u8 touch=stage1a_body_overlap(ex-x*16,(boss?(e->y-36)*16:ey)-feet*16,
                                boss?16:12,boss?28:guard?22:10,slide,crouch);
   if (e->hit) --e->hit;
-  /* $C7DD sets a ten-update lockout. The 18-tick flash continues
+  /* $C7DD sets a ten-update lockout. The 18-tick reaction continues
    * independently. $291F prevents a lingering whip hitting twice. */
   u8 locked=e->hit>(boss?8:0);
   u8 damage=locked?0:party_contact_q4(ex,boss?(e->y-40)*16:ey,
@@ -221,6 +222,7 @@ static u8 roof_hit(RoofActor *e, s16 x, s16 feet, u8 slide, u8 crouch, u8 guard,
   if (!locked && damage) {
     if (boss && hero==CHAM && !slide) stage1a_wave.ticks=0;
     e->hp = e->hp > damage ? e->hp - damage : 0;
+    if (boss && e->hp) boss_color_hit();
     e->hit = 18;
     return 1;
   }

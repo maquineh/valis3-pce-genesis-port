@@ -32,6 +32,26 @@ def rgb(words):
     return (np.asarray(words, dtype=int)[..., None] >> [0, 4, 8]) & 14
 
 
+def roof_pickups(vram):
+    # PCE boss1/live.bin frame 4000, in PickupKind order. USA $852C
+    # selects tiles 1960/1956, 1940/1936, 1948/1952, 1944 and 1924..32.
+    # CRAM 3 has no ruby ramp. Use dark red and the warm highlight.
+    heart = {11: 2, 12: 8, 13: 4, 15: 15}
+    mana = {4: 11, 5: 12, 6: 13, 7: 7, 8: 6, 11: 14, 15: 15}
+    blade = {5: 11, 6: 13, 7: 12, 8: 11, 9: 1, 10: 6,
+             12: 8, 13: 5, 14: 14, 15: 15}
+    badge = {4: 11, 5: 12, 6: 13, 9: 8, 11: 14, 13: 6, 14: 15, 15: 15}
+    gem = {2: 1, 3: 6, 4: 11, 5: 12, 6: 13, 9: 8, 10: 4,
+           11: 14, 13: 6, 14: 15, 15: 15}
+    bank = bytearray()
+    for pattern, ink in ((1000, heart), (970, heart), (1004, mana), (974, mana),
+                         (992, blade), (994, blade), (1002, badge),
+                         (966, gem), (996, gem), (998, gem)):
+        pixels = decode_sprite(vram, pattern, 0, high_byte_first=True)
+        bank.extend(pack_sprite([[ink[c] if c else 0 for c in row] for row in pixels]))
+    return bank
+
+
 def main(stream, fire_path):
     dest = rgb(np.fromfile(GFX / 'stage1a_room3_type2_pal.bin', dtype='>u2',
                            offset=2).reshape(4, 16))
@@ -69,14 +89,8 @@ def main(stream, fire_path):
     # Preserve the native indices for transformed poses. The earlier action
     # atlas was quantized against the pre-transformation palette.
     dest[3] = rgb(player_pal[336:352])
-    # Pickup bank in PickupKind order. Keep the green ramp on line 2.
-    bank = bytearray()
-    for t in (1000,970,1004,974,992,994,1002,966,996,998):
-        base = 400 if t in (992,994) else 384
-        pixels = np.array(decode_sprite(vram,t,0,high_byte_first=True))
-        line = 2 if t in (1004,974) else 3
-        _, mapped = match(pixels,player_pal[base:base+16],[line],True)
-        bank.extend(pack_sprite(mapped.tolist()))
+    # Keep the PCE masks. Use the shared player line for every reward.
+    bank = bytearray(roof_pickups(vram))
     # Native casting animation. $238e fell from 24 to 20 on frame 2820.
     # The player uses palette 5, flames use palette 7.
     with fire_path.open('rb') as fire:
@@ -223,6 +237,10 @@ def main(stream, fire_path):
         bank = 256 + (parts[0][3] & 15) * 16
         if name == 'ORB':
             boss_colors = pal[256:272]
+            # USA room 25, GX frame 1280, SAT tiles 1225/1229.
+            # Keep the PCE orb mask and use the boss's neutral ramp.
+            ink = (0, 11, 10, 10, 11, 12, 6, 7, 8, 9, 10, 11, 12, 12, 14, 15)
+            canvas = np.asarray(ink)[canvas]
         if name in ('BOSS', 'CAST', 'ORB'):
             line = 1
         else:

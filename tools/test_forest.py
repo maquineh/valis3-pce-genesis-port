@@ -210,7 +210,7 @@ def forest_reference():
         a=snapshot(emu,9)
         if not t:
             origin=a['y_12_4_raw']
-        arc.append((a['current_frame'],(a['y_12_4_raw']-origin)//16))
+        arc.append((a['current_frame'],(a['y_12_4_raw']-origin)))
     return cycles,arc
 
 
@@ -279,6 +279,7 @@ def main():
         eligible=forest_loader()
     bearings=set()
     previous={}
+    hud_samples=set()
     records=set()
     frames=set()
     jumps_seen=set()
@@ -459,7 +460,7 @@ def main():
             if args.retry and not retries and scene in (6,39):
                 return
             healing=(x==32 and 1200<=feet<=1312) or (x==412 and 700<=feet<=800)
-            if scene not in (8,40) and (feet in (1244,732) if healing else n%18==0):
+            if scene not in (8,40) and (feet in (1244,732) if healing else n%(20 if args.pal and args.backtrack else 18)==0):
                 keys.add((n+1,gx.BUTTONS['a']))
             return
         if args.keep and scene==20:
@@ -474,6 +475,15 @@ def main():
         boat=word(addr['boat'])
         cham=byte(addr['cham'])
         if scene==4 and colors>1:
+            # Sample stable frames so RAM and the last VBlank agree.
+            if colors>20 and len(rows)>=2 and all(r[1]==4 and r[4]==hp for r in rows[-2:]):
+                pixels=np.ndarray((h,w),'<u2',raw,strides=(pitch,2))
+                bars=pixels[10,32:128:4]
+                assert np.all(bars[:hp]) and not np.any(bars[hp:]),(n,hp,bars)
+                assert np.any(pixels[40:48]) and np.any(pixels[96:104]),(n,x)
+                if x==width-32:
+                    gx.write_png(args.output/f"exit-{n}.png",video)
+                hud_samples.add(hp)
             current=set()
             for i in range(8):
                 ptr=addr['woodland']+16*i
@@ -495,8 +505,10 @@ def main():
                 if not args.source:
                     continue
                 if kind in (4,5) and previous.get(index)!=(tick,delay,turn):
+                    # A double PAL update can consume one delay tick on spawn.
+                    spawned=delay==28 and previous.get(index,(0,0,0))[1]!=29
                     previous[index]=(tick,delay,turn)
-                    if delay==29 or (kind==5 and turn==29):
+                    if spawned or delay==29 or (kind==5 and turn==29):
                         enemy=addr['enemies']+12*i
                         signed=lambda v:v if v<32768 else v-65536
                         vx,vy=(signed(word(ptr+j)) for j in (4,6))
@@ -506,11 +518,18 @@ def main():
                         assert (vx,vy)==expected,(n,index,dx,dy,vx,vy,expected)
                         bearings.add((index,dx,dy))
                 if not jump:
+                    # PAL can advance directly from standing to jump 3.
+                    origins[index]=16*word(addr['enemies']+12*i+2)+word(ptr+2)
                     assert cycles[kind][tick-1]==frame,(n,index,tick,frame)
                 elif 2<=jump<=33:
-                    y=word(addr['enemies']+12*i+2)
+                    y=16*word(addr['enemies']+12*i+2)+word(ptr+2)
                     if jump==2:
                         origins[index]=y
+                    elif jump==3 and args.pal and y-origins[index]!=arc[1][1]:
+                        # PAL can hide takeoff. One 3/4 px step on a half slope.
+                        shift=y-origins[index]-arc[1][1]
+                        assert abs(shift)==6,(n,index,shift)
+                        origins[index]+=shift
                     j=jump-2
                     assert (frame,y-origins[index])==arc[j],(n,index,j,frame,y,origins)
                     jumps_seen.add(j)
@@ -548,7 +567,7 @@ def main():
                                        (leg==2 and x in (350,884,1140,1404))):
                     hold=12
                 keys.update((n+1+i,gx.BUTTONS['b']) for i in range(hold))
-            if (x in (1226,2426) if 1180<=x<=1250 or 2380<=x<=2450 else n%18==0):
+            if (x in (1226,2426) if 1180<=x<=1250 or 2380<=x<=2450 else n%(20 if args.pal and args.backtrack else 18)==0):
                 keys.add((n+1,gx.BUTTONS['a']))
         if scene in (37,38) and not page and boat in (590,814,1070,1326,1582,1838,2030,2150):
             keys.update((n+j,gx.BUTTONS['b']) for j in range(1,13))
@@ -558,7 +577,7 @@ def main():
                 seen.add(page)
                 key='right' if page==4 and args.cham and not byte(addr['choice']) else 'a'
                 keys.add((n+1,gx.BUTTONS[key]))
-        elif scene in (37,38) and colors>1 and boat>=32 and (boat==2166 if 2124<=boat<=2180 else n%18==0):
+        elif scene in (37,38) and colors>1 and boat>=32 and (boat==2166 if 2124<=boat<=2180 else n%(20 if args.pal and args.backtrack else 18)==0):
             keys.add((n+1,gx.BUTTONS['a']))
     sys.argv=['forest','--core',str(args.core),'--system',str(args.system),
               '--cue',str(args.cue),'--output',str(args.output),'--script-only',
@@ -610,6 +629,8 @@ def main():
         assert abs(restored[6]-before[6])<=2 and before[4]==restored[4] and restored[7]==args.cham
     else:
         assert [c for _,c in changes]==[4,37,39 if args.cham else 6]
+    assert len(hud_samples)>=2,hud_samples
+    print('HUD',sorted(hud_samples))
     print('Forest',len(records),sorted(frames),len(jumps_seen))
     assert records==set(range(22)),records
     assert frames==set(range(54,57))|set(range(58,65)),frames

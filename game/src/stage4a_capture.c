@@ -13,6 +13,7 @@
 #include <main/io.def.h>
 #include <main/memmap.h>
 #include <main/vdp.h>
+#include "compact_heart.h"
 #include <system.h>
 #include <types.h>
 
@@ -44,19 +45,63 @@ static u8 ice_active;
 #include "streamed_corridor.h"
 
 #include "cemetery.h"
+#include "boss_flash.h"
+#ifdef STG4B_GUARDIAN_ROOM
+/* Keep the shared module RAM addresses used by the campaign monitor. */
+static struct { u8 pending,bank; } guard_palette;
+#else
+static u8 ashura_bank;
+#endif
+/* The cemetery bank ends at 953. Keep the player heart at 688. */
+#define BOSS_HEART (STAGE_ITEM_TILE-1)
 #include "iceboss.h"
 #include "sandguard.h"
+
+#ifdef STG4B_GUARDIAN_ROOM
+__attribute__((noinline,cold))
+static void reset_sand(void)
+{
+  for (u8 i=0;i<10;++i) sand[i].vx=0;
+}
+#endif
 
 static void reset(void)
 {
   if (ice_active) {
+#if defined(VALIS3_PAL) && defined(STG4B_GUARDIAN_ROOM)
+    /* The BIOS poll can leave the PAL retry a few clocks early.
+     * Sample H before blanking and spend eight extra clocks on the
+     * early path. Keep the branch short and the CRAM writes later. */
+    asm volatile("cmpi.b #39,0xc00009\n\tbhi.s 1f\n\texg %%d0,%%d0\n\tnop\n1:"
+                 ::: "cc","memory");
+#endif
     bios_vdp_disp_disable();
     cemetery_load();
+#if !defined(VALIS3_PAL) || !defined(STG4B_GUARDIAN_ROOM)
     bios_vdp_disp_enable();
+#endif
+#ifdef STG4B_GUARDIAN_ROOM
+    /* End the frozen SAT at slot zero. In PAL the VDP can fetch the
+     * sprites for line 40 as soon as the display is enabled. */
+    vdp_ctrl_32=to_vdp_addr(0xb802)|VRAM_W;
+    vdp_data_16=0;
+#ifdef VALIS3_PAL
+    /* The SAT is clear. Retain the original display edge at x34. */
+    asm volatile("nop\n\tnop" ::: "memory");
+    bios_vdp_disp_enable();
+#endif
+    guard_restore_sky();
+  } else {
+    /* guard_begin already retired all desert projectiles on lock. */
+    reset_sand();
+#endif
   }
   ice_active=0;
+  boss_color_ticks=0;
   cave_seed=0x7a16;
+#ifndef STG4B_GUARDIAN_ROOM
   for (u8 i=0;i<10;++i) sand[i].vx=0;
+#endif
   stage_player=(StagePhysics){SPAWN_X,support(SPAWN_X+8)-16,0,1,0,0,0};
   stage_combat_init(&stage_combat,stage_enemies,0,0,0,240,0,0,0,240);
   /* Close unclaimed drops on retry without clearing collected flags. */
@@ -81,12 +126,31 @@ static void stage_load(void)
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
   /* Actor frames are contiguous in stage4a_capture_res.s. */
   bios_dma_xfer_word_ram(to_vdp_addr(PLAYER_TILE*32),res_stage4a_sprites,238*16);
+  load_compact_heart(PLAYER_TILE+48);
   asm volatile("" ::: "d0","d1","d2","a0","a1","memory");
+#if defined(VALIS3_PAL) && defined(STG4B_GUARDIAN_ROOM)
+  /* This room's table survives a retry. Read its count only on entry. */
+  site_count=((const u16 *)(heights+192))[1];
+#endif
   cemetery_load();
+  if (room==2 && (sector==584 || sector==624)) {
+    vdp_ctrl_16=VDP_REG_AUTOINC|2;
+    vdp_ctrl_32=to_vdp_addr(BOSS_HEART*32)|VRAM_W;
+    vdp_data_32=0x00ff0ff0;
+    vdp_data_32=0x0fddfddf;
+    vdp_data_32=0xfddfdddf;
+    vdp_data_32=0xfccccccf;
+    vdp_data_32=0x0f8888f0;
+    vdp_data_32=0x00f88f00;
+    vdp_data_32=0x000ff000;
+    vdp_data_32=0;
+  }
+#ifndef STG4B_GUARDIAN_ROOM
   if (sector==624 && room==2) {
     ice_art=(const u8 *)(sites+site_count);
     ice_font();
   }
+#endif
   reset();
   if (engine_resume_position(SCENE_ID,&stage_player.x,&stage_player.y)) {
     if (stage_player.x>width-16 || !support(stage_player.x+8)) reset();
@@ -116,7 +180,14 @@ static void stage_input(void)
 {
   u16 previous_x=stage_player.x;
   if (stage_combat.game_over) {
-    if (stage_combat.death_timer) { --stage_combat.death_timer; return; }
+    if (stage_combat.death_timer) {
+#ifdef STG4B_GUARDIAN_ROOM
+      --stage_combat.death_timer;
+#else
+      if (!--stage_combat.death_timer && ice_active==2) guard_restore_sky();
+#endif
+      return;
+    }
     if (!campaign_lose_life()) return;
     reset();
     stage_combat.invulnerable=90;
@@ -147,10 +218,18 @@ static void stage_input(void)
       attack = magic != 0;
       if (magic == ITEM_FIRE || magic == ITEM_THUNDER) damage += 2;
     }
+    u8 old_hp=stage_enemies[1].hp;
     stg4a_combat_step_tuned(&stage_combat, stage_enemies, &skull_motion, column_shots,
                             swords, local_x, stage_player.y, attack, 0,
                             damage, campaign_items.speed ? 7 : 10, magic == ITEM_ICE, ice_active==2?22:sector==544||ice_active?40:24,
                             ice_active==2?ice_art[-1]:3);
+#ifdef STG4B_GUARDIAN_ROOM
+    if (ice_active==2 && stage_enemies[1].hp && stage_enemies[1].hp<old_hp)
+      boss_color_ticks=GUARD_RED_FRAMES+2;
+#else
+    if (ice_active==1 && stage_enemies[1].hp && stage_enemies[1].hp<old_hp)
+      boss_color_hit();
+#endif
   }
   if (!ice_active) cemetery_hits();
 }
@@ -277,6 +356,17 @@ void main(void)
   for (;;)
   {
     bios_vblank_wait_default();
+#ifdef STG4B_GUARDIAN_ROOM
+    if (guard_palette.pending) guard_colors();
+#else
+    if (ashura_bank || ice_active==1) {
+      u8 bank = ice_active==1 ? (boss_color_step()?2:1) : 0;
+      if (bank!=ashura_bank) {
+        boss_set_colors(64,bank==2?ashura_damage:bank?ashura_normal:phase4_room+36);
+        ashura_bank=bank;
+      }
+    }
+#endif
     if (ice_active==1 && ice_clear>=48) {
       if (!ice_delay || (bios_joy1_hit&(PAD_A|PAD_C|PAD_START))) {
         if (ice_page==6) {
@@ -294,6 +384,12 @@ void main(void)
     if (stage_items_game_over()) return;
     stage_items_tick(room, stage_player.x + 8, stage_player.y + 16, &stage_combat.hp,
                      !stage_combat.game_over, stage_combat.facing, stage_combat.attack_flash);
+#ifdef STG4B_GUARDIAN_ROOM
+    /* Allow the damage flash to finish before holding the final
+     * list in VRAM. Keep it until reset cuts
+     * the link, without queuing another copy for the reload blank. */
+    if (stage_combat.game_over && ice_active==2 && stage_combat.death_timer<32) continue;
+#endif
     stage_scroll();
     player_draw();
 
@@ -302,6 +398,10 @@ void main(void)
       static const u8 next[]={FILE_STAGE4A2_MMD,FILE_STAGE4B_MMD,FILE_STAGE4B2_MMD,
         FILE_STAGE4B3_MMD,FILE_STAGE4C_MMD,FILE_STAGE4C2_MMD,FILE_STAGE4C3_MMD};
       u8 target=next[room+(sector==544?0:sector==584?2:5)];
+#if defined(STG4B_GUARDIAN_ROOM) && !defined(VALIS3_PAL)
+      /* Match the last sky pixel of the old post-defeat SAT path. */
+      asm volatile(".rept 35\n\tnop\n\t.endr" ::: "memory");
+#endif
       bios_vdp_disp_disable();
       engine_transition_scene(target,target,32,128,&next_module);
       return;
