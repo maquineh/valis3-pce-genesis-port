@@ -1,0 +1,13 @@
+﻿region,route,colors,frame,status
+NTSC,stage4,47,10594,PASS
+NTSC,stage5,42,9109,PASS
+NTSC,castle,46,3217,PASS
+NTSC,observe,46,3217,PASS
+NTSC,roof,46,5350,PASS
+NTSC,keep,42,3750,PASS
+PAL,stage4,47,10594,PASS
+PAL,stage5,42,9031,PASS
+PAL,castle,46,3312,PASS
+PAL,observe,46,3312,PASS
+PAL,roof,48,4855,PASS
+PAL,keep,42,3728,PASS

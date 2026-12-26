@@ -1,0 +1,12 @@
+RETRY t271f NTSC step10787 active 10378 dead 10797 restart 10843 end 11233
+OK t271f NTSC step10787
+RETRY t271f NTSC step10789 active 10378 dead 10799 restart 10845 end 11235
+OK t271f NTSC step10789
+RETRY t271f NTSC red active 10378 dead 10897 restart 10943 end 11333
+OK t271f NTSC red
+RETRY t271f PAL step10787 active 10378 dead 10797 restart 10843 end 11233
+OK t271f PAL step10787
+RETRY t271f PAL step10789 active 10378 dead 10799 restart 10845 end 11235
+OK t271f PAL step10789
+RETRY t271f PAL red active 10378 dead 10897 restart 10943 end 11333
+OK t271f PAL red

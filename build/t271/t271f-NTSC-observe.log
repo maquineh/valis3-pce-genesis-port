@@ -1,0 +1,9 @@
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+Pickup retry 2664 32
+Pickup retry 5225 32
+frame 13099, audio samples 9640913, nonzero 1480319
+Completed 13100 frames in 29.5s; input queries {1: 13100, 0: 13100, 8: 13100, 3: 13100, 4: 13100, 5: 13100, 6: 13100, 7: 13100}; 8730 input frames asserted
+Trial {0, 1, 2, 3, 4} 0 [[13099, 0, 0, 0, 180, 213, 1, 8, 12, 0, 57, 32, 0, 1, 88, 12, 0, 0, 192, 0, 0, 0]]
+Guard updates 326
+PEAK (46, 3217) traces ['sword']
+OK t271f NTSC observe

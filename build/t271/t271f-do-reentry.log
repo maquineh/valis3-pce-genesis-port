@@ -1,0 +1,8 @@
+RETRY t271f NTSC active 10378 dead 10495 restart 10541 end 10931
+OK t271f NTSC retry
+RETRY t271f PAL active 10378 dead 10495 restart 10541 end 10931
+OK t271f PAL retry
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+OK t271f NTSC ring
+Disc loaded; 49.701 fps, 44100 Hz; selection none
+OK t271f PAL ring

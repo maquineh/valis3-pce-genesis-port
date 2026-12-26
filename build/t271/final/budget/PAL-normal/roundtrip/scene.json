@@ -1,0 +1,45 @@
+{
+  "visible_budget": 48,
+  "sheets": [
+    {
+      "line": 0,
+      "sheet": "line0.png",
+      "colors": 14,
+      "tiles": 64,
+      "size": [
+        256,
+        16
+      ]
+    },
+    {
+      "line": 1,
+      "sheet": "line1.png",
+      "colors": 13,
+      "tiles": 192,
+      "size": [
+        256,
+        48
+      ]
+    },
+    {
+      "line": 2,
+      "sheet": "line2.png",
+      "colors": 15,
+      "tiles": 352,
+      "size": [
+        256,
+        88
+      ]
+    },
+    {
+      "line": 3,
+      "sheet": "line3.png",
+      "colors": 15,
+      "tiles": 128,
+      "size": [
+        256,
+        32
+      ]
+    }
+  ]
+}

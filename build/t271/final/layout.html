@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T271f · A segunda morte de Yuko | Valis III</title>
+<style>
+*{box-sizing:border-box}html{background:#091323;color:#f4f7ff;font:17px/1.57 "Segoe UI",sans-serif;color-scheme:dark}
+body{margin:auto;max-width:1232px;padding:30px clamp(15px,4vw,48px) 80px}
+header,footer{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;font-size:.84rem;color:#8fabc9}
+header{color:#61e1c4;font-weight:700;letter-spacing:.09em}
+h1,h2,h3{line-height:1.12;letter-spacing:-.025em}h1{font-size:clamp(2rem,5vw,3.6rem);margin:.58em 0 .25em}
+h2{margin:1.45em 0 .55em;font-size:clamp(1.55rem,3vw,2.1rem)}
+h3{margin:.6em 0 .75em;font-size:1rem;color:#61e1c4}
+p,figcaption{color:#c3d1e1}p{max-width:94ch;margin:.6em 0 1em}
+strong,b{color:#f4f7ff}a,summary{color:#7aead0;text-underline-offset:4px}a:hover,summary:hover{color:#ffbf72}
+nav,.files,.select{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+nav{margin:25px 0 33px}nav a,button{font:inherit;font-weight:700;display:inline-block;padding:9px 19px;background:#61e1c4;color:#081323;border:0;border-radius:5px;text-decoration:none}
+nav a:hover,button:hover{color:#081323;background:#ffbf72}a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #ffbf72;outline-offset:3px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;border-block:1px solid #304258;padding:20px 0 24px;color:#adc2d8;font-size:.93rem}
+.stats strong{display:block;color:#61e1c4;font-size:2rem;line-height:1.35}
+figure,.viewer{margin:22px 0 15px;border:1px solid #2e425a;border-radius:7px;overflow:hidden}
+img{display:block;width:100%;height:auto;image-rendering:pixelated}figcaption{font-size:.92rem;padding:15px 22px;background:#111d30}
+.files{margin:14px 0 28px;font-size:.93rem}
+.scroll{overflow:auto}table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;white-space:nowrap;font-size:.92rem}
+td,th{text-align:right;padding:8px 10px;border-bottom:1px solid #2e425a}th:first-child{text-align:left}thead{color:#61e1c4}
+tbody tr:hover{background:#132642}td:nth-child(6){color:#ffbf72;font-weight:600}
+.select{padding:16px;background:#111d30;gap:9px 18px}button,select,summary{cursor:pointer}
+button{padding:6px 11px;font-size:.95rem}select{font:inherit;padding:6px 8px;border:1px solid #546982;border-radius:4px;color:white;background:#091323;max-width:100%}
+label{display:flex;align-items:center;gap:9px;color:#adc2d8;max-width:100%}output{color:#ffbf72;font-weight:bold}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:12px 22px 22px}
+.pair img{max-width:512px}details{border-top:1px solid #2e425a;padding:8px 0}summary{font-weight:600;padding:7px 0}
+code{font:.9em Consolas,monospace;color:#ffcf92;overflow-wrap:anywhere}
+footer{margin-top:28px;border-top:1px solid #2e425a;padding-top:22px}
+@media(max-width:740px){.stats{grid-template-columns:1fr 1fr}.pair{grid-template-columns:1fr}html{font-size:16px}.select label{flex-wrap:wrap}nav{gap:10px}}
+</style></head><body>
+<header><span>VALIS III　/　STAGE4B3　/　T271f</span><span>GENESIS PLUS GX　 ·　26 DEZ 2026</span></header>
+<h1>A segunda morte de Yuko</h1>
+<p>Ao voltar ao deserto em PAL, uma invocação ainda aparecia por uma linha. A correção encerra a lista de sprites antes de reativar o vídeo. O quadro 12019 agora coincide com o fundo, e os cinco retornos do T270h mantêm a mesma duração.</p>
+<nav><a href="../stg1a-rooftops-20261212/t271f-NTSC/valis3.cue">CUE NTSC</a><a href="../stg1a-rooftops-20261212/t271f-PAL/valis3.cue">CUE PAL</a><a href="#jogadas">Ver partidas</a><a href="#dados">Verificação</a></nav>
+<div class="stats"><div><strong>13 → 0</strong>pixels residuais em PAL</div><div><strong>18</strong>partidas com duas mortes</div><div><strong>52.388</strong>quadros completos da sala</div><div><strong>47 / 61</strong>cores no pico da luta</div></div>
+$hero
+$fixes
+<p>A última imagem da luta em 12018 mostra uma invocação de idade 98. A peça começa em x151, y36. Na linha 40, a posição da lista antiga usava a fileira 4 do <strong>tile 452</strong>, já ocupado pela arte do deserto. Os índices opacos dessa fileira e a linha 2 da CRAM reproduzem os 13 valores RGB de T270h, entre x151 e x165. No fim do quadro a própria SAT já aparecia cortada nas duas versões.</p>
+<p>Em PAL, <code>reset</code> grava zero em <code>$$B802</code> antes de ligar o vídeo. O alinhamento pelo contador horizontal preserva a borda. Para caber nesse intervalo, <code>cemetery_load</code> aproveita as 192 amostras de altura fixas de STAGE4B3 e lê a contagem de cinco pontos de aparição uma vez na entrada. A alteração só é compilada para essa sala em PAL.</p>
+<h2 id="jogadas">Dois combates, uma partida</h2>
+<p>As nove sequências foram jogadas por controle desde o boot em cada região, sem editar RAM nem carregar um estado intermediário. A câmera trava em 1280. Na segunda entrada, Yuko chega com <strong>15 HP e duas vidas</strong>. O guardião recomeça com 120 HP. Na nova recarga, sobra uma vida.</p>
+<div class="viewer">
+<div class="select">
+<label>Rota <select id="route">$options</select></label>
+<label>Momento <select id="step">$steps</select></label>
+<button id="prev" aria-label="Momento anterior">←</button><button id="next" aria-label="Próximo momento">→</button>
+<output id="frame" aria-live="polite">Quadro 12019</output>
+</div>
+<div class="pair">$native</div>
+</div>
+<p>Selecione um momento para comparar os quadros integrais. Cada imagem abre a captura nativa em 256 × 224. As mudanças de rota descrevem o controle usado. O segundo combate pode terminar em outro ataque.</p>
+<div class="scroll"><table><thead><tr><th>Rota</th><th>Morte 1</th><th>24 HP</th><th>Arena 2</th><th>Morte 2</th><th>24 HP</th><th>Sala</th><th>Yuko</th><th>Inimigo</th></tr></thead><tbody>$rows</tbody></table></div>
+<p>Os quadros da tabela coincidem em NTSC e PAL. Cada morte consome uma vida na recarga. Nas 36 ocorrências, Yuko recuperou 24 HP em +46, a sala voltou em +47 e Yuko reapareceu com o HUD em +48. Os dois primeiros quadros têm uma única entrada invisível na SAT. No terceiro já há três corações.</p>
+$run
+<h2>Gelo e reutilização dos ataques</h2>
+<p>Na rota de gelo e espada, Yuko usa cima + A em 10892 e gasta 3 de 24 pontos de magia. O golpe de 10894 tira 6 HP. O contador de dano começa em 24 e fica em 22 na morte. O efeito chega a zero antes da recarga. Na volta, a magia está desativada, a mana é zero e o poder é 1.</p>
+<p>O tipo da magia continua registrado como 8, com <code>magic_fx = 0</code>. A espada sem vida também mantém o campo de congelamento até a reutilização. O próximo golpe ocupa o mesmo espaço sem gelo, tira 4 HP em 12143 e começa com contador 10. Ele fica em 8 na morte. Os dois golpes produzem seis quadros vermelhos de +2 a +7. Os atributos inativos não alteraram o dano nem a imagem da segunda luta.</p>
+$ice
+<h2 id="dados">Como os quadros foram conferidos</h2>
+<p>As capturas contínuas cobrem 26.113 quadros NTSC a partir de 9615 e 26.275 PAL a partir de 9597. Foram comparadas <strong>3.004.137.472 posições RGB565</strong> em tela cheia, sem mascarar bordas, HUD ou sprites. A composição usa os mapas nativos, a câmera, os índices 4 bpp, a ordem e os espelhamentos da SAT e as cores da CRAM. A recarga tem uma referência própria do fundo com o corte de vídeo conhecido. Zero divergências contra a composição. Contra T270h, só mudaram os 13 pixels de 12019 na rota de tiro alto em PAL.</p>
+<p>Em todos esses quadros, a VRAM inteira, a SAT, a CRAM e os registradores de fim de quadro coincidem com T270h na mesma região. Entre regiões, somente a borda de cada recarga muda o RGB, com 13.022 pixels por ocorrência. Os comandos e os estados de jogo coincidem no intervalo comum.</p>
+$tests
+<details open><summary>Memória, carga do guardião e céu</summary>
+<p>Os 59 símbolos BSS preservaram os endereços. <code>guard_load</code> em <code>$$FFC01A</code> permanece 16 no retorno para concluir a restauração. O próximo <code>guard_begin</code> reinicia a carga e entrega a etapa 1 no mesmo quadro. Em 16 etapas, 24 tiles vão para <code>$$3800</code> e 16 blocos de 31 ocupam <code>$$7A00…B7FF</code>, antes da SAT em <code>$$B800</code>. São 612 transferências nas 36 entradas. O primeiro bloco parte de <code>$$2174B6</code> no NTSC e <code>$$217482</code> no PAL. Nenhuma transferência cruza um limite de 128 KiB.</p>
+<p>O corpo fica ativo na etapa 16 e aparece na seguinte. <code>guard_palette</code> em <code>$$FFC032</code> contém o pedido e o banco da próxima imagem. No congelamento final, o anel e o voo continuam na linha 2 quando ela está ativa. As bases 408/412 usam D, E e F da linha 1. Os topos 460/468 usam a linha 0. As seis idades de <code>rising</code> voltam a zero ao entrar novamente. As posições antigas de espaços inativos não desenham peças.</p>
+<p>Em +46, a linha 0 já voltou. As demais linhas ainda são as do quadro anterior. A rolagem A/B está em −1280/−640. Em +47, os deslocamentos são zero e as 96 células do céu B16…47, linhas 9…11, correspondem ao deserto. A restauração inclui B33…47. Os atores voltam aos blocos de tiles iniciados em 448, 762 e 976.</p>
+$registers</details>
+<details><summary>O que muda entre vidas e entre builds</summary>
+<p>Nos 391 quadros desde cada segunda recarga, a comparação com o primeiro retorno da rota de invocação, usando o mesmo avanço, deu 0 diferenças de RGB, CRAM e rolagem nos 7.038 pares. A VRAM entre vidas difere em 6.256 pares, só na tabela de sprites. São entradas desconectadas e, em 32 quadros de recarga, o atributo <code>$$B804</code> da entrada fora da tela. A partir de +48, a lista ligada inteira coincide. O primeiro inimigo reaparece 147 quadros após a segunda recarga.</p>
+<p>Entre as revisões, a RAM da campanha e do combate coincide. Três bytes do descritor de cada ISO em <code>$$FF7EB1…B3</code> são a data de gravação de cada disco, verificada no arquivo. Em PAL, os outros desvios estão na pilha do 68000, incluindo os endereços deslocados do código e o par SR/PC do BIOS em 9597. O estado do Z80 difere na amostra do registrador R em <code>$$1C17</code> e em bytes da pilha. Os arquivos de diagnóstico registram os valores.</p>
+<p>A rota completa também captura a entrada apagada, antes de 9597. Em PAL 9580, o endereço de escrita mudou de <code>$$73CE</code> para <code>$$73D2</code> sem mudar a VRAM. Em 9595, a célula A[2,27] em <code>$$CD84</code> já contém <code>$$2160</code> e o endereço avançou para <code>$$CE04</code>. Nos dois casos, vídeo desligado, zero pixels acesos e VDP idêntico no quadro seguinte. Os primeiros testes sinalizaram essas diferenças. A execução final em <code>confirmed</code> verifica valores, instantes e convergência.</p></details>
+<details open><summary>Regressão do T270h e orçamento de cores</summary>
+<p>As mortes de 10495, 10627, 10797, 10799 e 10897 mantiveram a sequência original. A borda abre em y90 x0 no NTSC e y39 x34 no PAL. Os inimigos voltam em 10708, 10821, 10990, 10992 e 11090. A saída NTSC em 11550 mantém y34 x187. O guardião foi derrotado em 11121 na rota de progressão.</p>
+<p>Nas cinco poses comuns com o Mega Drive, zero diferenças em 13.992 pixels opacos de 23.296 posições por região, tanto na cor normal como no dano. Exclusivas 78, 81, 82, 83 e 84 preservadas. A 83 foi verificada no banco. A ROM USA em PAL forçado não apresentou a mesma pose 75 no trecho. Para a forma, a referência foi a captura USA em NTSC. Anéis e invocações tiveram zero divergências em 2.243 pixels por paleta. Nas duas rotas de dano, 19 + 5 golpes não letais e 144 quadros vermelhos por região, com volta à cor normal em +8.</p>
+<p>O pico da luta foi 47 cores em 10594 na rota principal. Nas partidas duplas, os máximos independentes foram 53 entradas SAT, 13 sprites e 176 pixels por linha. Nos 12.734 registros dos duelos da regressão, 54 entradas, 15 sprites e 240 pixels por linha. Os 2.230 pares de PNG e os 26.163 registros de progressão por região coincidem com T270h. Desde o quadro 2450, o pico das rotas foi 47 NTSC e 48 PAL, no telhado em 4855. As quatro linhas de CRAM passaram pela reconversão de teste em 4 bpp, com 15 índices opacos por linha e um fundo. Sem sombra ou realce.</p>
+$proof</details>
+<details><summary>Discos, origem e reprodução</summary>
+<p>Cada CUE aponta para 55 arquivos locais. Entre os 52 arquivos internos de cada ISO, os 52 do NTSC coincidem com T270h. No PAL mudou apenas <code>STAGE4B3.MMD</code>. O módulo ocupa 55 setores, com 112.056 bytes no NTSC e 112.004 no PAL. Os 156 hashes de <code>dist</code> conferem.</p>
+<p>SHA-256 da ISO NTSC<br><code>$ntsc</code></p><p>SHA-256 da ISO PAL<br><code>$pal</code></p>
+<p>Origem TJCD0009, faixa 2 MODE1/2352, INDEX 01 no setor 225, bytes 16…2063. STG4B no setor relativo 584, absoluto 809, banco $$85 e tabela $$A7E4. Sem nova extração. ROM USA local, sala 28 e 570 registros por modo. Os testes foram feitos no Genesis Plus GX. O comportamento em console físico e uma terceira morte ficam fora desta medição.</p>
+<p><a href="final/REPRODUZIR.md">Comandos de reprodução</a> · <a href="final/confirmed/results.txt">Resultados finais</a> · <a href="../t270/index.html">Relatório T270h</a></p></details>
+<details><summary>Índice de dados CSV</summary>$csvs</details>
+<footer><span>VALIS III　/　PC ENGINE CD → MEGA CD</span><span>T271f　 ·　 NTSC E PAL</span></footer>
+<script>
+const byId=id=>document.getElementById(id), routes=$frames;
+const route=byId('route'), step=byId('step');
+function show(){
+ const n=routes[route.value][step.selectedIndex];
+ byId('frame').textContent='Quadro '+n;
+ for(const v of ['NTSC','PAL']){
+  const path='final/frames/t271f-'+v+'/'+route.value+'/gx-'+n+'.png';
+  byId('a'+v).href=path;
+  byId('i'+v).src=path;
+  byId('i'+v).alt=v+' · '+route.selectedOptions[0].textContent+' · '+step.selectedOptions[0].textContent+' · '+n;
+ }
+}
+route.onchange=show;step.onchange=show;
+function shift(delta){step.selectedIndex=(step.selectedIndex+delta+step.options.length)%step.options.length;show()}
+byId('next').onclick=()=>shift(1);byId('prev').onclick=()=>shift(-1);show();
+</script>
+</body></html>

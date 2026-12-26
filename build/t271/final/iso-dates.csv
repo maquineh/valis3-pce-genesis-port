@@ -1,0 +1,7 @@
+﻿region,RAMaddress,offsetISO,old,new
+NTSC,0xff7eb1,32945,3,5
+NTSC,0xff7eb3,32947,30,32
+NTSC,0xff7eb2,32946,40,4
+PAL,0xff7eb1,32945,3,5
+PAL,0xff7eb3,32947,47,50
+PAL,0xff7eb2,32946,40,4

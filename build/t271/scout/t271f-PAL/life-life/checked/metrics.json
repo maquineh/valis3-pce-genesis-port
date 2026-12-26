@@ -1,0 +1,33 @@
+{
+ "errors": {},
+ "peak": {
+  "colors": 47,
+  "colorsN": 11468,
+  "sprites": 12,
+  "spritesN": 11261,
+  "pixels": 176,
+  "pixelsN": 10003,
+  "entries": 51,
+  "entriesN": 11413,
+  "fight": 47,
+  "fightN": 11468
+ },
+ "locks": [
+  10378,
+  11245
+ ],
+ "deaths": [
+  10495,
+  11542
+ ],
+ "returns": [
+  10541,
+  11588
+ ],
+ "firstenemy": [
+  10708,
+  11735
+ ],
+ "frames": 2382,
+ "paired": true
+}

@@ -1,0 +1,17 @@
+﻿region,run,frame,revision,scrollA,scrollB,matchingA,matchesA32,matchingB,matchesB32
+NTSC,life,10541,t267b,-1280,-640,27,0,0,0
+NTSC,life,10541,t271f,-1280,-640,26,0,0,0
+NTSC,life,10542,t267b,0,0,33,1,33,1
+NTSC,life,10542,t271f,0,0,33,1,33,1
+NTSC,ring,10673,t267b,-1280,-640,27,0,0,0
+NTSC,ring,10673,t271f,-1280,-640,26,0,0,0
+NTSC,ring,10674,t267b,0,0,33,1,33,1
+NTSC,ring,10674,t271f,0,0,33,1,33,1
+PAL,life,10541,t267b,-1280,-640,33,1,7,0
+PAL,life,10541,t271f,-1280,-640,32,0,8,0
+PAL,life,10542,t267b,0,0,33,1,33,1
+PAL,life,10542,t271f,0,0,33,1,33,1
+PAL,ring,10673,t267b,-1280,-640,33,1,7,0
+PAL,ring,10673,t271f,-1280,-640,32,0,8,0
+PAL,ring,10674,t267b,0,0,33,1,33,1
+PAL,ring,10674,t271f,0,0,33,1,33,1

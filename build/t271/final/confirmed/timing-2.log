@@ -1,0 +1,9 @@
+NTSC t263b 112112 bytes, 55 sectors, first lit 9615
+NTSC t267b 111912 bytes, 55 sectors, first lit 9615
+NTSC t270h 112056 bytes, 55 sectors, first lit 9615
+NTSC t271f 112056 bytes, 55 sectors, first lit 9615
+PAL t263b 112112 bytes, 55 sectors, first lit 9597
+PAL t267b 111916 bytes, 55 sectors, first lit 9597
+PAL t270h 112004 bytes, 55 sectors, first lit 9597
+PAL t271f 112004 bytes, 55 sectors, first lit 9597
+[['NTSC', 'desert', 11550, 34, 187, 0, 0, 19, 19, 0, 0], ['NTSC', 'life', 10541, 90, 0, 2388, 0, 1, 1, 0, 0], ['NTSC', 'life', 10542, 16, 0, 2818, 25, 1, 1, 25, 0], ['NTSC', 'life', 10543, 8, 226, 0, 0, 16, 16, 0, 0], ['NTSC', 'ring', 10673, 90, 0, 511, 0, 1, 1, 0, 0], ['NTSC', 'ring', 10674, 16, 0, 848, 25, 1, 1, 25, 0], ['NTSC', 'ring', 10675, 8, 226, 0, 0, 16, 16, 0, 0], ['PAL', 'desert', 11550, -1, -1, 0, 0, 19, 19, 0, 0], ['PAL', 'life', 10541, 39, 34, 2607, 219, 1, 1, 219, 0], ['PAL', 'life', 10542, 16, 0, 2793, 0, 1, 1, 0, 0], ['PAL', 'life', 10543, 8, 226, 0, 0, 16, 16, 0, 0], ['PAL', 'ring', 10673, 39, 34, 730, 219, 1, 1, 219, 0], ['PAL', 'ring', 10674, 16, 0, 823, 0, 1, 1, 0, 0], ['PAL', 'ring', 10675, 8, 226, 0, 0, 16, 16, 0, 0]]

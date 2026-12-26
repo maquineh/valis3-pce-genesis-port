@@ -1,0 +1,35 @@
+NTSC life-life [10378, 11245] [10495, 11542] [10541, 11588] [10708, 11735] peaks {'colors': 47, 'colorsN': 11468, 'sprites': np.int64(12), 'spritesN': 11261, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 11413, 'fight': 47, 'fightN': 11468} errors Counter()
+PAL life-life [10378, 11245] [10495, 11542] [10541, 11588] [10708, 11735] peaks {'colors': 47, 'colorsN': 11468, 'sprites': np.int64(12), 'spritesN': 11261, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 11413, 'fight': 47, 'fightN': 11468} errors Counter()
+PASS PAL life-life
+PASS NTSC life-life
+PASS PAL ring-ring
+NTSC ring-ring [10378, 11358] [10627, 11973] [10673, 12019] [10821, 12166] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11374, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 50, 'entriesN': 10546, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS NTSC ring-ring
+NTSC 10787-10787 [10378, 11527] [10797, 12370] [10843, 12416] [10990, 12563] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11543, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 12014, 'fight': 47, 'fightN': 10594} errors Counter()
+PAL 10787-10787 [10378, 11527] [10797, 12370] [10843, 12416] [10990, 12563] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11543, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 12014, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS PAL 10787-10787
+PASS NTSC 10787-10787
+PAL 10789-10789 [10378, 11529] [10799, 12130] [10845, 12176] [10992, 12323] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11545, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 53, 'entriesN': 12051, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS PAL 10789-10789
+NTSC 10789-10789 [10378, 11529] [10799, 12130] [10845, 12176] [10992, 12323] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11545, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 53, 'entriesN': 12051, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS NTSC 10789-10789
+NTSC red-red [10378, 11627] [10897, 12470] [10943, 12516] [11090, 12663] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(13), 'spritesN': 12126, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+PAL red-red [10378, 11627] [10897, 12470] [10943, 12516] [11090, 12663] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(13), 'spritesN': 12126, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS PAL red-red
+PASS NTSC red-red
+PAL ice-ice [10378, 11627] [10897, 12470] [10943, 12516] [11090, 12663] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(13), 'spritesN': 12126, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS PAL ice-ice
+PAL ice-red [10378, 11627] [10897, 12146] [10943, 12192] [11090, 12339] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 10877, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+NTSC ice-ice [10378, 11627] [10897, 12470] [10943, 12516] [11090, 12663] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(13), 'spritesN': 12126, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS NTSC ice-ice
+PASS PAL ice-red
+NTSC ice-red [10378, 11627] [10897, 12146] [10943, 12192] [11090, 12339] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 10877, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 52, 'entriesN': 10865, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS NTSC ice-red
+NTSC 10789-10787 [10378, 11529] [10799, 11948] [10845, 11994] [10992, 12141] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11545, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 10546, 'fight': 47, 'fightN': 10594} errors Counter()
+PAL 10789-10787 [10378, 11529] [10799, 11948] [10845, 11994] [10992, 12141] peaks {'colors': 47, 'colorsN': 10594, 'sprites': np.int64(12), 'spritesN': 11545, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 10546, 'fight': 47, 'fightN': 10594} errors Counter()
+PASS PAL 10789-10787
+PASS NTSC 10789-10787
+PAL life-10789 [10378, 11245] [10495, 11666] [10541, 11712] [10708, 11859] peaks {'colors': 47, 'colorsN': 11461, 'sprites': np.int64(12), 'spritesN': 11261, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 11413, 'fight': 47, 'fightN': 11461} errors Counter()
+PASS PAL life-10789
+NTSC life-10789 [10378, 11245] [10495, 11666] [10541, 11712] [10708, 11859] peaks {'colors': 47, 'colorsN': 11461, 'sprites': np.int64(12), 'spritesN': 11261, 'pixels': np.int64(176), 'pixelsN': 10003, 'entries': 51, 'entriesN': 11413, 'fight': 47, 'fightN': 11461} errors Counter()
+PASS NTSC life-10789

@@ -1,0 +1,10 @@
+OK life-life 1024 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK ring-ring 1924 Counter({'PAL': 13, 'NTSC': 0}) 2
+OK 10787-10787 2720 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK 10789-10789 2240 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK red-red 2920 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK ice-ice 2920 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK 10789-10787 1876 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK ice-red 2272 Counter({'PAL': 0, 'NTSC': 0}) 2
+OK life-10789 1272 Counter({'PAL': 0, 'NTSC': 0}) 2
+totals 19168 144 18 52388 3004137472

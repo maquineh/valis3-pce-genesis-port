@@ -1,0 +1,3 @@
+PAL 9595 disabled, A[2,27] $CD84 = $2160, next address $CE04
+VRAM 5074 frames, other words 1 total changed SAT attributes 0
+Temporary plane words Counter({('PAL', 'desert', 9595): 1})

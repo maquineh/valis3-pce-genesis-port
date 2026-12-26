@@ -1,0 +1,25 @@
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+Pickup retry 5966 12
+frame 12399, audio samples 9125750, nonzero 4767583
+Completed 12400 frames in 31.7s; input queries {1: 12400, 0: 12400, 8: 12400, 3: 12400, 4: 12400, 5: 12400, 6: 12400, 7: 12400}; 5391 input frames asserted
+Stars {26: (0, 2661, 0, 0), 25: (27, 2661, 0, 0), 27: (27, 2661, 0, 0), 28: (27, 2661, 0, 39)}
+pages {1, 2, 3, 4} magic {0, 1, 2}
+ceiling drops [145, 145, 138]
+Glames grounded opening 442
+Glames flight 240
+Overlapping casts 17
+Glames pattern 1 61
+Glames pattern 1 49
+Glames pattern 0 37
+Glames pattern 0 87
+Glames pattern 0 17
+Glames pattern 2 38
+bar contacts 26 1
+bar contacts 25 2
+pit 139 [(1016, 304, -64, 176)] (1090, 156, -64, 176) [(1292, 304, 0, 128)]
+pit 139 [(1240, 304, -64, 176)] (1314, 156, -64, 176) [(1516, 304, 0, 136)]
+pit 128 [(2792, 304, -64, 176)] (2898, 92, -64, 119) [(3046, 201, 24, 128)]
+half-speed brick courses {25: 110, 28: 56}
+[(2450, 26), (3946, 25), (5633, 27), (7282, 28), (9628, 41), (9721, 1)] peak 42
+PEAK (42, 9109) traces ['glames']
+OK t271f NTSC stage5

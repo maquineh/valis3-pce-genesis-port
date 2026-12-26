@@ -1,0 +1,5 @@
+Disc loaded; 49.701 fps, 44100 Hz; selection none
+frame 7509, audio samples 6663607, nonzero 4266316
+Completed 7510 frames in 10.1s; input queries {1: 7510, 0: 7510, 8: 7510, 3: 7510, 4: 7510, 5: 7510, 6: 7510, 7: 7510}; 2425 input frames asserted
+PEAK (48, 4855) traces ['roof']
+OK t271f PAL roof

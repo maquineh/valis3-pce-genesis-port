@@ -1,0 +1,5 @@
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+frame 4099, audio samples 3017385, nonzero 1431606
+Completed 4100 frames in 5.3s; input queries {1: 4100, 0: 4100, 8: 4100, 3: 4100, 4: 4100, 5: 4100, 6: 4100, 7: 4100}; 12 input frames asserted
+PEAK (42, 3750) traces ['keep']
+OK t271f NTSC keep

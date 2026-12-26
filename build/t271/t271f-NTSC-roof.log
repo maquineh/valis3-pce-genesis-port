@@ -1,0 +1,5 @@
+Disc loaded; 59.923 fps, 44100 Hz; selection none
+frame 8499, audio samples 6255554, nonzero 2947850
+Completed 8500 frames in 11.2s; input queries {1: 8500, 0: 8500, 8: 8500, 3: 8500, 4: 8500, 5: 8500, 6: 8500, 7: 8500}; 2671 input frames asserted
+PEAK (46, 5350) traces ['roof']
+OK t271f NTSC roof
