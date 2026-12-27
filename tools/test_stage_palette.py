@@ -47,7 +47,38 @@ class StagePaletteTests(unittest.TestCase):
         data=(GFX/'coast_full.bin').read_bytes()
         self.assertEqual(len(data),320*32+384*2*(3+64))
         for tile, in struct.iter_unpack('>H',data[12544:]):
-            self.assertTrue(tile==0 or 640<=tile<816)
+            self.assertTrue(tile==0 or 640<=tile<786)
+        # Decode plane A as displayed. Every transparent pixel should
+        # reach a blank cell or the map boundary through transparent pixels.
+        import numpy as np
+        cells=np.frombuffer(data,'>u2',offset=12544).reshape(384,64).T
+        packed=np.frombuffer(data,'u1',count=146*32)
+        tiles=np.stack((packed>>4,packed&15),axis=1).reshape(146,8,8)
+        atlas=np.zeros((786,8,8),dtype='u1')
+        atlas[640:]=tiles
+        pixels=atlas[cells].transpose(0,2,1,3).reshape(512,3072)
+        sea=(cells==0).repeat(8,0).repeat(8,1)
+        sea[:,[0,-1]]=pixels[:,[0,-1]]==0
+        sea[[0,-1]]=pixels[[0,-1]]==0
+        while True:
+            more=sea.copy()
+            more[1:] |= sea[:-1]
+            more[:-1] |= sea[1:]
+            more[:,1:] |= sea[:,:-1]
+            more[:,:-1] |= sea[:,1:]
+            more &= pixels==0
+            if np.array_equal(more,sea):
+                break
+            sea=more
+        self.assertTrue(np.array_equal(sea,pixels==0))
+        # Both internal ledges and the seam under the last platform.
+        for x,y in ((244,40),(245,40),(274,22),(275,22),(352,28),(353,29)):
+            self.assertTrue(atlas[cells[y,x]].all())
+        # Open gap next to the slope. No detached strokes on the left.
+        gap=sea[160:192,2248:2304]
+        self.assertTrue(gap[:,8:].all())
+        self.assertTrue((gap[:,1:]>=gap[:,:-1]).all())
+        self.assertTrue(sea[352,2032:2040].all())
         heights=struct.unpack_from('>1152H',data,10240)
         self.assertEqual(heights[384],448)
         self.assertEqual(heights[383],192)
