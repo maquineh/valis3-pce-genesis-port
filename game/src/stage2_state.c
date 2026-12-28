@@ -19,6 +19,12 @@
 #include <system.h>
 #include <types.h>
 
+#ifdef VALIS3_PAL
+/* stage1a_init.s keeps the PAL BIOS stack out of the palette cache
+ * while restoring Yuko and the HUD after the guard dialogue. */
+u32 stage1a_saved_stack_pointer;
+#endif
+
 extern u8 next_module;
 extern u8 res_stage2_state_tiles[];
 extern u8 res_stage2_state_pal[];

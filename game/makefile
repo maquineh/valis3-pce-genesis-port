@@ -149,7 +149,7 @@ $(DISC_PATH)/stage1.mmd: \
 ## Stage 2: real save-state BAT/VRAM/CRAM snapshot
 $(DISC_PATH)/stage2.mmd: \
 	shared_mmd_layout.s \
-	std_init.s \
+	$(if $(filter PAL,$(VIDEO)),stage1a_init.s,std_init.s) \
 	stage2_state.c \
 	stage2_state_res.s \
 	$(DISC_PATH)/ipx.mmd
