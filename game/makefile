@@ -141,7 +141,7 @@ $(DISC_PATH)/game.mmd: \
 ## First playable stage: the Genesis city, from the street to the rooftops
 $(DISC_PATH)/stage1.mmd: \
 	shared_mmd_layout.s \
-	std_init.s \
+	stage1a_init.s \
 	city.c \
 	city_res.s \
 	$(DISC_PATH)/ipx.mmd

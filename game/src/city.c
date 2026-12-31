@@ -8,6 +8,8 @@
 #include <main/memmap.h>
 #include <main/vdp.h>
 
+/* Keep the BIOS stack clear of the palette cache during room loads. */
+u32 stage1a_saved_stack_pointer;
 extern u8 next_module;
 extern const u16 city_street[], city_meeting[], city_fall[], city_roof[], city_late[], city_boss[];
 enum Room { STREET, MEETING, FALL, ROOF, LATE, BOSS };
@@ -138,8 +140,19 @@ static void load_room(enum Room next, u16 x, u16 foot)
   if (room==MEETING || room==FALL) {load_movie(resume_movie_tick); resume_movie_tick=0;}
   if (room==BOSS) load_boss_dialogue();
   if (room >= ROOF) load_combat();
-  bios_dma_xfer_word_ram(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEB),(const u8 *)back,64*rows);
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_PLANEA),(const u8 *)initial_plane,64*rows);
+  /* The late skyline straddles a 128 KiB Word RAM bank. Restart DMA at
+   * the boundary so the VDP cannot wrap back into the module code. */
+  u16 dest=BIOS_VDP_DEFAULT_PLANEB, words=64*rows;
+  u32 bank_words=(0x20000UL-((u32)back&0x1ffffUL))>>1;
+  if (words>bank_words) {
+    bios_dma_xfer_word_ram(to_vdp_addr(dest),back,(u16)bank_words);
+    __asm__ volatile ("" ::: "d0","d1","d2","a0","a1","memory");
+    dest+=(u16)bank_words*2;
+    back+=bank_words;
+    words-=(u16)bank_words;
+  }
+  bios_dma_xfer_word_ram(to_vdp_addr(dest),back,words);
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW),(const u8 *)hud,128);
   bios_load_pal_update((Palette *)(packs[room]+2));
   if (room >= ROOF) load_city_items();
