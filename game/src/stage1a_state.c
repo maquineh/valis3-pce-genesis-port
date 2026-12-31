@@ -33,7 +33,6 @@ extern u8 res_stage1a_room2_native_pal_late[];
 extern u8 res_stage1a_room1_event_tiles[];
 extern const u8 res_stage1a_room1_walk_tiles[];
 extern const u8 res_stage1a_room1_type18_pal[];
-extern u8 res_stage1a_room2_event_tiles[];
 extern u8 res_stage1a_room2_early_event_tiles[];
 extern u8 res_stage1a_room2_late_event_tiles[];
 extern u8 res_stage1a_action_sprites[];
@@ -1595,7 +1594,7 @@ void main(void)
                                         x-camera_x,y,0,flip,&end);
         roof_draw_magic(camera_x,&end);
         stage1a_draw_type2(camera_x,&end);
-        roof_draw(camera_x,x,&end);
+        roof_draw(camera_x,&end);
         if (end) bios_sprlist[end-1].next=0;
       }
       /* Blink only the player's SAT entries during the transformation. */
@@ -1921,7 +1920,7 @@ void main(void)
         u8 first=sprite_end;
         stage1a_draw_type2(camera, &sprite_end);
         roof_ice_palette(first,sprite_end,ice_ticks[ROOF_COUNT+1]);
-        roof_draw(camera, x, &sprite_end);
+        roof_draw(camera, &sprite_end);
       }
       stage1a_draw_event_sprites(room, &sprite_end);
       if (sprite_end) bios_sprlist[sprite_end - 1].next = 0;

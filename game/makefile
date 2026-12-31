@@ -67,7 +67,15 @@ all: \
 	$(DISC_PATH)/stg2boss.mmd \
 	$(PROJECT_ID).iso
 
+## Keep the meeting and descent on their original CD load frames after
+## dropping the obsolete event atlas. Pad the file, outside the linked
+## Word RAM image. GNU truncate '>' only extends shorter files.
+.PHONY: stage1a-disc-padding
+stage1a-disc-padding: $(DISC_PATH)/stage1a.mmd
+	truncate -s '>$(if $(filter PAL,$(VIDEO)),262216,261524)' $<
+
 ## ISO generation must wait for every module, including on parallel builds.
+$(PROJECT_ID).iso: | stage1a-disc-padding
 $(PROJECT_ID).iso: \
 	$(BUILD_PATH)/boot.bin \
 	$(DISC_PATH)/ipx.mmd \
@@ -122,8 +130,9 @@ $(BUILD_PATH)/cdrom_cache.inc: $(MEGADEV_PATH)/lib/sub/cdrom.s
 $(BUILD_PATH)/sp.s.o: | $(BUILD_PATH)/cdrom_cache.inc
 
 # Megadev passes $^ to GCC. Track these inputs without compiling them.
-$(BUILD_PATH)/stage1a_state.c.o: .EXTRA_PREREQS := $(SRC_PATH)/stage1a_room2_late_event_assets.h
-$(BUILD_PATH)/stage1a_state_res.s.o: .EXTRA_PREREQS := $(RES_PATH)/gfx/stage1a_room2_late_event_tiles.bin
+$(BUILD_PATH)/city.c.o: .EXTRA_PREREQS := $(addprefix $(SRC_PATH)/,city_late.h stage1_boss.h)
+$(BUILD_PATH)/stage1a_state.c.o: .EXTRA_PREREQS := $(addprefix $(SRC_PATH)/,stage1a_room2_late_event_assets.h stage1a_roof.h stage1a_magic.h stage1_boss.h)
+$(BUILD_PATH)/stage1a_state_res.s.o: .EXTRA_PREREQS := $(addprefix $(RES_PATH)/gfx/,stage1a_room2_late_event_tiles.bin city_boss.bin)
 
 ## The sub-CPU kernel loaded by sp.s during boot.
 $(DISC_PATH)/spx.smd: \

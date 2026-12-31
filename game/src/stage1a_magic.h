@@ -179,7 +179,7 @@ static void party_spell_step(s16 camera)
         ty=stage1a_type2.y_q4>>4;
       } else {
         if (!e->age || !e->hp || e->hit>8) continue;
-        if (boss ? (!roof_arena || e->age<=60 || (roof_vanish>=60 && roof_vanish<180))
+        if (boss ? (!roof_arena || e->age<=60)
                  : roof_arena) continue;
         tx=e->x;
         ty=e->y-(boss?40:roof_spawn[i].guard?32:24);
@@ -194,10 +194,7 @@ static void party_spell_step(s16 camera)
       else {
         e->hp=e->hp>2?e->hp-2:0;
         e->hit=18;
-        if (boss) {
-          roof_react=1;
-          if (!e->hp) { roof_clear=1; roof_orb_time=0; }
-        }
+        if (boss && !e->hp) roof_clear=1;
       }
     }
   }
@@ -246,7 +243,7 @@ static void roof_magic_step(s16 x,s16 y,s16 camera,u8 flip,u8 cast)
   if (spell_owner!=YUKO) { party_spell_step(camera); return; }
   u8 hits[4],remaining=0;
   /* Target selection precedes collision resolution for all four slots. */
-  u8 boss_ready=roof_arena && (roof_vanish<60 || roof_vanish>=180) && roof_boss.age>60 && roof_boss.hit<=8;
+  u8 boss_ready=roof_arena && roof_boss.age>60 && roof_boss.hit<=8;
   for (u8 j=0;j<4;j++) {
     RoofFlame *f = &flames[j];
     hits[j]=255;
@@ -300,8 +297,7 @@ static void roof_magic_step(s16 x,s16 y,s16 camera,u8 flip,u8 cast)
         u8 damage=4;
         e->hp=e->hp>damage ? e->hp-damage : 0;
         e->hit=18;
-        if (e==&roof_boss) roof_react=1;
-        if (e==&roof_boss && !e->hp) {roof_clear=1; roof_orb_time=0;}
+        if (e==&roof_boss && !e->hp) roof_clear=1;
       }
     }
   }

@@ -3,6 +3,10 @@
  * and patrols are provisional until the original AI is traced. */
 #include "stage1a_roof_assets.h"
 #include "boss_flash.h"
+#include "stage1_boss.h"
+#define ROOF_LINK_TILE 796
+#define ROOF_ARENA_LEFT 1792
+extern const u8 res_roof_shots[];
 static u8 roof_flashing;
 
 extern const u8 res_roof_map[], res_roof_floor[], res_roof_tiles[];
@@ -25,9 +29,8 @@ typedef struct {
 } RoofActor;
 static RoofActor roof_actors[ROOF_COUNT], roof_boss;
 extern const u8 res_roof_motion[];
-static u8 roof_upload, roof_face, roof_cast, roof_hurt;
-static u16 roof_phase, roof_rng;
-/* PCE $7A06. The teleport consumes one additional result at $8336. */
+static u8 roof_upload, roof_hurt;
+/* PCE $7A06, still used for star rewards. */
 static u16 roof_random(u16 seed)
 {
   u16 t=seed*3, lo=t&255;
@@ -36,11 +39,8 @@ static u16 roof_random(u16 seed)
 typedef struct { s16 x,y; u16 ticks; } RoofBurst;
 static RoofBurst bursts[ROOF_COUNT+1];
 static s16 roof_boss_q4;
-static u8 roof_throw_ticks, roof_vanish, roof_react;
 static u16 roof_clear, roof_invul, roof_arena;
 static u8 ice_ticks[ROOF_COUNT+2]; /* actors, boss, flyer */
-static s16 roof_orb_x, roof_orb_y, roof_orb_dx, roof_orb_q4;
-static u16 roof_orb_time;
 /* fire16d: breath starts at 2472, 2532, 2781, 2841. */
 enum { GUARD_CYCLE=309, GUARD_GAP=60 };
 static BeetleMotion roof_motion[ROOF_COUNT];
@@ -99,15 +99,14 @@ static void roof_reset(void)
   for (u8 i=0; i<4; ++i) roof_fire[i].age = 0;
   sky_tick=115;
   neon_tick=letter_tick=border_tick=0;
-  roof_rng = 0xca4c;
+  demon_reset();
   for (u8 i=0;i<=ROOF_COUNT;i++) bursts[i].ticks=0;
-  roof_boss = (RoofActor){1992,192,0,80,0};
+  roof_boss = (RoofActor){ROOF_ARENA_LEFT+demon.x,demon_bottom()+8,0,80,0};
   roof_flashing = boss_color_ticks = 0;
-  roof_upload = roof_face = roof_cast = roof_hurt = 0;
-  roof_phase = roof_throw_ticks = roof_vanish = roof_react = 0;
-  roof_boss_q4 = 1992*16;
+  roof_upload = roof_hurt = 0;
+  roof_boss_q4 = roof_boss.x*16;
   for (u8 i=0;i<ROOF_COUNT+2;i++) ice_ticks[i]=0;
-  roof_clear = roof_invul = roof_arena = roof_orb_time = 0;
+  roof_clear = roof_invul = roof_arena = 0;
 }
 
 extern const u8 res_roof_poses[];
@@ -142,10 +141,14 @@ static void roof_hud(u8 hp, u8 charge)
   /* Replace guards and the first flyer in small VBlank transfers. */
   if (roof_arena && roof_upload < 9) {
     u16 k = roof_upload++;
-    if (k < 5)
+    if (k < 5) {
       stage1a_upload_word_ram_tiles(644+32*k, res_roof_tiles+(ROOF_FIRST+32*k)*32,
                                     k == 4 ? 16 : 32);
-    else
+      if (k==4) {
+        stage1a_upload_word_ram_tiles(788,res_roof_shots,8);
+        demon_load_link(ROOF_LINK_TILE);
+      }
+    } else
       stage1a_upload_word_ram_tiles(1280+32*(k-5), res_roof_motion+(144+32*(k-5))*32, 32);
   }
   if (roof_arena) {
@@ -245,77 +248,25 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
   if (!roof_arena && x >= 1833) {
     roof_arena = 1;
     roof_palette();
-    roof_orb_time = 0;
     stage1a_type2.active = 0;
   }
   if (roof_arena) {
-    RoofActor *b = &roof_boss;
-    if (ice_ticks[ROOF_COUNT]) {
-      --ice_ticks[ROOF_COUNT];
-      hit=roof_hit(b,x,y,slide,crouch,0,0,hp);
-      if (!b->hp) { roof_clear=1; roof_orb_time=0; }
-    } else {
-      ++b->age;
-      if (b->age > 60) {
-        roof_rng=roof_random(roof_rng);
-        /* PC Engine $2880/$2899. Approach to 80 px at 4/16 px per
-         * update. Recovery pauses the animation and the approach. */
-        /* PCE $82C2: after a hit, check the low two bits of the
-         * frame counter at the next AI decision. States 3 and 4 fade
-         * for 60 ticks, hide for 120 and reappear at an arena edge. */
-        if (b->hit<=9 && !roof_throw_ticks && !roof_vanish && roof_react) {
-          roof_react=0;
-          if (!((b->age-61)&3)) {
-            roof_vanish=240;
-            roof_orb_time=roof_cast=0;
-          }
-        }
-        if (roof_vanish) {
-          if (b->hit<=9) --roof_vanish;
-          if (roof_vanish==60) {
-            roof_face=!(roof_rng&0x20);
-            roof_rng=roof_random(roof_rng);
-            b->x=roof_face?1808:2032;
-            roof_boss_q4=b->x*16;
-            roof_phase=0;
-          }
-          if (roof_vanish>=60 && roof_vanish<180) {
-            if (b->hit) --b->hit;
-            return 0;
-          }
-        } else if (b->hit<=9) {
-          s16 gap=roof_boss_q4-(s16)(x*16);
-          if (!roof_throw_ticks && (gap>80*16 || gap< -80*16)) {
-            roof_face=gap<0;
-            roof_boss_q4+=roof_face ? 4 : -4;
-            b->x=roof_boss_q4>>4;
-            u8 k=roof_phase&63;
-            roof_orb_x=b->x+(roof_face ? -roof_orbit[k][0] : roof_orbit[k][0]);
-            roof_orb_y=b->y+roof_orbit[k][1];
-            roof_orb_q4=roof_orb_x*16+(roof_boss_q4&15);
-            roof_orb_time=96;
-            roof_cast=1+(roof_phase%30>=10)+(roof_phase%30>=20);
-            ++roof_phase;
-          } else {
-            if (!roof_throw_ticks) {
-              roof_face=gap<0;
-              roof_orb_x=b->x+(roof_face?-8:8);
-              roof_orb_y=b->y-78;
-              roof_orb_dx=roof_face?1:-1;
-              roof_orb_q4=roof_orb_x*16+(roof_boss_q4&15);
-              roof_orb_time=86;
-            }
-            roof_cast=roof_throw_ticks<22?4:5;
-            if (++roof_throw_ticks==87) {
-              roof_throw_ticks=0;
-              roof_phase=0;
-            }
-          }
-        }
-        hit = roof_hit(b,x,y,slide,crouch,0,0,hp);
-        if (b->hit==18) roof_react=1;
-        if (!b->hp) { roof_clear = 1; roof_orb_time = 0; }
+    RoofActor *b=&roof_boss;
+    demon_move_shots();
+    if (ice_ticks[ROOF_COUNT]) --ice_ticks[ROOF_COUNT];
+    else {
+      if (b->age<65535) ++b->age;
+      /* The encounter dialogue stops the room clock at age 13. */
+      if (b->age>13) {
+        demon_step((s16)x-ROOF_ARENA_LEFT,y);
+        b->x=ROOF_ARENA_LEFT+demon.x;
+        b->y=demon_bottom()+8;  /* PCE art ends 8 px above its anchor */
+        roof_boss_q4=b->x*16;
       }
+    }
+    if (b->age>60) {
+      hit=roof_hit(b,x,y,slide,crouch,0,0,hp);
+      if (!b->hp) roof_clear=1;
     }
   } else {
     for (u16 i=0; i<ROOF_COUNT; ++i) {
@@ -377,21 +328,29 @@ static u8 roof_step(u16 x, u16 y, u8 slide, u8 crouch, u8 *hp, u16 camera)
       hit = 1;
     }
   }
-  if (roof_orb_time && roof_orb_time <= 86) {
-    u8 flight = 86-roof_orb_time--;
-    if (flight >= 9) {
-      roof_orb_q4 += roof_orb_dx*30;
-      roof_orb_x = (u16)roof_orb_q4 >> 4;
-      ++roof_orb_y;
-    }
-  }
-  if (roof_orb_time) {
-    /* Slot 17 is anchored eight pixels below the SAT centre. */
-    s16 dx = roof_orb_q4 - x*16, dy = roof_orb_y+8 - (s16)y;
-    if (!slide && !roof_invul && stage1a_body_overlap(dx,dy*16,6,6,0,crouch)) {
-      *hp = *hp > 2 ? *hp - 2 : 0;
-      roof_invul = 75;
-      hit = 2; /* PSG on contact, silent launch */
+  if (roof_arena && !roof_clear && !slide && !roof_invul) {
+    for (u8 j=0;j<=DEMON_SHOTS;++j) {
+      s16 sx,sy;
+      u8 tip=j==DEMON_SHOTS;
+      if (tip) {
+        if (demon.state!=DEMON_CHAIN) break;
+        sx=demon_tip();
+        sy=demon.y8>>3;
+      } else {
+        DemonShot *p=&demon.shot[j];
+        if (!p->age) continue;
+        sx=p->x>>10;
+        sy=p->y>>10;
+      }
+      s16 dx=sx+ROOF_ARENA_LEFT-(s16)x, dy=sy-(s16)y;
+      u8 radius=tip ? 10 : 6;
+      if (stage1a_body_overlap(dx*16,dy*16,radius,radius,0,crouch)) {
+        if (!tip) demon.shot[j].age=0;
+        *hp=*hp>2 ? *hp-2 : 0;
+        roof_invul=75;
+        hit=2;
+        break;
+      }
     }
   }
   if (*hp < before) roof_hurt = STAGE1A_ACTION_HURT_FRAME_COUNT;
@@ -424,7 +383,7 @@ static void roof_ice_palette(u8 first,u8 end,u8 ticks)
     while (first<end) bios_sprlist[first++].palette=1;
 }
 
-static void roof_draw(s16 camera, s16 player, u8 *slot)
+static void roof_draw(s16 camera, u8 *slot)
 {
   if (!roof_arena) {
     for (u8 i=0;i<=ROOF_COUNT;i++) {
@@ -469,22 +428,35 @@ static void roof_draw(s16 camera, s16 player, u8 *slot)
     }
     roof_piece(ROOF_SIGN, 1536-camera, 104, slot);
     roof_piece(ROOF_SIGN, 1664-camera, 104, slot);
-  } else if (roof_upload == 9 && roof_boss.hp &&
-             (!roof_vanish || ((roof_vanish<60 || roof_vanish>=180) && (roof_vanish&1)))) {
-    u8 first=*slot;
-    s16 left = roof_boss.x-camera-24;
-    s16 high = roof_boss.y-88-(roof_cast ? roof_cast-1 : 0);
-    s16 hand = left-(roof_face ? 0 : 16);
-    if (roof_cast == 1) roof_piece_facing(ROOF_CHANNEL, hand, high, roof_face, slot);
-    else if (roof_cast == 2 || roof_cast == 3)
-      roof_piece_facing(ROOF_CAST, hand, high, roof_face, slot);
-    else if (roof_cast == 5)
-      roof_piece_facing(ROOF_THROW,left+(roof_face ? 8 : -8),roof_boss.y-72,roof_face,slot);
-    else roof_piece_facing(ROOF_BOSS,left,roof_boss.y-72,roof_face,slot);
+  } else if (roof_upload==9 && roof_boss.hp) {
+    u8 first=*slot, face=demon.face>0;
+    s16 left=roof_boss.x-camera-24, bottom=roof_boss.y;
+    u8 windup=demon.state==DEMON_WINDUP;
+    u8 fan=demon.state==DEMON_FAN;
+    if (windup || (fan && (demon.tick<10 || demon.tick>=40))) {
+      s16 hand=left-(face ? 0 : 16);
+      if ((demon.tick&7)<4) roof_piece_facing(ROOF_CHANNEL,hand,bottom-88,face,slot);
+      else roof_piece_facing(ROOF_CAST,hand,bottom-88,face,slot);
+    } else if (fan || demon.state==DEMON_CHAIN)
+      roof_piece_facing(ROOF_THROW,left+(face ? 8 : -8),bottom-72,face,slot);
+    else roof_piece_facing(ROOF_BOSS,left,bottom-72,face,slot);
     roof_ice_palette(first,*slot,ice_ticks[ROOF_COUNT]);
+    s16 origin=ROOF_ARENA_LEFT-camera;
+    if (demon.state==DEMON_CHAIN) {
+      roof_piece(ROOF_ORB,origin+demon_tip()-16,(demon.y8>>3)-16,slot);
+      for (u8 i=0;i<DEMON_LINKS;i++)
+        stage1a_draw_sprite(ROOF_LINK_TILE,origin+demon_link_x(i)-4,
+                            demon_link_y(i)-4,8,8,1,0,slot);
+    } else if (windup) {
+      roof_piece(ROOF_ORB,left+8+demon.face*20,bottom-86,slot);
+    }
+    for (u8 i=0;i<DEMON_SHOTS;i++) {
+      DemonShot *p=&demon.shot[i];
+      if (p->age)
+        stage1a_draw_sprite(788+(p->age&4),origin+(p->x>>10)-8,(p->y>>10)-8,
+                            16,16,1,0,slot);
+    }
   }
-  if (roof_orb_time)
-    roof_piece(ROOF_ORB, roof_orb_x-camera-16, roof_orb_y-16, slot);
   if (!roof_arena) for (u8 j=0; j<4; ++j) {
     RoofFire *f = &roof_fire[j];
     if (!f->age) continue;

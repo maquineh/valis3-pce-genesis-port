@@ -1,5 +1,8 @@
 /* Native cartridge graphics; encounter timing, hit boxes and AI are approximated.
  * Positions here are local to the continuation (source roof x=512) or arena. */
+#include "stage1_boss.h"
+#define CITY_LINK_TILE 640
+static void draw_pose_parts(const s16 *p,u16 count,s16 x,s16 y,u8 flip);
 static void draw_pose(u8 pose, s16 x, s16 y, u8 flip);
 static void draw_fire_thrower(u8 pose, s16 x, s16 y, u8 flip);
 static u16 ground_at(s16 x);
@@ -12,7 +15,7 @@ static CityFoe late_foes[7];
 static CityShot late_shots[4];
 static s16 boss_x,boss_feet;
 static u16 boss_tick,boss_clear;
-static u8 boss_hp,boss_flash,boss_meter,boss_phase;
+static u8 boss_hp,boss_flash,boss_meter;
 
 extern const u16 city_boss_dialogue[];
 /* Seventeen seconds of Japanese dialogue on the full-disc encounter track. */
@@ -22,6 +25,7 @@ static u8 boss_page;
 
 static void load_boss_dialogue(void)
 {
+  demon_load_link(CITY_LINK_TILE);
   bios_dma_xfer_word_ram(to_vdp_addr(vram_addr_from_tileidx(700)),
                          (const u8 *)(city_boss_dialogue+1),city_boss_dialogue[0]*16);
   __asm__ volatile ("" ::: "d0","d1","d2","a0","a1","memory");
@@ -60,8 +64,9 @@ static void late_reset(void)
   late_foes[5]=(CityFoe){960,128,906,1030,-1,2,2,55,0};
   late_foes[6]=(CityFoe){1032,192,1032,1032,-1,1,4,0,0};
   for(u8 i=0;i<4;++i) late_shots[i].life=0;
-  boss_x=184;boss_feet=176;boss_tick=boss_clear=0;
-  boss_hp=16;boss_flash=0;boss_meter=255;boss_intro_tick=0;boss_page=0;boss_phase=0;
+  demon_reset();
+  boss_x=demon.x;boss_feet=176;boss_tick=boss_clear=0;
+  boss_hp=16;boss_flash=0;boss_meter=255;boss_intro_tick=0;boss_page=0;
 }
 
 static void late_shoot(s16 x,s16 y,s16 dx,s16 dy)
@@ -120,35 +125,41 @@ static void late_step(void)
   }
   if(boss_flash)--boss_flash;
   if(!boss_hp) {if(boss_clear<180)++boss_clear;return;}
-  if(boss_tick<90) {++boss_tick;return;}
-  u16 phase=boss_phase;
-  if(++boss_phase>=240)boss_phase=0;
-  if(phase<72) {
-    boss_feet=176-(phase<36?phase:72-phase);
-    boss_x+=(phase<36?-1:1);
-    if(phase==36) {
-      late_shoot(boss_x,boss_feet-30,-2,1);
-      late_shoot(boss_x,boss_feet-30,2,1);
-    }
-  } else if(phase<144) {
-    boss_feet=176;
-    if(phase==80 || phase==110)late_shoot(boss_x,150,boss_x>(s16)xpos?-3:3,0);
-  } else if(phase<192) {
-    boss_feet=176;
-    boss_x+=phase<168?-2:2;
-    if(boss_x<40)boss_x=40;
-    if(boss_x>216)boss_x=216;
-  } else {
-    boss_feet=176;
-    if(phase==210)late_shoot(boss_x,140,boss_x>(s16)xpos?-2:2,1);
+  u8 updates=1;
+#ifdef VALIS3_PAL
+  if (scene_tick%5==0) ++updates;
+#endif
+  while (updates--) {
+    demon_move_shots();
+    demon_step(xpos,feet);
+    if (boss_tick<90) ++boss_tick;
   }
+  boss_x=demon.x;
+  boss_feet=demon_bottom();
+  if (boss_tick<90) return;
   u8 damage=sword_damage(boss_x,boss_feet);
   if(!boss_flash && damage) {
     boss_hp=remaining_hp(boss_hp,damage); boss_flash=foe_hit_duration(24,boss_x,boss_feet);
     engine_audio_command(CMD_PLAY_SFX,CITY_SFX_HIT);
   }
   s16 dx=boss_x-(s16)xpos,dy=boss_feet-(s16)feet;
+  if (!boss_hp) return;
   if(!boss_flash && dx>-27 && dx<27 && dy>-52 && dy<26)hit_player(boss_x);
+  for (u8 i=0;i<DEMON_SHOTS;i++) {
+    DemonShot *p=&demon.shot[i];
+    if (!p->age) continue;
+    dx=(p->x>>10)-(s16)xpos;
+    dy=(p->y>>10)-(s16)feet;
+    if (!invincible && dx>-13 && dx<13 && dy>-38 && dy<5) {
+      hit_player(p->x>>10);
+      p->age=0;
+    }
+  }
+  if (demon.state==DEMON_CHAIN) {
+    dx=demon_tip()-(s16)xpos;
+    dy=(demon.y8>>3)-(s16)feet;
+    if (dx>-17 && dx<17 && dy>-54 && dy<8) hit_player(demon_tip());
+  }
 }
 
 static void late_draw(void)
@@ -167,9 +178,26 @@ static void late_draw(void)
       if(e->flash)draw_hit(e->x-camera,foot,e->flash);
     }
   } else {
-    if(boss_hp && !(boss_flash&2)) {
-      u16 phase=boss_tick<90?200:boss_phase;
-      draw_pose(phase<72?25:phase>=144&&phase<192?27:24,boss_x,boss_feet,boss_x<(s16)xpos);
+    if (boss_hp) {
+      u8 face=demon.face>0;
+      if (!(boss_flash&2))
+        draw_pose(demon.state>=DEMON_FAN ? 25 : 24,boss_x,boss_feet,face);
+      /* Pose 28 is a captured volley. Draw one 16x16 part per live shot. */
+      const s16 *orb=(const s16 *)((const u8 *)poses+poses[28])+1;
+      if (demon.state==DEMON_CHAIN) {
+        static const s16 link[]={-4,-4,0xa000|CITY_LINK_TILE,0};
+        draw_pose_parts(orb,1,demon_tip()+1,(demon.y8>>3)+8,0);
+        for (u8 i=0;i<DEMON_LINKS;i++)
+          draw_pose_parts(link,1,demon_link_x(i),demon_link_y(i),0);
+      } else if (demon.state==DEMON_WINDUP)
+        draw_pose_parts(orb,1,boss_x+demon.face*24+1,boss_feet-54,0);
+      for (u8 i=0;i<DEMON_SHOTS;i++) {
+        DemonShot *p=&demon.shot[i];
+        if (p->age) {
+          const s16 *part=orb+(p->age&4);
+          draw_pose_parts(part,1,(p->x>>10)-8-part[0],(p->y>>10)-8-part[1],0);
+        }
+      }
     }
     if(boss_flash)draw_hit(boss_x,boss_feet,boss_flash>20 ? 20 : boss_flash);
     if(boss_meter!=boss_hp) {

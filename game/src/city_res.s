@@ -10,7 +10,11 @@ GLABEL city_fall
 .incbin "../res/gfx/city_fall.bin"
 .align 2
 GLABEL city_roof
-.incbin "../res/gfx/city_roof.bin"
+/* ROOF reads only the header and palette. Its planes come from city_late.
+ * Keep the bank at 11 sectors so the boss tiles stay above the 128 KiB
+ * DMA boundary and STAGE1 still loads in 123 sectors. */
+.incbin "../res/gfx/city_roof.bin",0,134
+.space 11*2048-134
 .align 2
 GLABEL city_combat
 .incbin "../res/gfx/city_combat.bin"

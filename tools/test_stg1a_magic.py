@@ -29,7 +29,7 @@ def main():
         events.extend([f'{n}:up:1',f'{n}:a:1'])
     positions = {}
     boss = {}
-    hidden = []
+    attacks = set()
     stars = [(248,160),(392,128),(520,112),(680,112),(744,112),(840,128),
              (936,112),(1032,112),(1272,128),(1384,128),(1480,128),(1640,96)]
     clicks = []
@@ -50,9 +50,9 @@ def main():
                 ptr.click(core,(x*4,y*4),(1280,896))
                 stars.pop(0)
                 clicks.append(frame)
-        if 60 <= ram[addresses['roof_vanish']^1] < 180:
-            hidden.append(frame)
-        positions[frame]=word('roof_boss'), word('roof_open'), word('roof_rng')
+        if word('roof_arena') and word('roof_boss',6):
+            attacks.add(ram[(addresses['demon']+7)^1])
+        positions[frame]=word('roof_boss'), word('roof_open')
         if frame < 5430:
             rewards[frame] = [ram[(addresses['reward_kind']+i)^1] for i in range(12)]
         boss[frame] = word('roof_boss',6)
@@ -94,18 +94,9 @@ def main():
     assert samples[5481][0] == 24 and samples[5536][0] == 20
     changes = [h for n,h in boss.items() if 5481<n<=6829 and h!=boss[n-1]]
     assert changes == list(range(76,-1,-4)), changes
-    returns=[n for n in hidden if n-1 not in hidden]
-    assert returns
-    for start in returns:
-        assert [t for t in hidden if start<=t<=start+120] == list(range(start,start+120))
-        assert len({boss[t] for t in range(start,start+120)}) == 1
-        # $7A06 advances the seed before $8336 selects the side at vanish=60.
-        triple = positions[start+118][2]*3
-        low = triple & 255
-        side = ((triple >> 8)+low+(low>=127)) & 32
-        assert positions[start+120][0] == (2032 if side else 1808)
-        print('return',start+120,positions[start+120][0])
-    print('PASS: 12 physical pickups, both upgrades, MP, release, teleport side and 20 flame hits')
+    # The Genesis pattern continues through damage from a spell.
+    assert attacks == {0,1,2,3,4}, attacks
+    print('PASS: 12 physical pickups, both upgrades, MP, release, both Genesis attacks and 20 flame hits')
 
 
 if __name__ == '__main__':

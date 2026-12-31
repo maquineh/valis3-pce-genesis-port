@@ -86,10 +86,15 @@ GLABEL res_stage1a_room1_type18_pal
 .incbin "../res/gfx/stage1a_room1_type18_pal.bin"
 .align 2
 
-GLABEL res_stage1a_room2_event_tiles
-.incbin "../res/gfx/stage1a_room2_event_tiles.bin"
+/* The old room2_event bank is packer input only. Runtime uses the
+ * early/late banks. Reuse the two 16x16 shots from city pose 28. */
+GLABEL res_roof_shots
+.incbin "../res/gfx/city_boss.bin",134+616*32,8*32
 .align 2
 
+/* Keep the 148-tile window transfer at tick 9 entirely in the second
+ * 128 KiB bank. Splitting that DMA delays the first visible fall frame. */
+.space 2048
 GLABEL res_stage1a_room2_late_event_tiles
 .incbin "../res/gfx/stage1a_room2_late_event_tiles.bin"
 .align 2
