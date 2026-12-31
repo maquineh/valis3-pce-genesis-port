@@ -121,6 +121,10 @@ $(BUILD_PATH)/cdrom_cache.inc: $(MEGADEV_PATH)/lib/sub/cdrom.s
 
 $(BUILD_PATH)/sp.s.o: | $(BUILD_PATH)/cdrom_cache.inc
 
+# Megadev passes $^ to GCC. Track these inputs without compiling them.
+$(BUILD_PATH)/stage1a_state.c.o: .EXTRA_PREREQS := $(SRC_PATH)/stage1a_room2_late_event_assets.h
+$(BUILD_PATH)/stage1a_state_res.s.o: .EXTRA_PREREQS := $(RES_PATH)/gfx/stage1a_room2_late_event_tiles.bin
+
 ## The sub-CPU kernel loaded by sp.s during boot.
 $(DISC_PATH)/spx.smd: \
 	spx_layout.s \

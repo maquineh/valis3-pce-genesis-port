@@ -156,9 +156,10 @@ static void load_room(enum Room next, u16 x, u16 foot)
   bios_dma_xfer(to_vdp_addr(BIOS_VDP_DEFAULT_WINDOW),(const u8 *)hud,128);
   bios_load_pal_update((Palette *)(packs[room]+2));
   if (room >= ROOF) load_city_items();
-  bios_vdp_disp_enable();
   enable_interrupts();
   bios_vblank_wait_default();
+  /* Keep video off until the VBlank handler has installed the room palette. */
+  bios_vdp_disp_enable();
 }
 
 static void draw_pose_parts(const s16 *p, u16 count, s16 x, s16 y, u8 flip)

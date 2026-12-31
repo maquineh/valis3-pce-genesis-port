@@ -1410,6 +1410,12 @@ static void stage1a_load_room(u8 room, u16 blank)
   stage1a_hide_sprites();
   bios_copy_sprlist();
   bios_vblank_wait_default();
+#ifdef VALIS3_PAL
+  /* The PAL BIOS can return during the last visible lines of the V30
+   * meeting. Keep them blank until the V counter reaches line 240. */
+  if (room == 1)
+    while (vdp_hvcounter_v < STAGE1A_ACTIVE_HEIGHT) {}
+#endif
   bios_vdp_disp_enable();
 }
 
